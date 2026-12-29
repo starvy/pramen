@@ -1,0 +1,18 @@
+# Changelog
+
+What changes for people who use pramen. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, a new minor version may change commands and the HTTP API; project files of released versions are always upgraded, after a backup.
+
+## [Unreleased]
+
+### Added
+
+- Projects of people, sources, records, claims with their certainty, places, questions, searches, stories and letters, in a folder with one file and its images.
+- Every change with author and reason, undo, daily backups, and `erase` for what has to disappear for good.
+- An MCP server and a command line with the same operations. Agents only suggest changes to what a person wrote.
+- A browser app: tree, people, records with their scans, stories, questions, editing, photographs, and the review of what agents did.
+- An HTTP API and MCP over HTTP, for programs with a token.
+- Search in any spelling of a name, and checks for contradictions.
+- Polite downloads of scans, page numbers turned into scans, and views of a single entry.
+- Import and export of GEDCOM 5.5.1, 7.0 and GEDZIP, with a list of what does not fit.
+- `pramen site`: a static website of the family that names nobody who may be alive.
+- A Debian package and an archive for other Linuxes, with man pages and completions for bash, zsh and fish.
