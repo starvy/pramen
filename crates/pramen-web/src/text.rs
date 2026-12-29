@@ -338,6 +338,10 @@ pub const OTHER_ENTRY: &str = "The other entry";
 pub const SAME_ENTRY: &str = "That is this very entry.";
 pub const RELATED: &str = "These two are entered as relatives of each other. If they are one person, remove that link first.";
 pub const CHOOSE_PERSON: &str = "Choose somebody from the list.";
+pub const DELETE: &str = "Delete";
+pub const DELETE_PERSON: &str = "Delete this person";
+pub const DELETE_HELP: &str = "Undo brings everything back.";
+pub const ERASE_HELP: &str = "What is deleted stays in the history. To erase somebody for good, use `pramen erase` in a terminal.";
 pub const START_HERE: &str = "Always start the tree here";
 
 /// Fields that say something to a reader, in the order they are read.
@@ -1064,6 +1068,51 @@ pub fn cannot_undo(later: Option<&str>) -> String {
         ),
         None => "This cannot be taken back alone, because something newer builds on it.".to_owned(),
     }
+}
+
+pub fn delete_person(name: &str) -> String {
+    format!("Delete {name}?")
+}
+
+pub fn deleted(name: &str) -> String {
+    format!("{name} deleted")
+}
+
+/// What disappears together with a person.
+pub fn goes_too(facts: usize, relatives: &str) -> String {
+    let facts = match facts {
+        0 => None,
+        1 => Some("one fact".to_owned()),
+        n => Some(format!("{n} facts")),
+    };
+    let links = (!relatives.is_empty()).then(|| format!("the links to {relatives}"));
+    match (facts, links) {
+        (None, None) => "Nothing else is known about them.".to_owned(),
+        (Some(one), None) | (None, Some(one)) => format!("This goes too: {one}."),
+        (Some(facts), Some(links)) => format!("This goes too: {facts} and {links}."),
+    }
+}
+
+/// Entries that only point to a deleted person.
+pub fn stays(n: usize) -> String {
+    match n {
+        1 => {
+            "One record, picture, question or story about them stays, without the link.".to_owned()
+        }
+        n => format!(
+            "{n} records, pictures, questions or stories about them stay, without the link."
+        ),
+    }
+}
+
+pub fn starts_the_tree(name: &str) -> String {
+    format!(
+        "The tree starts with {name}. Open somebody else and choose “{START_HERE}”, then {name} can be deleted."
+    )
+}
+
+pub fn named_in_stories(name: &str, stories: &str) -> String {
+    format!("{name} is named in a story: {stories}. Change the text there first.")
 }
 
 pub fn start_here(name: &str) -> String {

@@ -36,6 +36,8 @@ pub enum What {
     Relative(Role),
     /// Joining two entries for one person.
     Same,
+    /// Deleting a person.
+    Delete,
     /// Deciding between the text of a record and its second reading with this number.
     Settle(usize),
     /// Asking about this person.
@@ -440,6 +442,57 @@ fn no_parents(state: State, person: Id, name: &str) -> impl IntoView + use<> {
             </div>
         </div>
     }
+}
+
+/// Deletes somebody who was entered by mistake, after saying what goes with them.
+#[component]
+pub fn DeleteForm(person: Id) -> impl IntoView {
+    let state = expect_context::<State>();
+    let form = Form::new(state);
+    let base = form.base();
+    let name = name_of(form, person);
+    let names = |ids: &[Id]| {
+        let names = ids.iter().map(|id| {
+            let link = model::mention(&base, *id);
+            link.map(|l| l.label).unwrap_or_default()
+        });
+        names.collect::<Vec<_>>().join(", ")
+    };
+    let obstacle = |why: String| {
+        view! {
+            <div class="form">
+                <p>{why}</p>
+                <div class="form-end">
+                    <button class="plain-button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
+                </div>
+            </div>
+        }
+        .into_any()
+    };
+    if base.root == Some(person) {
+        return obstacle(text::starts_the_tree(&name));
+    }
+    let removal = match edit::removal(&base, person) {
+        Ok(removal) => removal,
+        Err(stories) => return obstacle(text::named_in_stories(&name, &names(&stories))),
+    };
+    let going = text::goes_too(removal.facts, &names(&removal.relatives));
+    let kept = (removal.kept > 0).then(|| text::stays(removal.kept));
+    let reason = text::deleted(&name);
+    let save = move |()| {
+        form.save(removal.ops.clone(), reason.clone(), move |_| {
+            state.close_panel();
+        });
+    };
+    view! {
+        <Frame form title=text::delete_person(&name) action=text::DELETE save>
+            <p>{going}</p>
+            {kept.map(|kept| view! { <p>{kept}</p> })}
+            <p>{text::DELETE_HELP}</p>
+            <p class="hint">{text::ERASE_HELP}</p>
+        </Frame>
+    }
+    .into_any()
 }
 
 /// Two entries turned out to be one person: the other one disappears into this one.

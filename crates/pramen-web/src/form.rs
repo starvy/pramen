@@ -215,6 +215,10 @@ fn focus_first(form: &web_sys::HtmlFormElement) {
         .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
     {
         let _ = field.focus();
+    } else {
+        // Nothing to fill in, but the keyboard should go on from here.
+        form.set_tab_index(-1);
+        let _ = form.focus();
     }
 }
 

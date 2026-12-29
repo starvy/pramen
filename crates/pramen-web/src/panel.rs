@@ -8,7 +8,8 @@ use crate::{
     chart::Line,
     edit::Role,
     editor::{
-        AddButton, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm, What, or_form,
+        AddButton, DeleteForm, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm,
+        What, or_form,
     },
     model::{
         self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView,
@@ -192,7 +193,7 @@ fn add_relatives(state: State, id: Id) -> impl IntoView {
     }
 }
 
-/// What is rarely needed: another start of the tree, and joining two entries.
+/// What is rarely needed: another start of the tree, joining two entries, and deleting one.
 fn rare(state: State, id: Id) -> impl IntoView {
     let buttons = move || {
         let is_root = move || state.with(|p| p.root == Some(id));
@@ -200,12 +201,15 @@ fn rare(state: State, id: Id) -> impl IntoView {
             <div class="rare" hidden=move || state.open.with(Option::is_some)>
                 <button class="quiet-button" hidden=is_root on:click=move |_| state.start_from(id)>{text::START_HERE}</button>
                 <button class="quiet-button" on:click=move |_| state.open_form(id, What::Same)>{text::SAME}</button>
+                <button class="quiet-button" on:click=move |_| state.open_form(id, What::Delete)>{text::DELETE_PERSON}</button>
             </div>
         }
         .into_any()
     };
-    or_form(state, id, What::Same, buttons, move || {
-        view! { <SameForm person=id /> }.into_any()
+    let same = move || view! { <SameForm person=id /> }.into_any();
+    let shown = move || or_form(state, id, What::Same, buttons, same).into_any();
+    or_form(state, id, What::Delete, shown, move || {
+        view! { <DeleteForm person=id /> }.into_any()
     })
 }
 

@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use pramen_core::{
-    Entity, HistoricalDate, Id, Kind, Op,
+    Entity, HistoricalDate, Id, Kind, Op, Project,
     model::{Certainty, Claim, File, Parentage, Question, Record, Sex, Source, Status},
     name::fold,
     reading::compare,
@@ -255,6 +255,67 @@ pub fn status(id: Id, before: &Question, status: Status) -> Option<Op> {
     question(Some((id, before)), after)
 }
 
+/// What happens when somebody who was entered by mistake is deleted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Removal {
+    pub ops: Vec<Op>,
+    /// Facts that are only about them.
+    pub facts: usize,
+    /// Relatives whose link to them goes.
+    pub relatives: Vec<Id>,
+    /// Records, pictures and questions that stay and no longer point to them.
+    pub kept: usize,
+}
+
+/// Deletes a person with everything said about them. Records keep the name as it is written there. `Err`
+/// has the stories that name the person: only their author can say how they read without them.
+pub fn removal(project: &Project, id: Id) -> Result<Removal, Vec<Id>> {
+    let (mut ops, mut stories) = (Vec::new(), Vec::new());
+    let (mut facts, mut relatives, mut kept) = (0, Vec::new(), 0);
+    for from in project.referrers(id) {
+        let Some(before) = project.get(from) else {
+            continue;
+        };
+        let mut after = before.clone();
+        match &mut after {
+            Entity::Claim(c) => {
+                match c.other {
+                    Some(other) => relatives.push(if other == id { c.person } else { other }),
+                    None => facts += 1,
+                }
+                ops.push(delete(from));
+                continue;
+            }
+            Entity::Record(r) => {
+                let them = r.people.iter_mut().filter(|m| m.person == Some(id));
+                them.for_each(|m| m.person = None);
+            }
+            Entity::File(f) => f.people.retain(|d| d.person != id),
+            Entity::Question(q) => q.persons.retain(|p| *p != id),
+            Entity::Story(s) => s.people.retain(|p| *p != id),
+            _ => {}
+        }
+        if after.references().iter().any(|r| r.id == id) {
+            stories.push(from);
+        }
+        kept += 1;
+        ops.extend(update(from, &before.to_json(), &after.to_json()));
+    }
+    ops.push(delete(id));
+    relatives.sort_unstable();
+    relatives.dedup();
+    if stories.is_empty() {
+        Ok(Removal {
+            ops,
+            facts,
+            relatives,
+            kept,
+        })
+    } else {
+        Err(stories)
+    }
+}
+
 /// Oneself, both parents and all grandparents.
 pub const FAMILY: usize = 7;
 
@@ -432,7 +493,7 @@ pub fn relative(person: &Value, role: Role, kin: &Kin) -> Vec<Op> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use pramen_core::{Project, change::apply, model::ClaimKind};
+    use pramen_core::{change::apply, model::ClaimKind};
 
     use super::*;
     use crate::fixture::{id, project};
@@ -629,6 +690,36 @@ mod tests {
         let q = change(status(id("Q1"), &q, Status::Open));
         assert!(q.status == Status::Open && q.answer.starts_with("Václav"));
         assert_eq!(status(id("Q1"), &q, Status::Open), None);
+    }
+
+    #[test]
+    fn deleting_somebody_takes_only_what_is_about_them() {
+        let mut project = project();
+        let ops: Vec<Op> = serde_json::from_value(json!([
+            {"op": "update", "id": "R1", "set": {"people": [{"name": "Joannes", "person": "P1"}, {"name": "Petrus", "person": "P2"}]}},
+            {"op": "create", "kind": "question", "data": {"title": "Where?", "persons": ["P1", "P2"]}},
+            {"op": "create", "kind": "story", "data": {"title": "The mill", "text": "[Jan](P1) had a mill.", "people": ["P1"]}}
+        ]))
+        .unwrap();
+        run(&mut project, 0, &ops);
+        assert_eq!(removal(&project, id("P1")), Err(vec![id("T1")]));
+        run(&mut project, 0, &[delete(id("T1"))]);
+
+        let claims = project.claims().count();
+        let gone = removal(&project, id("P1")).unwrap();
+        assert_eq!((gone.facts, gone.kept), (2, 2));
+        assert_eq!(gone.relatives, [id("P2"), id("P3"), id("P10"), id("P11")]);
+        project.root = None;
+        run(&mut project, 0, &gone.ops);
+        assert!(project.person(id("P1")).is_none());
+        assert_eq!(project.claims().count(), claims - 6);
+        let people = &project.record(id("R1")).unwrap().people;
+        assert_eq!(
+            (people[0].name.as_str(), people[0].person),
+            ("Joannes", None)
+        );
+        assert_eq!(people[1].person, Some(id("P2")));
+        assert_eq!(project.question(id("Q1")).unwrap().persons, [id("P2")]);
     }
 
     #[test]
