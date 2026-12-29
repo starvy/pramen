@@ -75,6 +75,14 @@ pramen import tree.ged --dry-run                           # what another progra
 pramen export --gedcom tree.gdz                            # for other programs, without the living
 ```
 
+Take something back:
+
+```sh
+pramen history                        # who changed what, and why
+pramen undo 12                        # one change set; later ones stay
+pramen restore                        # copies of the last days, to go back to as a whole
+```
+
 Publish the result as a website that names nobody who may be alive:
 
 ```sh
