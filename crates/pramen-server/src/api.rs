@@ -52,7 +52,7 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
         .route(
             "/events",
             get(move |State(app): State<App>| async move {
-                events::stream(app.newest.subscribe(), stopped)
+                events::stream(app.newest.subscribe(), app.working.subscribe(), stopped)
             }),
         )
         .fallback(|| async {

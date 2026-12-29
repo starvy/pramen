@@ -16,7 +16,7 @@ use std::{
 };
 
 use axum::{Router, middleware, routing::get};
-use pramen_engine::{Engine, EngineError, Session};
+use pramen_engine::{Engine, EngineError, Presence, Session};
 use tokio::{net::TcpListener, sync::watch};
 
 pub use auth::Key;
@@ -27,6 +27,8 @@ struct App {
     engine: Arc<Mutex<Engine>>,
     /// Number of the newest change set. Sent again when something else changed.
     newest: watch::Sender<u32>,
+    /// Agents at work.
+    working: watch::Sender<Vec<Presence>>,
     key: Key,
 }
 
@@ -104,11 +106,13 @@ pub fn router(
     stopped: watch::Receiver<bool>,
 ) -> Result<Router, EngineError> {
     let newest = watch::Sender::new(engine.last_change()?);
+    let working = watch::Sender::new(engine.working());
     let engine = Arc::new(Mutex::new(engine));
     let mcp = pramen_mcp::over_http(Arc::clone(&engine));
     let app = App {
         engine,
         newest,
+        working,
         key,
     };
     tokio::spawn(events::watch_changes(app.clone(), stopped.clone()));

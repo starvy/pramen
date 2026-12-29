@@ -391,7 +391,7 @@ async fn reviews_a_change() {
 }
 
 #[tokio::test]
-async fn announces_changes_made_by_another_process() {
+async fn announces_changes_and_agents_of_another_process() {
     let site = site().await;
     let response = answer(&site, "GET", "/api/v1/events", &[], Body::empty()).await;
     let mut events = response.into_body().into_data_stream();
@@ -399,14 +399,17 @@ async fn announces_changes_made_by_another_process() {
     let ops: Vec<Op> =
         serde_json::from_str(r#"[{"op":"update","id":"P1","set":{"note":"x"}}]"#).unwrap();
     other.apply(&ops, "From elsewhere", false).unwrap();
-    let event = tokio::time::timeout(Duration::from_secs(5), events.next())
-        .await
-        .unwrap();
-    let text = String::from_utf8(event.unwrap().unwrap().to_vec()).unwrap();
-    assert!(
-        text.contains("event: change") && text.contains("data: 2"),
-        "{text}"
-    );
+    let mut text = String::new();
+    let both = async {
+        while !(text.contains("event: change\ndata: 2")
+            && text.contains(r#""act":"writing","ids":["P1"]"#))
+        {
+            let event = events.next().await.unwrap().unwrap();
+            text.push_str(std::str::from_utf8(&event).unwrap());
+        }
+    };
+    let in_time = tokio::time::timeout(Duration::from_secs(5), both).await;
+    assert!(in_time.is_ok(), "{text}");
 }
 
 #[tokio::test]
