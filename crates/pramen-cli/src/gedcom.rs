@@ -207,6 +207,7 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
         version: args.version,
         today,
     };
+    let before = Kind::ALL.map(|kind| (kind, project.count(kind)));
     let (shown, hidden) = if args.everything {
         (project.into_owned(), 0)
     } else {
@@ -251,6 +252,12 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
             out,
             "{hidden} people who may be living are only called `Living`; what only some may see is left out. --everything includes both"
         );
+        let gone = before.map(|(kind, n)| (kind, n.saturating_sub(shown.count(kind))));
+        let gone = gone.into_iter().filter(|(_, n)| *n > 0);
+        let gone: Vec<String> = gone.map(|(kind, n)| plural(kind, n)).collect();
+        if !gone.is_empty() {
+            let _ = writeln!(out, "left out for that reason: {}", gone.join(", "));
+        }
     }
     if !archive && !present.is_empty() {
         out.push_str("pictures are not in the file, which looks for them in media/files; a name ending in .gdz takes them along\n");

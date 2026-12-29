@@ -117,7 +117,9 @@ fn gedcom_in_and_out() {
 
     let (ok, out, error) = run(&["export", "--gedcom", &archive]);
     assert!(
-        ok && out.contains("1 people who may be living") && out.contains("1 file"),
+        ok && out.contains("1 people who may be living")
+            && out.contains("reason: 1 claim\n")
+            && out.contains("1 file"),
         "{out}{error}"
     );
     let (ok, _, error) = run(&["export", "--gedcom", &archive]);
