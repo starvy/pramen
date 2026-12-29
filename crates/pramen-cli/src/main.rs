@@ -6,6 +6,7 @@ mod site;
 mod view;
 
 use std::{
+    fmt::Write as _,
     io::{Read as _, Write as _},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -123,6 +124,9 @@ enum Command {
         /// Confirms that it cannot be undone.
         #[arg(long, required = true)]
         forever: bool,
+        /// Leave the name where the text of something else in the project has it.
+        #[arg(long)]
+        keep_mentions: bool,
     },
     /// Set the person the research starts from.
     Root { person: Id },
@@ -262,7 +266,9 @@ fn run(cli: Cli) -> Result<()> {
             engine.decline(number)?;
             format!("declined suggestion {number}\n")
         }
-        Command::Erase { id, .. } => erase(&mut engine, id)?,
+        Command::Erase {
+            id, keep_mentions, ..
+        } => erase(&mut engine, id, keep_mentions)?,
         Command::Root { person } => {
             engine.set_root(person)?;
             format!("research starts from {person}\n")
@@ -306,23 +312,44 @@ fn add(engine: &mut Engine, file: &Path, title: &str) -> Result<String> {
     })
 }
 
-fn erase(engine: &mut Engine, id: Id) -> Result<String> {
-    let erased = engine.erase(id)?;
+fn erase(engine: &mut Engine, id: Id, keep_mentions: bool) -> Result<String> {
+    let erased = engine.erase(id, keep_mentions)?;
     let media = Media::of_project(engine.dir());
     for (hash, extension) in &erased.files {
         media.remove(hash, extension)?;
     }
-    let list = |ids: &mut dyn Iterator<Item = &Id>| {
-        ids.map(ToString::to_string).collect::<Vec<_>>().join(" ")
+    let gone = join(&erased.ids);
+    let mut text = match erased.unfinished {
+        None => format!(
+            "erased {gone} from the project, its history and its backups; copies elsewhere are untouched\n"
+        ),
+        Some(why) => format!(
+            "erased {gone} from the project and its history. Unused parts of its file or its backups may still hold the content, because: {why}. Opening the project again finishes this\n"
+        ),
     };
-    let gone = list(&mut erased.ids.iter());
-    let left = match list(&mut erased.mentioned_in.iter()) {
-        ids if ids.is_empty() => String::new(),
-        ids => format!("the name still appears in the text of {ids}\n"),
-    };
-    Ok(format!(
-        "erased {gone} from the project, its history and its backups; copies elsewhere are untouched\n{left}"
-    ))
+    if !erased.cut.is_empty() {
+        writeln!(
+            text,
+            "these changes cannot be undone any more or lost their reason: {}",
+            join(&erased.cut)
+        )?;
+    }
+    if erased.suggestions > 0 {
+        writeln!(text, "{} suggestions went with it", erased.suggestions)?;
+    }
+    if !erased.mentioned_in.is_empty() {
+        writeln!(
+            text,
+            "the name is still in the text of {}",
+            join(&erased.mentioned_in)
+        )?;
+    }
+    Ok(text)
+}
+
+fn join<T: ToString>(items: impl IntoIterator<Item = T>) -> String {
+    let items: Vec<String> = items.into_iter().map(|item| item.to_string()).collect();
+    items.join(" ")
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime> {

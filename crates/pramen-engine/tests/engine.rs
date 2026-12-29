@@ -2,6 +2,12 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::{
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+
 use pramen_core::{Actor, ActorKind, Entity, Id, Kind, Op};
 use pramen_engine::{Engine, EngineError, guide};
 use serde_json::{Value, json};
@@ -311,15 +317,23 @@ fn erased_people_are_nowhere_in_the_folder() {
         )
         .unwrap();
     assert!(matches!(
-        engine.erase(id("P3")),
+        engine.erase(id("P3"), false),
         Err(EngineError::PersonOnly(_))
     ));
     engine.set_actor(actor(ActorKind::Human, "me"));
-    let erased = engine.erase(id("P3")).unwrap();
+    let erased = engine.erase(id("P3"), false).unwrap();
     assert!(erased.ids.len() == 2 && erased.mentioned_in.is_empty());
     drop(engine);
 
-    let mut folders = vec![dir.path().to_owned()];
+    for secret in ["Tajná", "tajemství"] {
+        assert_eq!(files_with(dir.path(), secret), [""; 0]);
+    }
+}
+
+/// Files of the project that have the text in them.
+fn files_with(folder: &Path, text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
@@ -328,12 +342,117 @@ fn erased_people_are_nowhere_in_the_folder() {
                 continue;
             }
             let bytes = std::fs::read(&path).unwrap();
-            for secret in ["Tajná", "tajemství"] {
-                let found = bytes.windows(secret.len()).any(|w| w == secret.as_bytes());
-                assert!(!found, "{secret} is still in {}", path.display());
+            if bytes.windows(text.len()).any(|w| w == text.as_bytes()) {
+                found.push(path.display().to_string());
             }
         }
     }
+    found
+}
+
+#[test]
+fn whoever_was_deleted_or_merged_can_be_erased_too() {
+    let (dir, mut engine) = example();
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    let person = |name| json!({"op": "create", "kind": "person", "data": {"name": name}});
+    let hash = "a".repeat(64);
+    for batch in [
+        json!([
+            person("Eva Tajná"),
+            person("Eva Skrytá"),
+            person("Ivan Smazaný")
+        ]),
+        json!([{"op": "merge", "id": "P4", "into": "P3"}]),
+        json!([{"op": "create", "kind": "file", "data":
+            {"title": "x", "hash": hash, "extension": "jpg", "people": [{"person": "P5"}]}}]),
+        json!([{"op": "delete", "id": "F1"}, {"op": "delete", "id": "P5"}]),
+    ] {
+        engine.apply(&ops(batch), "x", false).unwrap();
+    }
+    // A merge that was undone and done again is still one.
+    let undone = engine.undo(3).unwrap();
+    engine.undo(undone).unwrap();
+    assert_eq!(
+        engine.erase(id("P3"), false).unwrap().ids,
+        [id("P3"), id("P4")].into()
+    );
+    let ivan = engine.erase(id("P5"), false).unwrap();
+    assert_eq!(ivan.files, [(hash, "jpg".to_owned())].into());
+    assert!(matches!(
+        engine.erase(id("P5"), false),
+        Err(EngineError::Missing(_))
+    ));
+    drop(engine);
+    for secret in ["Tajná", "Skrytá", "Smazaný"] {
+        assert_eq!(files_with(dir.path(), secret), [""; 0]);
+    }
+}
+
+#[test]
+fn a_name_in_other_texts_is_kept_only_on_purpose() {
+    let (_dir, mut engine) = example();
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    // P3 and P4 have the same name.
+    let people = (3..=30).map(|n| {
+        let name = if n < 5 {
+            "Eva Tajná".to_owned()
+        } else {
+            format!("Eva Nová {n}")
+        };
+        json!({"op": "create", "kind": "person", "data": {"name": name}})
+    });
+    engine.apply(&ops(people.collect()), "x", false).unwrap();
+    let note = json!([{"op": "update", "id": "P2", "set": {"note": "Son of eva tajna."}}]);
+    engine
+        .apply(&ops(note), "Found the son of Eva Tajná", false)
+        .unwrap();
+    engine.set_actor(actor(ActorKind::Agent, "bot"));
+    let suggest = json!([{"op": "update", "id": "P30", "set": {"name": "Eva"}}]);
+    engine.apply(&ops(suggest), "x", false).unwrap();
+
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    let before = engine.project().unwrap().export();
+    let refused = engine.erase(id("P3"), false).unwrap_err();
+    assert!(matches!(&refused, EngineError::Mentioned { in_text, .. } if *in_text == [id("P2")]));
+    assert_eq!(engine.project().unwrap().export(), before);
+
+    let erased = engine.erase(id("P3"), true).unwrap();
+    assert_eq!(erased.mentioned_in, [id("P2")]);
+    assert!(erased.cut.contains(&3) && erased.suggestions == 0);
+    assert!(!engine.history_text(None, 10).unwrap().contains("Tajná"));
+}
+
+#[test]
+fn erasing_is_complete_while_somebody_else_writes() {
+    let (dir, mut engine) = example();
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    let people = (3..=7).map(
+        |n| json!({"op": "create", "kind": "person", "data": {"name": format!("Eva {n}. Tajná")}}),
+    );
+    engine.apply(&ops(people.collect()), "x", false).unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut other = Engine::open(dir.path(), actor(ActorKind::Agent, "busy")).unwrap();
+            for n in 0.. {
+                if done.load(Ordering::Relaxed) {
+                    break;
+                }
+                let note = json!([{"op": "update", "id": "P2", "set": {"note": n.to_string()}}]);
+                other.apply(&ops(note), "x", false).unwrap();
+                // Not even a busy agent writes without a pause.
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let erased: Vec<_> = (3..=7)
+            .map(|n| engine.erase(Id::new(Kind::Person, n), false))
+            .collect();
+        done.store(true, Ordering::Relaxed);
+        for erased in erased {
+            assert_eq!(erased.unwrap().unfinished, None);
+        }
+    });
+    assert_eq!(files_with(dir.path(), "Tajná"), [""; 0]);
 }
 
 #[test]

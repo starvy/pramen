@@ -9,6 +9,8 @@ mod backup;
 mod erase;
 mod upgrade;
 
+pub use erase::Cut;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -28,6 +30,9 @@ use rusqlite::{
 const FILE_NAME: &str = "pramen.db";
 /// "pram" in ASCII; tells our files from other `SQLite` databases.
 const APPLICATION_ID: i64 = 0x7072_616d;
+/// How long to wait for others. Several agents on a slow disk may keep each other waiting for a while, and
+/// waiting is better than failing.
+const PATIENCE: Duration = Duration::from_mins(1);
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -50,6 +55,8 @@ pub enum StoreError {
     Erased(u32),
     #[error("there is no suggestion {0} waiting")]
     NoSuggestion(u32),
+    #[error("another program is reading the project")]
+    StillRead,
     #[error("database: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error("{}: {source}", path.display())]
@@ -113,11 +120,14 @@ impl Store {
             backup::before_upgrade(&db, dir, found)?;
             upgrade::run(&mut db, steps)?;
         }
-        Ok(Self {
+        let store = Self {
             db,
             dir: dir.to_owned(),
             loaded: None,
-        })
+        };
+        // If this fails again, the project can still be used and the next one to open it tries again.
+        let _ = store.finish_erasing();
+        Ok(store)
     }
 
     /// Folder of the project.
@@ -180,17 +190,6 @@ impl Store {
             [],
             |r| r.get(0),
         )?)
-    }
-
-    pub fn mark_reviewed(&mut self, number: u32) -> Result<()> {
-        let updated = self.db.execute(
-            "UPDATE change_set SET reviewed_at = coalesce(reviewed_at, ?2) WHERE number = ?1",
-            params![number, now()],
-        )?;
-        if updated == 0 {
-            return Err(StoreError::NoChange(number));
-        }
-        Ok(())
     }
 
     /// Changes whenever another connection or process commits to the file. Cheap enough to poll.
@@ -275,6 +274,17 @@ impl Writer<'_> {
         one_set(&self.tx, number)
     }
 
+    pub fn mark_reviewed(&mut self, number: u32) -> Result<()> {
+        let updated = self.tx.execute(
+            "UPDATE change_set SET reviewed_at = coalesce(reviewed_at, ?2) WHERE number = ?1",
+            params![number, now()],
+        )?;
+        if updated == 0 {
+            return Err(StoreError::NoChange(number));
+        }
+        Ok(())
+    }
+
     /// The newest change set that touched an entity, 0 if there is none.
     pub fn last_change_of(&self, id: Id) -> Result<u32> {
         Ok(self.tx.query_row(
@@ -335,13 +345,14 @@ impl Writer<'_> {
             let text = |v: &Option<serde_json::Value>| v.as_ref().map(ToString::to_string);
             let after = text(&change.after);
             self.tx
-                .prepare_cached("INSERT INTO change VALUES (?1, ?2, ?3, ?4, ?5)")?
+                .prepare_cached("INSERT INTO change VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?
                 .execute(params![
                     number,
                     position,
                     change.id.to_string(),
                     text(&change.before),
-                    after
+                    after,
+                    change.merged_into.map(|id| id.to_string())
                 ])?;
             let kind = change.id.kind.as_str();
             match self.project.stored(change.id) {
@@ -376,9 +387,10 @@ fn connect(path: &Path, create: bool) -> Result<Connection> {
         flags |= OpenFlags::SQLITE_OPEN_CREATE;
     }
     let db = Connection::open_with_flags(path, flags)?;
-    db.busy_timeout(Duration::from_secs(10))?;
+    db.busy_timeout(PATIENCE)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
-    db.pragma_update(None, "synchronous", "NORMAL")?;
+    // A change that was reported as stored must survive a power cut, or its ids would be given out again.
+    db.pragma_update(None, "synchronous", "FULL")?;
     db.pragma_update(None, "foreign_keys", true)?;
     Ok(db)
 }
@@ -529,24 +541,26 @@ fn one_set(db: &Connection, number: u32) -> Result<ChangeSet> {
 
 fn changes(db: &Connection, number: u32) -> Result<Vec<Change>> {
     let mut statement = db.prepare_cached(
-        "SELECT entity, before, after FROM change WHERE set_number = ?1 ORDER BY position",
+        "SELECT entity, before, after, merged_into FROM change WHERE set_number = ?1 ORDER BY position",
     )?;
     let mut rows = statement.query([number])?;
     let mut changes = Vec::new();
     while let Some(row) = rows.next()? {
-        let id: String = row.get(0)?;
         let corrupt = |why: String| StoreError::Corrupt(format!("change #{number}"), why);
+        let id = |text: String| {
+            text.parse()
+                .map_err(|e: pramen_core::id::IdError| corrupt(e.to_string()))
+        };
         let json = |column: usize| -> Result<Option<serde_json::Value>> {
             row.get::<_, Option<String>>(column)?
                 .map(|text| serde_json::from_str(&text).map_err(|e| corrupt(e.to_string())))
                 .transpose()
         };
         changes.push(Change {
-            id: id
-                .parse()
-                .map_err(|e: pramen_core::id::IdError| corrupt(e.to_string()))?,
+            id: id(row.get(0)?)?,
             before: json(1)?,
             after: json(2)?,
+            merged_into: row.get::<_, Option<String>>(3)?.map(id).transpose()?,
         });
     }
     Ok(changes)

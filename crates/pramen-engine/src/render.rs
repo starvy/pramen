@@ -19,7 +19,7 @@ fn join(separator: &str, parts: impl IntoIterator<Item = String>) -> String {
     parts.join(separator)
 }
 
-fn ids<'a>(list: impl IntoIterator<Item = &'a Id>) -> String {
+pub fn ids<'a>(list: impl IntoIterator<Item = &'a Id>) -> String {
     join(" ", list.into_iter().map(ToString::to_string))
 }
 

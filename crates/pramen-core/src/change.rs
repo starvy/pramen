@@ -74,6 +74,10 @@ pub struct Change {
     pub before: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<Value>,
+    /// The entity this one was merged into. Also kept when that is undone or done again, so that whoever
+    /// forgets the one finds the other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_into: Option<Id>,
 }
 
 /// A batch that was applied: the unit of history, review and undo.
@@ -200,6 +204,7 @@ pub fn apply(
         handles: handles.0,
         before: Vec::new(),
         touched: BTreeSet::new(),
+        merged: BTreeMap::new(),
     };
     let result = ops
         .iter()
@@ -215,6 +220,7 @@ pub fn apply(
         project,
         handles,
         before,
+        merged,
         ..
     } = batch;
     if let Err(error) = result {
@@ -222,7 +228,7 @@ pub fn apply(
         return Err(error);
     }
     Ok(Applied {
-        changes: changes(project, &before),
+        changes: changes(project, &before, &merged),
         handles,
         before,
     })
@@ -235,6 +241,10 @@ pub fn undo(project: &mut Project, undone: &[Change]) -> Result<Applied, ChangeE
         handles: BTreeMap::new(),
         before: Vec::new(),
         touched: BTreeSet::new(),
+        merged: undone
+            .iter()
+            .filter_map(|c| Some((c.id, c.merged_into?)))
+            .collect(),
     };
     let result = undone
         .iter()
@@ -249,26 +259,34 @@ pub fn undo(project: &mut Project, undone: &[Change]) -> Result<Applied, ChangeE
         })
         .and_then(|()| batch.check());
     let Batch {
-        project, before, ..
+        project,
+        before,
+        merged,
+        ..
     } = batch;
     if let Err(error) = result {
         restore(project, before);
         return Err(error);
     }
     Ok(Applied {
-        changes: changes(project, &before),
+        changes: changes(project, &before, &merged),
         handles: BTreeMap::new(),
         before,
     })
 }
 
-fn changes(project: &Project, before: &[(Id, Option<Stored>)]) -> Vec<Change> {
+fn changes(
+    project: &Project,
+    before: &[(Id, Option<Stored>)],
+    merged: &BTreeMap<Id, Id>,
+) -> Vec<Change> {
     before
         .iter()
         .map(|(id, before)| Change {
             id: *id,
             before: before.as_ref().map(|s| s.entity.to_json()),
             after: project.get(*id).map(Entity::to_json),
+            merged_into: merged.get(id).copied(),
         })
         .filter(|c| c.before != c.after)
         .collect()
@@ -308,6 +326,8 @@ struct Batch<'a> {
     /// Every entity as it was before the batch first touched it, in that order.
     before: Vec<(Id, Option<Stored>)>,
     touched: BTreeSet<Id>,
+    /// What was merged, and into what.
+    merged: BTreeMap<Id, Id>,
 }
 
 impl Batch<'_> {
@@ -423,6 +443,7 @@ impl Batch<'_> {
             self.put(from, Some(body))
                 .map_err(|e| format!("{from} would no longer be valid: {e}"))?;
         }
+        self.merged.insert(id, into);
         self.put(id, None)
     }
 

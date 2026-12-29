@@ -15,11 +15,11 @@ use std::{
 };
 
 use pramen_core::{
-    Actor, ActorKind, ChangeError, ChangeSet, Finding, Id, Kind, Op, PUBLIC, Project, Viewer,
+    Actor, ActorKind, ChangeError, ChangeSet, Entity, Finding, Id, Kind, Op, PUBLIC, Project, Viewer,
     change::{self, Suggestion, SuggestionState},
     check,
     model::Source,
-    name::fold,
+    name::FullNames,
     paging::Location,
 };
 use pramen_store::{Store, Writer};
@@ -61,6 +61,11 @@ pub enum EngineError {
     NotErasable(Id),
     #[error("{story} cites {id}; edit the story first")]
     Cited { id: Id, story: Id },
+    #[error(
+        "nothing was erased: the name of {id} is still in the text of {}. Edit them first, or keep these mentions (`--keep-mentions`)",
+        render::ids(.in_text)
+    )]
+    Mentioned { id: Id, in_text: Vec<Id> },
     #[error(
         "cannot undo #{number}: {id} was changed again by #{later}. Undo that first, or correct {id} with `apply`"
     )]
@@ -108,9 +113,14 @@ pub struct Erased {
     /// Everything that went with it, such as the claims about a person.
     pub ids: BTreeSet<Id>,
     /// `(hash, extension)` of files that are no longer part of the project.
-    pub files: Vec<(String, String)>,
-    /// Entities whose text still contains the name.
+    pub files: BTreeSet<(String, String)>,
+    /// Entities whose text still contains the name, because the caller wanted to keep it there.
     pub mentioned_in: Vec<Id>,
+    /// Change sets that cannot be undone any more or lost their reason.
+    pub cut: BTreeSet<u32>,
+    pub suggestions: usize,
+    /// Why the old content is not out of the file and the backups yet.
+    pub unfinished: Option<String>,
 }
 
 impl Engine {
@@ -265,7 +275,7 @@ impl Engine {
             let conflict = undone
                 .changes
                 .iter()
-                .find(|c| writer.project.get(c.id).map(pramen_core::Entity::to_json) != c.after);
+                .find(|c| writer.project.get(c.id).map(Entity::to_json) != c.after);
             if let Some(change) = conflict {
                 return Err(EngineError::UndoConflict {
                     number,
@@ -363,46 +373,63 @@ impl Engine {
     }
 
     /// Removes a person with everything said about them, or a file, from the project, its history and its
-    /// backups. This cannot be undone.
-    pub fn erase(&mut self, id: Id) -> Result<Erased> {
+    /// backups. This cannot be undone. Also for what was deleted already, and with what was merged into it.
+    ///
+    /// History, suggestions and reasons lose whatever has the full name in it. Refused while the text of
+    /// something else in the project has it, unless `keep_mentions`.
+    pub fn erase(&mut self, id: Id, keep_mentions: bool) -> Result<Erased> {
         self.person("erasing for good")?;
         if !matches!(id.kind, Kind::Person | Kind::File) {
             return Err(EngineError::NotErasable(id));
         }
-        let project = self.store.project()?;
-        if project.get(id).is_none() {
-            return Err(EngineError::Missing(id));
-        }
-        let name = project.person(id).map(|p| fold(&p.name));
-        let (ops, ids) = removal(project, id)?;
-        let files = ids.iter().filter_map(|id| project.file(*id));
-        let files = files
-            .map(|f| (f.hash.clone(), f.extension.clone()))
-            .collect();
         let actor = self.actor.clone();
-        self.store.write(|writer| {
-            run(writer, &actor, "Erase for good", &ops, true, false)?;
-            Ok::<_, EngineError>(())
+        let (ids, mentioned_in, cut) = self.store.write(|writer| {
+            let mut ids = BTreeSet::from([id]);
+            if writer.project.get(id).is_some() {
+                let (ops, gone) = removal(writer.project, id)?;
+                run(writer, &actor, "Erase for good", &ops, true, false)?;
+                ids = gone;
+            } else if writer.versions(id)?.is_empty() {
+                return Err(EngineError::Missing(id));
+            }
+            let mut open = vec![id];
+            while let Some(into) = open.pop() {
+                let merged = writer.merged_into(into)?;
+                open.extend(merged.into_iter().filter(|id| ids.insert(*id)));
+            }
+            let mut names = FullNames::default();
+            for id in ids.iter().filter(|id| id.kind == Kind::Person) {
+                for version in writer.versions(*id)? {
+                    if let Entity::Person(person) = version {
+                        names.insert(&person.name);
+                    }
+                }
+            }
+            let in_text = mentions(writer.project, &names);
+            if !in_text.is_empty() && !keep_mentions {
+                return Err(EngineError::Mentioned { id, in_text });
+            }
+            let cut = writer.erase(&ids, &names)?;
+            Ok((ids, in_text, cut))
         })?;
-        self.store.erase(&ids)?;
-        let project = self.store.project()?;
-        let mentioned_in = name.map_or_else(Vec::new, |name| {
-            project
-                .iter()
-                .filter(|(_, e)| fold(&e.to_json().to_string()).contains(&name))
-                .map(|(id, _)| id)
-                .collect()
-        });
+        let unfinished = self.store.finish_erasing().err().map(|e| e.to_string());
+        let mut files = cut.files;
+        for (_, file) in self.store.project()?.files() {
+            files.remove(&(file.hash.clone(), file.extension.clone()));
+        }
         Ok(Erased {
             ids,
             files,
             mentioned_in,
+            cut: cut.sets,
+            suggestions: cut.suggestions,
+            unfinished,
         })
     }
 
     pub fn review(&mut self, number: u32) -> Result<()> {
         self.owner()?;
-        Ok(self.store.mark_reviewed(number)?)
+        Ok(self.store.write(|writer| writer.mark_reviewed(number))?)
     }
 
     /// The newest change sets. Somebody who does not see everything learns which visible entities changed,
@@ -625,6 +652,18 @@ fn run(
             .collect(),
     };
     Ok((applied, done, counters))
+}
+
+/// Entities with one of the names in their text. Somebody else of that name is no mention.
+fn mentions(project: &Project, names: &FullNames) -> Vec<Id> {
+    let has_name = |(id, entity): (Id, &Entity)| {
+        let mut body = entity.to_json();
+        if id.kind == Kind::Person {
+            body["name"].take();
+        }
+        names.is_in_json(&body).then_some(id)
+    };
+    project.iter().filter_map(has_name).collect()
 }
 
 /// Operations that delete a person or file with everything that is only about it, and the ids that go.

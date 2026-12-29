@@ -44,6 +44,8 @@ CREATE TABLE change (
     entity     TEXT    NOT NULL,
     before     TEXT CHECK (before IS NULL OR json_valid(before)),
     after      TEXT CHECK (after IS NULL OR json_valid(after)),
+    -- For a merged entity the one that took its place, so that erasing that one finds this one too.
+    merged_into TEXT,
     PRIMARY KEY (set_number, position)
 ) STRICT, WITHOUT ROWID;
 
