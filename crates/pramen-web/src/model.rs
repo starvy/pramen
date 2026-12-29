@@ -103,6 +103,15 @@ pub fn prose(project: &Project, text: &str) -> Prose {
     spans
 }
 
+/// Like [`prose`] where nothing can be a link.
+pub fn plain(project: &Project, text: &str) -> String {
+    let words = prose(project, text).into_iter().map(|span| match span {
+        Span::Text(text) => text,
+        Span::Link(link) => format!("“{}”", link.label),
+    });
+    words.collect()
+}
+
 /// Like [`mention`], short enough for the middle of a sentence; a record with its year.
 fn short(project: &Project, id: Id) -> Option<Link> {
     const LONGEST: usize = 48;

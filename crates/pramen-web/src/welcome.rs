@@ -76,7 +76,7 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
             <fieldset class=format!("kin {} at-{n}", Line::of_key(path).class())>
                 <legend>{text::ME_AND_MINE[n]}</legend>
                 <Text label=text::NAME value=name />
-                <DateText label=text::BORN value=born />
+                <DateText label=text::BORN value=born example=text::YEAR_EXAMPLE />
             </fieldset>
         }
     };

@@ -12,6 +12,7 @@ use crate::{
     chart::{Chart, Lines, chart},
     edit,
     editor::{Open, What},
+    model,
     panel::Panel,
     presence::concerned,
     questions::{NEW_QUESTION, Questions},
@@ -285,8 +286,10 @@ impl State {
                             let later = changes.iter().find(|c| c.number == by);
                             text::cannot_undo(later.map(|c| c.reason.as_str()))
                         }),
-                        // Alone, a change can only be refused for what refers to it by now.
-                        Failure::Refused(_) => text::cannot_undo(None),
+                        Failure::Refused(why) => {
+                            let why = why.replace('`', "");
+                            text::undo_refused(&self.with_untracked(|p| model::plain(p, &why)))
+                        }
                         Failure::Offline | Failure::SignedOut => failure.to_string(),
                     };
                     self.notify(text, Then::Look);
@@ -305,7 +308,7 @@ impl State {
             if let Err(failure) = api::set_root(person).await {
                 return self.tell(failure.to_string());
             }
-            let name = self.with_untracked(|p| crate::model::person_name(p, person));
+            let name = self.with_untracked(|p| model::person_name(p, person));
             let then = before.map_or(Then::Nothing, Then::Root);
             self.notify(text::start_here(&name), then);
             self.after_write();

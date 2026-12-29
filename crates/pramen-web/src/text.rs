@@ -215,6 +215,8 @@ pub const WHAT: &str = "What";
 pub const WITH: &str = "With";
 pub const DATE: &str = "Date";
 pub const DATE_EXAMPLE: &str = "12 March 1931";
+/// Where the field is narrow.
+pub const YEAR_EXAMPLE: &str = "1931";
 pub const DATE_FORMS: &str =
     "Write 12 March 1931, March 1931, 1931, about 1768, before 1650, after 1700 or 1910-1915.";
 pub const DATE_UNREADABLE: &str = "The date cannot be read yet. See the examples under it.";
@@ -1068,6 +1070,10 @@ pub fn cannot_undo(later: Option<&str>) -> String {
         ),
         None => "This cannot be taken back alone, because something newer builds on it.".to_owned(),
     }
+}
+
+pub fn undo_refused(why: &str) -> String {
+    format!("This cannot be taken back: {why}")
 }
 
 pub fn delete_person(name: &str) -> String {
