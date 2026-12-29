@@ -171,7 +171,7 @@ impl State {
     }
 
     /// Shows or hides the ways to change something. Asks before anything typed is lost.
-    fn switch_editing(self) {
+    pub fn switch_editing(self) {
         let on = !self.editing.get_untracked();
         if !on && self.open.get_untracked().is_some() {
             let lost = self.typed.get_untracked();

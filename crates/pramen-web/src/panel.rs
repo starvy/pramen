@@ -135,12 +135,20 @@ fn heading(
     under: impl IntoView,
     actions: impl IntoView,
 ) -> impl IntoView {
+    let state = expect_context::<State>();
     view! {
         <header>
             {line("over", over)}
             <h1>{title}</h1>
             {under}
-            <div class="actions">{actions}</div>
+            <div class="actions">
+                {actions}
+                // On a phone the panel lies over the switch.
+                <button class="plain-button begin" hidden=move || state.editing.get() on:click=move |_| state.switch_editing()>
+                    {icon(Icon::Pencil)}
+                    {word::edit()}
+                </button>
+            </div>
         </header>
     }
 }

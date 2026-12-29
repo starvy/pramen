@@ -160,7 +160,9 @@
 .lookups .outcome { font-size: var(--small); font-weight: 600; }
 .lookups .where { font-size: var(--small); color: var(--soft); }
 
+.begin { display: none; }
 @media (max-width: 45rem) {
+  .begin:not([hidden]) { display: inline-flex; }
   .panel { inset: 0; z-index: 40; width: 100%; border-radius: 0; box-shadow: none; }
   .close { width: 2.75rem; height: 2.75rem; }
   .entry { padding: 1.5rem 1.25rem 4rem; }

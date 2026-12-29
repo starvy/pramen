@@ -3,7 +3,8 @@
 .plane:active { cursor: grabbing; }
 .plane:focus-visible { outline-offset: -4px; }
 .ground { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.ground img { position: absolute; max-width: none; }
+/* What was downloaded ends somewhere: it fades into the paper, and finer sheets into the coarse one. */
+.ground img { position: absolute; max-width: none; mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000), linear-gradient(#0000, #000 6%, #000 94%, #0000); mask-composite: intersect; }
 .land { position: absolute; inset: 0; width: 100%; height: 100%; }
 .land .fix { transform: scale(var(--k)); }
 .rivers path { fill: none; stroke: #7fa3ad; vector-effect: non-scaling-stroke; stroke-linejoin: round; opacity: 0.85; }
