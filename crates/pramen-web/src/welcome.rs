@@ -58,6 +58,17 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
             });
         });
     };
+    let setup = RwSignal::new(None::<api::Setup>);
+    spawn_local(async move {
+        // The page may be left by now; without an answer the general command stands there.
+        let _ = setup.try_set(api::setup().await.ok());
+    });
+    let command = Signal::derive(move || {
+        setup.with(|s| {
+            let places = s.as_ref().map(|s| (s.program.as_str(), s.project.as_str()));
+            text::connect_command(places)
+        })
+    });
     let slot = move |n: usize| {
         let Slot { name, born } = slots[n];
         let path = PATHS[n];
@@ -79,8 +90,8 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
             <section class="interview">
                 <h2>{text::INTERVIEW}</h2>
                 <p>{text::INTERVIEW_HELP}</p>
-                <Copied label=text::CONNECT words=text::CONNECT_COMMAND />
-                <Copied label=text::THEN_SAY words=text::INTERVIEW_ME />
+                <Copied label=text::CONNECT words=command />
+                <Copied label=text::THEN_SAY words=Signal::stored(text::INTERVIEW_ME.to_owned()) />
             </section>
         </div>
     }
@@ -88,10 +99,13 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
 
 /// Words to take along to another window.
 #[component]
-fn Copied(label: &'static str, words: &'static str) -> impl IntoView {
+fn Copied(label: &'static str, words: Signal<String>) -> impl IntoView {
     let done = RwSignal::new(false);
     let copy = move |_| {
-        let writing = window().navigator().clipboard().write_text(words);
+        let writing = window()
+            .navigator()
+            .clipboard()
+            .write_text(&words.get_untracked());
         spawn_local(async move {
             // Refused, the words can still be selected.
             let written = wasm_bindgen_futures::JsFuture::from(writing).await;

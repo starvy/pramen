@@ -144,6 +144,17 @@ async fn send(url: &str, body: &impl Serialize) -> Answer<Response> {
     .await
 }
 
+/// Where the program and the project are on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Setup {
+    pub program: String,
+    pub project: String,
+}
+
+pub async fn setup() -> Answer<Setup> {
+    get("api/v1/setup").await
+}
+
 pub async fn project() -> Answer<Project> {
     let export: Export = get("api/v1/project").await?;
     Project::try_from(export).map_err(|e| Failure::Refused(e.to_string()))

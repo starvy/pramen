@@ -123,6 +123,8 @@ pub const UNDO: &str = "Undo";
 pub const UNDONE: &str = "Taken back.";
 pub const NOT_SENT: &str =
     "Not saved, because there is no connection. What you typed is still here.";
+pub const NOT_SIGNED_IN: &str =
+    "This browser is not signed in. Open the link that `pramen serve` printed when it started.";
 pub const SIGNED_OUT: &str = "This browser is no longer signed in. Open the link that `pramen serve` printed; what you typed is still here.";
 pub const CONFLICT: &str = "Somebody else changed this while you were editing it.";
 pub const CONFLICT_HELP: &str =
@@ -197,9 +199,7 @@ pub const FAMILY_HAS_GAP: &str =
     "Start with yourself. For grandparents, write the parent between you and them as well.";
 pub const INTERVIEW: &str = "Or let your agent ask you";
 pub const INTERVIEW_HELP: &str = "An AI agent can ask you question by question and write down your answers. You see here what it enters, and can take back any of it.";
-pub const CONNECT: &str =
-    "Once, in a terminal opened in the folder of this project, for Claude Code:";
-pub const CONNECT_COMMAND: &str = "claude mcp add pramen -- pramen mcp";
+pub const CONNECT: &str = "Once, for Claude Code, in a terminal in the folder of this project:";
 pub const THEN_SAY: &str = "Then start the agent there and tell it:";
 pub const INTERVIEW_ME: &str = "Interview me about my family with pramen. Ask one question at a time, begin with me, my parents and grandparents, and write down what I say as from memory.";
 pub const COPY: &str = "Copy";
@@ -846,6 +846,31 @@ fn capital(text: &str) -> String {
 
 // Reasons under which changes of a person are kept in the history.
 
+/// The command that connects an agent, which works as it is wherever it is typed; without the places of
+/// program and project, the one for the folder of the project.
+pub fn connect_command(places: Option<(&str, &str)>) -> String {
+    places.map_or_else(
+        || "claude mcp add pramen -- pramen mcp".to_owned(),
+        |(program, project)| {
+            format!(
+                "claude mcp add pramen -- {} --project {} mcp",
+                quoted(program),
+                quoted(project)
+            )
+        },
+    )
+}
+
+/// A path as one word for the shell.
+fn quoted(path: &str) -> String {
+    let harmless = |c: char| c.is_alphanumeric() || "/._-".contains(c);
+    if !path.is_empty() && path.chars().all(harmless) {
+        path.to_owned()
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
+}
+
 pub fn entered(people: usize) -> String {
     match people {
         1 => "The first person is in".to_owned(),
@@ -1015,6 +1040,14 @@ pub fn same_person(from: &(String, String, usize), into: &(String, String, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_stays_one_word_in_the_shell() {
+        assert_eq!(
+            connect_command(Some(("/usr/bin/pramen", "/home/a/our family; it's"))),
+            r"claude mcp add pramen -- /usr/bin/pramen --project '/home/a/our family; it'\''s' mcp"
+        );
+    }
 
     #[test]
     fn dates_read_like_a_sentence() {

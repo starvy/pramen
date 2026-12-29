@@ -54,7 +54,8 @@ pub struct State {
     pub typed: RwSignal<bool>,
     /// A story that is not saved yet.
     pub draft: RwSignal<Option<Draft>>,
-    failed: RwSignal<bool>,
+    /// Why the project could not be read the last time.
+    failed: RwSignal<Option<Failure>>,
     connected: RwSignal<bool>,
     notice: RwSignal<Option<Notice>>,
 }
@@ -127,7 +128,7 @@ impl State {
             open: RwSignal::new(None),
             typed: RwSignal::new(false),
             draft: RwSignal::new(None),
-            failed: RwSignal::new(false),
+            failed: RwSignal::new(None),
             connected: RwSignal::new(true),
             notice: RwSignal::new(None),
         }
@@ -183,19 +184,19 @@ impl State {
         spawn_local(async move {
             match api::project().await {
                 Ok(project) => {
-                    self.failed.set(false);
+                    self.failed.set(None);
                     self.welcome(&project);
                     self.project.set(Some(Arc::new(project)));
                 }
-                Err(_) => self.failed.set(true),
+                Err(failure) => self.failed.set(Some(failure)),
             }
             if let Ok(changes) = api::changes().await {
                 let newest = changes.first().filter(|c| {
                     let known = self
                         .changes
                         .with_untracked(|old| old.first().map_or(0, |o| o.number));
-                    // A person knows what they have just done.
-                    announce && c.number > known && c.actor.kind != ActorKind::Human
+                    // People know what they have just done, and agents have a sign of their own.
+                    announce && c.number > known && c.actor.kind == ActorKind::Import
                 });
                 if let Some(c) = newest {
                     let text = text::just_changed(&text::actor(&c.actor), &c.reason);
@@ -344,10 +345,12 @@ pub fn App() -> impl IntoView {
             if connected && !state.connected.get_untracked() {
                 state.reload(true);
             }
+            state.connected.set(connected);
             if !connected {
                 state.agents.set(Vec::new());
+                // Asking tells whether the server is gone or no longer lets this browser in.
+                state.reload(false);
             }
-            state.connected.set(connected);
         },
     );
     let _ = window_event_listener(ev::hashchange, move |_| {
@@ -423,9 +426,11 @@ pub fn App() -> impl IntoView {
             <Panel />
         </Show>
         <div class="notice" role="status">
-            {move || match (state.connected.get() || state.failed.get(), state.notice.get()) {
-                (false, _) => Some(view! { <p>{text::OFFLINE}</p> }.into_any()),
-                (true, Some(notice)) => Some(notice_view(state, notice)),
+            {move || match (state.failed.get(), state.connected.get(), state.notice.get()) {
+                (Some(Failure::SignedOut), ..) => Some(view! { <p>{text::SIGNED_OUT}</p> }.into_any()),
+                (None, false, _) => Some(view! { <p>{text::OFFLINE}</p> }.into_any()),
+                (_, _, Some(notice)) => Some(notice_view(state, notice)),
+                (Some(_), ..) if loaded.get() => Some(view! { <p>{text::OFFLINE}</p> }.into_any()),
                 _ => None,
             }}
         </div>
@@ -456,13 +461,12 @@ fn notice_view(state: State, notice: Notice) -> AnyView {
 fn Opening(state: State) -> impl IntoView {
     view! {
         <div class="opening">
-            {move || if state.failed.get() {
-                view! {
-                    <p>{text::LOAD_FAILED}</p>
+            {move || match state.failed.get() {
+                None => view! { <p>{text::LOADING}</p> }.into_any(),
+                Some(failure) => view! {
+                    <p>{if failure == Failure::SignedOut { text::NOT_SIGNED_IN } else { text::LOAD_FAILED }}</p>
                     <button class="plain-button" on:click=move |_| state.reload(false)>{text::RETRY}</button>
-                }.into_any()
-            } else {
-                view! { <p>{text::LOADING}</p> }.into_any()
+                }.into_any(),
             }}
         </div>
     }
