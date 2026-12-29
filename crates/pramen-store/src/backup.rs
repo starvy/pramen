@@ -13,8 +13,11 @@ use crate::{Result, StoreError, upgrade, user_version};
 const DAY: Duration = Duration::from_hours(24);
 const DAILY_KEPT: usize = 7;
 const UPGRADES_KEPT: usize = 3;
+const REPLACED_KEPT: usize = 3;
 /// Start of the name of an unfinished copy, which nobody looks for.
 const PART: &str = ".part-";
+/// Start of the name of a folder with a project file that could not be read.
+const BROKEN: &str = "broken-";
 
 pub fn folder(dir: &Path) -> PathBuf {
     dir.join("backups")
@@ -48,7 +51,31 @@ fn has_recent(dir: &Path) -> Result<bool> {
 
 pub fn before_upgrade(db: &Connection, dir: &Path, format: i64) -> Result<()> {
     let _lock = lock(dir)?;
-    copy(db, dir, &format!("format-{format}-"), UPGRADES_KEPT, format)
+    copy(db, dir, &format!("format-{format}-"), UPGRADES_KEPT, format)?;
+    Ok(())
+}
+
+/// Keeps what is about to be replaced. Needs the [`lock`].
+pub fn before_restoring(db: &Connection, dir: &Path) -> Result<Option<PathBuf>> {
+    copy(db, dir, "replaced-", REPLACED_KEPT, user_version(db)?)
+}
+
+/// Puts a project file that cannot be read aside with all that belongs to it. Needs the [`lock`].
+pub fn set_aside(file: &Path, dir: &Path) -> Result<PathBuf> {
+    let aside = folder(dir).join(format!("{BROKEN}{}", stamp()));
+    fs::create_dir(&aside).map_err(io(&aside))?;
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    for end in ["", "-wal", "-shm"] {
+        let name = format!("{name}{end}");
+        let from = file.with_file_name(&name);
+        match fs::rename(&from, aside.join(&name)) {
+            Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+                return Err(StoreError::Io { path: from, source });
+            }
+            _ => {}
+        }
+    }
+    Ok(aside)
 }
 
 /// Replaces all copies by one of the project as it is now.
@@ -57,11 +84,15 @@ pub fn start_over(db: &Connection, dir: &Path) -> Result<()> {
     list(dir, |name| is_part(name) || is_copy(name))?
         .iter()
         .try_for_each(|path| remove(path))?;
-    copy(db, dir, "daily-", DAILY_KEPT, upgrade::VERSION)
+    for broken in list(dir, |name| name.starts_with(BROKEN))? {
+        fs::remove_dir_all(&broken).map_err(io(&broken))?;
+    }
+    copy(db, dir, "daily-", DAILY_KEPT, upgrade::VERSION)?;
+    Ok(())
 }
 
 /// Held while copies are made or removed, so that none appears behind the back of an erasure.
-fn lock(dir: &Path) -> Result<File> {
+pub fn lock(dir: &Path) -> Result<File> {
     let folder = folder(dir);
     fs::create_dir_all(&folder).map_err(io(&folder))?;
     let path = folder.join(".lock");
@@ -70,7 +101,7 @@ fn lock(dir: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn io(path: &Path) -> impl Fn(std::io::Error) -> StoreError {
+pub fn io(path: &Path) -> impl Fn(std::io::Error) -> StoreError {
     let path = path.to_owned();
     move |source| StoreError::Io {
         path: path.clone(),
@@ -78,16 +109,26 @@ fn io(path: &Path) -> impl Fn(std::io::Error) -> StoreError {
     }
 }
 
+fn stamp() -> String {
+    let now = jiff::Timestamp::now();
+    now.strftime("%Y-%m-%d-%H%M%S").to_string()
+}
+
 /// Writes a complete, checked copy and drops the oldest ones with the same prefix. Needs the [`lock`].
-fn copy(db: &Connection, dir: &Path, prefix: &str, keep: usize, format: i64) -> Result<()> {
+/// There is none if the file has another format by now.
+fn copy(
+    db: &Connection,
+    dir: &Path,
+    prefix: &str,
+    keep: usize,
+    format: i64,
+) -> Result<Option<PathBuf>> {
     // With the lock in our hands, an unfinished copy is what an interrupted program left behind.
     for part in list(dir, is_part)? {
         remove(&part)?;
     }
     let folder = folder(dir);
-    let name = jiff::Timestamp::now()
-        .strftime("%Y-%m-%d-%H%M%S")
-        .to_string();
+    let name = stamp();
     let part = folder.join(format!("{PART}{name}"));
     db.execute("VACUUM INTO ?1", [part.to_string_lossy()])?;
     let copy = Connection::open_with_flags(&part, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -97,7 +138,8 @@ fn copy(db: &Connection, dir: &Path, prefix: &str, keep: usize, format: i64) -> 
     }
     if user_version(&copy)? != format {
         // Another program upgraded the file in the meantime and made the copy before that.
-        return remove(&part);
+        remove(&part)?;
+        return Ok(None);
     }
     drop(copy);
     let path = folder.join(format!("{prefix}{name}.db"));
@@ -107,7 +149,7 @@ fn copy(db: &Connection, dir: &Path, prefix: &str, keep: usize, format: i64) -> 
     for path in old {
         remove(&path)?;
     }
-    Ok(())
+    Ok(Some(path))
 }
 
 /// Another program may have been faster.

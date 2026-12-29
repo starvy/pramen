@@ -16,6 +16,6 @@ A new optional field with a default needs no step.
 
 ## Consequences
 
-- Going back to an older version means restoring the copy.
+- Going back to an older version means restoring the copy: `pramen restore`, with the older version. It works without opening the project, so it also helps when the file is damaged. What it replaces becomes a copy itself.
 - Every release that changes the format leaves a small invented project behind as a test.
 - Backups in the same folder protect against mistakes, not against a lost disk.

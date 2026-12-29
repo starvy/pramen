@@ -8,11 +8,13 @@
 mod backup;
 mod erase;
 mod reservation;
+mod restore;
 mod token;
 mod upgrade;
 
 pub use erase::Cut;
 pub use reservation::Reservation;
+pub use restore::{Copy, Restored};
 pub use token::Token;
 
 use std::{
@@ -59,6 +61,8 @@ pub enum StoreError {
     Erased(u32),
     #[error("there is no suggestion {0} waiting")]
     NoSuggestion(u32),
+    #[error("there is no copy `{0}`; `pramen restore` lists them")]
+    NoCopy(String),
     #[error("another program is reading the project")]
     StillRead,
     #[error("there is no token {0}")]
@@ -313,6 +317,21 @@ impl Writer<'_> {
             [id.to_string()],
             |r| r.get(0),
         )?)
+    }
+
+    pub fn set_title(&mut self, title: &str, by: ActorKind) -> Result<()> {
+        let set = "INSERT INTO meta VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+        self.tx.execute(set, ["title", title])?;
+        self.tx.execute(set, ["title_by", by.as_str()])?;
+        title.clone_into(&mut self.project.title);
+        Ok(())
+    }
+
+    /// Whether an agent chose the title.
+    pub fn title_is_by_agent(&self) -> Result<bool> {
+        let by = "SELECT count(*) FROM meta WHERE key = 'title_by' AND value = ?1";
+        let agent = [ActorKind::Agent.as_str()];
+        Ok(self.tx.query_row(by, agent, |r| r.get(0))?)
     }
 
     /// Sets the person the research starts from.

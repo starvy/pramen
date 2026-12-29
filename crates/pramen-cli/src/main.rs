@@ -16,9 +16,9 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use clap::{CommandFactory as _, Parser, Subcommand};
+use clap::{CommandFactory as _, Parser, Subcommand, builder::FalseyValueParser};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
-use pramen_engine::{Engine, guide};
+use pramen_engine::{Engine, Restored, guide};
 use pramen_media::Media;
 
 /// The one place where anybody asks how old their pramen is.
@@ -46,7 +46,7 @@ struct Cli {
     #[arg(long, global = true, env = "PRAMEN_ACTOR")]
     actor: Option<String>,
     /// Record changes as made by an AI agent, so that they wait for review.
-    #[arg(long, global = true, env = "PRAMEN_AGENT")]
+    #[arg(long, global = true, env = "PRAMEN_AGENT", value_parser = FalseyValueParser::new())]
     agent: bool,
     #[command(subcommand)]
     command: Command,
@@ -158,6 +158,11 @@ enum Command {
     Accept { number: u32 },
     /// Drop a suggestion.
     Decline { number: u32 },
+    /// Go back to a copy of the project from one of the last days; without a name, list them.
+    ///
+    /// Copies are made by themselves, before the first change of a day and before an upgrade. Scans and files
+    /// are not part of them and stay as they are.
+    Restore { copy: Option<String> },
     /// Remove a person or file for good, also from history and backups. This cannot be undone.
     Erase {
         id: Id,
@@ -170,6 +175,8 @@ enum Command {
     },
     /// Set the person the research starts from.
     Root { person: Id },
+    /// Give the project another title. It is shown on a website made from the project.
+    Title { title: String },
     /// Add the content of a GEDCOM file (.ged) or GEDZIP archive (.gdz) to the project.
     Import(gedcom::ImportArgs),
     /// Print the whole project as JSON, or write it as GEDCOM.
@@ -268,25 +275,34 @@ fn run(cli: Cli) -> Result<()> {
         .clone()
         .unwrap_or_else(|| detected.unwrap_or(kind.as_str()).to_owned());
     let actor = Actor { kind, name };
-    match cli.command {
+    let dir = &cli.project;
+    let done = match &cli.command {
         Command::Init { title } => {
-            Engine::create(&cli.project, &title, actor)?;
-            return print(&format!(
-                "created project `{title}` in {}\n",
-                cli.project.display()
-            ));
+            Engine::create(dir, title, actor)?;
+            format!(
+                "created project `{title}` in {}. The title is shown on a website made from it; `pramen title` changes it\n",
+                dir.display()
+            )
         }
-        Command::Guide => return print(&format!("{}\n\n{}\n", guide::INSTRUCTIONS, guide::APPLY)),
-        Command::Pace(args) => return print(&fetch::pace(&args, agent)?),
-        Command::InstallFiles { dir } => return install::write(Cli::command(), &dir),
-        _ => {}
-    }
+        Command::Guide => format!("{}\n\n{}\n", guide::INSTRUCTIONS, guide::APPLY),
+        Command::Pace(args) => fetch::pace(args, agent)?,
+        Command::Restore { copy: None } => Engine::copies_text(dir)?,
+        Command::Restore { copy: Some(copy) } => restore(dir, copy, &actor)?,
+        Command::InstallFiles { dir } => return install::write(Cli::command(), dir),
+        _ => return with_project(cli, actor, agent, detected),
+    };
+    print(&done)
+}
 
+/// Commands that need an open project.
+fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static str>) -> Result<()> {
     let mut engine = Engine::open(&cli.project, actor)?;
     let text = match cli.command {
-        Command::Init { .. } | Command::Guide | Command::Pace(_) | Command::InstallFiles { .. } => {
-            unreachable!("handled above")
-        }
+        Command::Init { .. }
+        | Command::Guide
+        | Command::Pace(_)
+        | Command::Restore { .. }
+        | Command::InstallFiles { .. } => unreachable!("handled above"),
         Command::Brief => engine.brief_text()?,
         Command::Find { query, kind, limit } => engine.find_text(&query.join(" "), kind, limit)?,
         Command::Show { ids } => engine.show_text(&ids)?,
@@ -337,6 +353,10 @@ fn run(cli: Cli) -> Result<()> {
         Command::Root { person } => {
             engine.set_root(person)?;
             format!("research starts from {person}\n")
+        }
+        Command::Title { title } => {
+            engine.set_title(&title)?;
+            format!("the project is called `{}`\n", title.trim())
         }
         Command::Import(args) => {
             let name = cli.actor.as_deref().or(detected);
@@ -392,6 +412,18 @@ fn add(engine: &mut Engine, file: &Path, title: &str) -> Result<String> {
         Some(number) => format!("applied as #{number}\ncreated: {id}\n"),
         None => format!("already there as {id}\n"),
     })
+}
+
+fn restore(dir: &Path, copy: &str, actor: &Actor) -> Result<String> {
+    let was = match Engine::restore(dir, copy, actor)? {
+        Restored::Kept(name) => format!("what was there before is kept as {name}"),
+        Restored::Unreadable(folder) => format!(
+            "the file that could not be read lies in {}. Restart pramen where it is running",
+            folder.display()
+        ),
+        Restored::Nothing => "there was no project file any more".to_owned(),
+    };
+    Ok(format!("the project is as in {copy} again; {was}\n"))
 }
 
 fn erase(engine: &mut Engine, id: Id, keep_mentions: bool) -> Result<String> {

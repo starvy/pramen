@@ -34,7 +34,7 @@ use serde_json::json;
 pub use access::{Scope, Session, secret};
 pub use entries::Entry;
 pub use pramen_core::paging::Location;
-pub use pramen_store::{StoreError, Token};
+pub use pramen_store::{Restored, StoreError, Token};
 pub use presence::{Act, Presence};
 pub use reading::{Busy, Example, Hint, Reserved};
 
@@ -51,6 +51,8 @@ pub enum EngineError {
         "{0} has no transcription yet, so there is nothing to compare with; store yours as `transcription`"
     )]
     NothingToCompare(Id),
+    #[error("a project needs a title")]
+    NoTitle,
     #[error("there are no operations to apply")]
     NoOps,
     #[error("{0} does not exist")]
@@ -146,8 +148,10 @@ pub struct Erased {
 
 impl Engine {
     pub fn create(dir: &Path, title: &str, actor: Actor) -> Result<Self> {
+        let mut store = Store::create(dir, title)?;
+        store.write(|writer| writer.set_title(title, actor.kind))?;
         Ok(Self {
-            store: Store::create(dir, title)?,
+            store,
             session: Session::owner(actor),
         })
     }
@@ -202,12 +206,62 @@ impl Engine {
         Ok(())
     }
 
+    /// Goes back to a copy of the project, see [`Store::restore`]. It needs no open project, because this is
+    /// also what helps when it does not open any more.
+    pub fn restore(dir: &Path, copy: &str, actor: &Actor) -> Result<Restored> {
+        if actor.kind != ActorKind::Human {
+            return Err(EngineError::PersonOnly("going back to a copy"));
+        }
+        let restored = Store::restore(dir, copy)?;
+        // It may be from an older version.
+        Store::open(dir)?;
+        Ok(restored)
+    }
+
+    /// The copies [`Self::restore`] knows, the newest first.
+    pub fn copies_text(dir: &Path) -> Result<String> {
+        let copies = Store::copies(dir)?;
+        if copies.is_empty() {
+            return Ok(
+                "there are no copies yet; the first is made before the second change\n".into(),
+            );
+        }
+        let mut out = String::new();
+        for copy in copies {
+            let _ = match copy.last {
+                Some((number, at, reason)) => {
+                    writeln!(out, "{} · up to #{number} {at}: {reason}", copy.name)
+                }
+                None => writeln!(out, "{} · without changes", copy.name),
+            };
+        }
+        out.push_str("`pramen restore NAME` goes back to one; the state it replaces becomes a copy too. To take back single changes, use `undo`\n");
+        Ok(out)
+    }
+
     fn person(&self, what: &'static str) -> Result<()> {
         self.may(Scope::Write)?;
         match self.session.actor.kind {
             ActorKind::Human => Ok(()),
             ActorKind::Agent | ActorKind::Import => Err(EngineError::PersonOnly(what)),
         }
+    }
+
+    /// Gives the project another title. An agent can only replace one that an agent chose.
+    pub fn set_title(&mut self, title: &str) -> Result<()> {
+        self.may(Scope::Write)?;
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(EngineError::NoTitle);
+        }
+        let by_person = self.person("changing a title that a person chose");
+        let by = self.session.actor.kind;
+        self.store.write(|writer| {
+            if !writer.title_is_by_agent()? {
+                by_person?;
+            }
+            Ok(writer.set_title(title, by)?)
+        })
     }
 
     /// Sets the person the research starts from. An agent can only do so while there is none.

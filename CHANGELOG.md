@@ -7,7 +7,7 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 ### Added
 
 - Projects of people, sources, records, claims with their certainty, places, questions, searches, stories and letters, in a folder with one file and its images.
-- Every change with author and reason, undo, daily backups, and `erase` for what has to disappear for good.
+- Every change with author and reason, undo, daily backups with `restore`, and `erase` for what has to disappear for good.
 - An MCP server and a command line with the same operations. Agents only suggest changes to what a person wrote.
 - A browser app: tree, people, records with their scans, stories, questions, editing, photographs, and the review of what agents did.
 - An HTTP API and MCP over HTTP, for programs with a token.
@@ -15,5 +15,5 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 - Polite downloads of scans, page numbers turned into scans, views of a single entry, and many scans on one sheet.
 - Help with old handwriting: scans reserved for one reader at a time, second readings that do not know the first, and examples of similar words from the same book.
 - Import and export of GEDCOM 5.5.1, 7.0 and GEDZIP, with a list of what does not fit.
-- `pramen site`: a static website of the family that names nobody who may be alive.
+- `pramen site`: a static website of the family that names nobody who may be alive, and says which texts to read before publishing.
 - A Debian package and an archive for other Linuxes, with man pages and completions for bash, zsh and fish.

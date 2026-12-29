@@ -378,6 +378,19 @@ fn an_agent_cannot_undo_what_a_person_decided() {
 }
 
 #[test]
+fn the_title_belongs_to_whoever_chose_it() {
+    let (_dir, mut engine) = example();
+    engine.set_title(" Millers of Lhota ").unwrap();
+    assert_eq!(engine.project().unwrap().title, "Millers of Lhota");
+    assert!(matches!(engine.set_title(" "), Err(EngineError::NoTitle)));
+    engine.set_actor(actor(ActorKind::Human, "Eva"));
+    engine.set_title("Our millers").unwrap();
+    engine.set_actor(actor(ActorKind::Agent, "bot"));
+    let refused = engine.set_title("Millers");
+    assert!(matches!(refused, Err(EngineError::PersonOnly(_))));
+}
+
+#[test]
 fn erased_people_are_nowhere_in_the_folder() {
     let (dir, mut engine) = example();
     let eva = json!([

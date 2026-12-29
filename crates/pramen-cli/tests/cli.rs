@@ -59,6 +59,8 @@ fn from_init_to_undo() {
             "already there as F1",
         ),
         (&["undo", "2"], "", "undid #2 as #3"),
+        (&["title", "Millers"], "", "called `Millers`"),
+        (&["restore"], "", "up to #1"),
     ] {
         let (ok, out, err) = pramen(dir, args, input);
         assert!(ok && out.contains(expected), "{args:?}: {out}{err}");
@@ -76,6 +78,29 @@ fn errors_go_to_stderr_with_advice() {
     pramen(dir.path(), &["init", "--title", "x"], "");
     let (ok, _, err) = pramen(dir.path(), &["apply", "-", "--reason", "x"], "[{}]");
     assert!(!ok && err.contains("pramen guide"), "{err}");
+}
+
+#[test]
+fn going_back_to_a_copy_is_up_to_a_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    pramen(dir, &["init", "--title", "x"], "");
+    let apply = ["apply", "-", "--reason", "Example"];
+    pramen(dir, &apply, guide::example());
+    let person = r#"[{"op": "create", "kind": "person", "data": {"name": "Eva"}}]"#;
+    pramen(dir, &apply, person);
+    let (_, copies, _) = pramen(dir, &["restore"], "");
+    let copy = copies.split_whitespace().next().unwrap();
+
+    let (ok, _, err) = pramen(dir, &["--agent", "restore", copy], "");
+    assert!(!ok && err.contains("by a person"), "{err}");
+    let (ok, out, err) = pramen(dir, &["restore", copy], "");
+    assert!(ok && out.contains("kept as replaced-"), "{out}{err}");
+    let (_, history, _) = pramen(dir, &["history"], "");
+    assert!(
+        history.contains("#1") && !history.contains("#2"),
+        "{history}"
+    );
 }
 
 /// From another program, into a project, and out again with the picture.
