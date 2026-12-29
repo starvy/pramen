@@ -1,0 +1,11 @@
+{
+  "name": "pramen",
+  "owner": { "name": "starvy" },
+  "plugins": [
+    {
+      "name": "pramen",
+      "source": "./",
+      "description": "Research a family tree in old records, with sources, certainty and history"
+    }
+  ]
+}

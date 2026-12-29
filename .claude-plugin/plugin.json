@@ -1,0 +1,10 @@
+{
+  "name": "pramen",
+  "description": "Genealogy with evidence: research family trees in old records, with sources, certainty and history",
+  "version": "0.1.0",
+  "author": { "name": "starvy" },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/starvy/pramen",
+  "homepage": "https://github.com/starvy/pramen",
+  "keywords": ["genealogy", "family-tree", "ancestry", "gedcom", "archives"]
+}
