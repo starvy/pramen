@@ -1,0 +1,19 @@
+---
+/** All known ancestors as lines without names: how far each branch reaches. */
+import { members, root, url } from '../data.ts';
+import { t } from '../i18n/index.ts';
+import { connector, couple, inkOf, layout, pen } from '../tree.ts';
+
+const plan = layout(root, (id) => couple(members, id), () => ({ width: 54, above: 9, below: 9 }), 3, 46);
+const uncertain = (id: string, parent: string) => {
+  const certainty = members[id].parents?.find((p) => p.person === parent)?.certainty;
+  return certainty && certainty !== 'certain';
+};
+const at = new Map(plan.nodes.map((n) => [n.key, n.id]));
+---
+<a class="lines-of-descent" href={url('tree/')} aria-label={t.openTree}>
+  <svg viewBox={`0 -4 ${plan.width} ${plan.height + 8}`} style={`--ratio:${(plan.width / (plan.height + 8)).toFixed(3)}`} aria-hidden="true">
+    {plan.links.map((l) => <path class:list={[`ink-${inkOf(l.parent)}`, { dashed: uncertain(at.get(l.parent.slice(0, -1))!, at.get(l.parent)!) }]} stroke-width={pen(l.parent.length)} d={connector(l)} />)}
+    {plan.nodes.map((n) => <path class={`ink-${inkOf(n.key)}`} stroke-width={pen(n.generation)} d={`M${n.x} ${n.axis}H${n.end}`} />)}
+  </svg>
+</a>

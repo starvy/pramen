@@ -1,0 +1,10 @@
+---
+/** The records a statement rests on. */
+import { label, link, records } from '../data.ts';
+interface Props { ids?: string[] }
+const { ids = [] } = Astro.props;
+const known = ids.filter((id) => records.has(id));
+---
+{known.length > 0 && (
+  <ul class="rests">{known.map((id) => <li><a href={link(id)}>{label(id)}</a></li>)}</ul>
+)}

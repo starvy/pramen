@@ -1,0 +1,20 @@
+---
+import Badge from '../components/Badge.astro';
+import { t } from '../i18n/index.ts';
+import Page from '../layouts/Page.astro';
+
+const scale = ['certain', 'probable', 'possible', 'refuted'] as const;
+---
+<Page title={t.about}>
+  <div class="page">
+    <h1>{t.about}</h1>
+    <section>
+      <h2>{t.certaintyTitle}</h2>
+      <p>{t.certaintyLead}</p>
+      <dl class="claims">{scale.map((c) => <div><dt><Badge certainty={c} /></dt><dd>{t.certaintyHelp[c]}</dd></div>)}</dl>
+    </section>
+    <section><h2>{t.linesTitle}</h2><p>{t.linesText}</p></section>
+    <section><h2>{t.livingTitle}</h2><p>{t.livingText}</p></section>
+    <p class="soft">{t.madeWith}</p>
+  </div>
+</Page>

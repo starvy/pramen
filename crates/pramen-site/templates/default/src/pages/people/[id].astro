@@ -1,0 +1,128 @@
+---
+import PersonLink from '../../components/PersonLink.astro';
+import Picture from '../../components/Picture.astro';
+import Statement from '../../components/Statement.astro';
+import Text from '../../components/Text.astro';
+import { ancestors, claims, ink, inOrder, link, named, people, photos, pick, questions, records, stories, url } from '../../data.ts';
+import { lifespan, order } from '../../dates.ts';
+import { t } from '../../i18n/index.ts';
+import Page from '../../layouts/Page.astro';
+import type { Parent } from '../../types.ts';
+import Badge from '../../components/Badge.astro';
+import Records from '../../components/Records.astro';
+
+export const getStaticPaths = () => named.map((p) => ({ params: { id: p.id.toLowerCase() }, props: { id: p.id } }));
+
+const { id } = Astro.props;
+const person = people.get(id)!;
+const key = ancestors.get(id);
+// Links between people are shown as the family.
+const said = inOrder(person.claims).filter((c) => !['parent', 'partner'].includes(c.kind));
+const life = said.filter((c) => c.certainty !== 'refuted');
+const refuted = pick(claims, person.claims).filter((c) => c.certainty === 'refuted' && (c.kind !== 'parent' || c.person === id));
+
+const birth = (p: Parent) => !p.parentage;
+const siblings = [...new Set((person.parents ?? []).filter(birth).flatMap((p) => people.get(p.person)!.children ?? []))]
+  .filter((child) => child !== id && people.get(child)?.name && people.get(child)!.parents?.some((p) => birth(p) && person.parents!.some((own) => own.person === p.person)))
+  .sort((a, b) => order(people.get(a)!.born) - order(people.get(b)!.born));
+const children = (person.children ?? []).filter((child) => people.get(child)?.name || key !== undefined && ancestors.has(child));
+const families = (person.partners ?? []).map((partner) => ({
+  partner,
+  children: children.filter((child) => people.get(child)!.parents?.some((p) => p.person === partner)),
+}));
+const others = children.filter((child) => !families.some((f) => f.children.includes(child)));
+const linkTo = (child: string) => people.get(child)!.parents!.find((p) => p.person === id)!;
+
+const namedIn = pick(records, person.records);
+const pictures = pick(photos, person.photos);
+const first = namedIn.find((r) => r.images?.length);
+---
+<Page title={person.name} section="people">
+  <article class="page entry">
+    <header class={`ink-${ink(id)}`}>
+      {key !== undefined && <p class="relation">{key ? t.ancestor(key.length, person.sex) : t.root}</p>}
+      <h1>{person.name}</h1>
+      {lifespan(person) && <p class="lifespan">{lifespan(person)}</p>}
+      {person.variants && <p class="soft">{t.alsoWritten}: {person.variants.join(', ')}</p>}
+      {key !== undefined
+        ? <a class="button" href={url(`tree/#${id.toLowerCase()}`)}>{t.showInTree}</a>
+        : person.parents?.some(birth) && <a class="button" href={url(`tree/?from=${id.toLowerCase()}`)}>{t.showAncestors}</a>}
+    </header>
+
+    <div class="columns">
+      <div>
+        {person.note && <Text text={person.note} class="note" />}
+        <section>
+          <h2>{t.life}</h2>
+          {life.length === 0 && <p class="soft">{t.nothing}</p>}
+          <dl class="claims">
+            {life.map((claim) => <div><dt>{t.claim[claim.kind]}</dt><dd><Statement claim={claim} about={id} /></dd></div>)}
+          </dl>
+        </section>
+        {first && (
+          <figure class="entry-image">
+            <Picture image={first.images![0]} alt={t.imageOf(first.title)} href={link(first.id)} />
+            <figcaption><a href={link(first.id)}>{first.title}</a></figcaption>
+          </figure>
+        )}
+        {refuted.length > 0 && (
+          <section class="refuted">
+            <h2>{t.refuted}</h2>
+            <dl class="claims">
+              {refuted.map((claim) => <div><dt>{t.claim[claim.kind]}</dt><dd><Statement claim={claim} about={id} /></dd></div>)}
+            </dl>
+          </section>
+        )}
+      </div>
+
+      <aside>
+        <section class="family">
+          <h2>{t.family}</h2>
+          <h3>{t.parents}</h3>
+          {person.parents?.length ? (
+            <ul>
+              {person.parents.filter((p) => p.certainty !== 'refuted').map((p) => {
+                const claim = p.claim ? claims.get(p.claim) : undefined;
+                return (
+                  <li>
+                    <PersonLink id={p.person} />
+                    {p.parentage && <span class="soft">{t.parentage[p.parentage]}</span>}
+                    {p.certainty && <Badge certainty={p.certainty} />}
+                    {claim?.note && <Text text={claim.note} class="reasoning" />}
+                    {p.certainty !== 'certain' && <Records ids={claim?.records} />}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p class="soft">{t.unknown}</p>}
+          {siblings.length > 0 && <><h3>{t.siblings}</h3><ul>{siblings.map((s) => <li><PersonLink id={s} /></li>)}</ul></>}
+          {families.length > 0 && <><h3>{t.partners}</h3><ul>{families.map((f) => <li><PersonLink id={f.partner} /></li>)}</ul></>}
+          {[...families.map((f) => ({ heading: families.length > 1 || others.length ? t.childrenWith(people.get(f.partner)!.name!) : t.children, children: f.children })),
+            { heading: families.some((f) => f.children.length) ? t.otherChildren : t.children, children: others }].filter((g) => g.children.length).map((group) => (
+            <>
+              <h3>{group.heading}</h3>
+              <ul>
+                {group.children.map((child) => (
+                  <li>
+                    <PersonLink id={child} />
+                    {linkTo(child).parentage && <span class="soft">{t.parentage[linkTo(child).parentage!]}</span>}
+                    {linkTo(child).certainty && linkTo(child).certainty !== 'certain' && <Badge certainty={linkTo(child).certainty!} />}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))}
+        </section>
+        {pictures.length > 0 && (
+          <section class="pictures">
+            <h2>{t.pictures}</h2>
+            {pictures.map((p) => <figure><Picture image={p} alt={p.title} sizes="22rem" /><figcaption>{p.title}{p.rights && <span class="rights">{p.rights}</span>}</figcaption></figure>)}
+          </section>
+        )}
+        {person.stories && <section><h2>{t.inStories}</h2><ul class="plain">{pick(stories, person.stories).map((s) => <li><a href={link(s.id)}>{s.title}</a></li>)}</ul></section>}
+        {namedIn.length > 0 && <section><h2>{t.inRecords}</h2><ul class="plain">{namedIn.map((r) => <li><a href={link(r.id)}>{r.title}</a></li>)}</ul></section>}
+        {person.questions && <section><h2>{t.inQuestions}</h2><ul class="plain">{pick(questions, person.questions).map((q) => <li><a href={link(q.id)}>{q.title}</a></li>)}</ul></section>}
+      </aside>
+    </div>
+  </article>
+</Page>

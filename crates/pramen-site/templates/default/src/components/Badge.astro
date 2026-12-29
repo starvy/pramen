@@ -1,0 +1,8 @@
+---
+/** How sure a statement is: filled, half, empty or crossed, always with the word. */
+import { t } from '../i18n/index.ts';
+import type { Certainty } from '../types.ts';
+interface Props { certainty: Certainty }
+const { certainty } = Astro.props;
+---
+<span class={`badge is-${certainty}`} title={t.certaintyHelp[certainty]}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill={certainty === 'certain' ? 'currentColor' : undefined} />{certainty === 'probable' && <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />}{certainty === 'refuted' && <path d="M5 5l6 6M11 5l-6 6" />}</svg>{t.certainty[certainty]}</span>

@@ -1,0 +1,11 @@
+---
+/** A picture in full, never cropped. A click opens it at full size. */
+import { media } from '../data.ts';
+import { t } from '../i18n/index.ts';
+import type { Image } from '../types.ts';
+interface Props { image: Image; alt: string; sizes?: string; href?: string; eager?: boolean }
+const { image: { src, width, height, small }, alt, sizes = '(min-width: 72rem) 66rem, 100vw', href = media(src), eager = false } = Astro.props;
+---
+<a class="image" href={href} title={href === media(src) ? t.openImage : undefined}><img
+  src={media(src)} srcset={small && `${media(small.src)} ${small.width}w, ${media(src)} ${width}w`} sizes={small && sizes}
+  width={width} height={height} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" /></a>

@@ -1,0 +1,34 @@
+---
+import Statement from '../../components/Statement.astro';
+import Text from '../../components/Text.astro';
+import { inOrder, link, places, placePath } from '../../data.ts';
+import { t } from '../../i18n/index.ts';
+import Page from '../../layouts/Page.astro';
+
+export const getStaticPaths = () => [...places.values()].map((p) => ({ params: { id: p.id.toLowerCase() }, props: { id: p.id } }));
+
+const place = places.get(Astro.props.id)!;
+const events = inOrder(place.claims).filter((c) => c.certainty !== 'refuted');
+const around = placePath(place.id).split(', ').slice(1).join(', ');
+const inside = [...places.values()].filter((p) => p.within === place.id);
+---
+<Page title={place.name} section="places">
+  <article class="page">
+    <header>
+      <p class="relation">{[place.kind, around].filter(Boolean).join(', ')}</p>
+      <h1>{place.name}</h1>
+      {place.variants && <p class="soft">{t.olderNames}: {place.variants.join(', ')}</p>}
+      {place.at && <p><a href={`https://www.openstreetmap.org/?mlat=${place.at[0]}&mlon=${place.at[1]}#map=13/${place.at[0]}/${place.at[1]}`} rel="noopener">{t.openMap}</a></p>}
+    </header>
+    {place.note && <Text text={place.note} class="note" />}
+    {inside.length > 0 && <section><h2>{t.placesInside}</h2><ul class="inline">{inside.map((p) => <li><a href={link(p.id)}>{p.name}</a></li>)}</ul></section>}
+    {events.length > 0 && (
+      <section>
+        <h2>{t.happened}</h2>
+        <dl class="claims">
+          {events.map((claim) => <div><dt>{t.claim[claim.kind]}</dt><dd><Statement claim={{ ...claim, place: undefined, records: undefined, note: undefined }} /></dd></div>)}
+        </dl>
+      </section>
+    )}
+  </article>
+</Page>

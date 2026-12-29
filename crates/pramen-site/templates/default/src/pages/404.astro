@@ -1,0 +1,12 @@
+---
+import { url } from '../data.ts';
+import { t } from '../i18n/index.ts';
+import Page from '../layouts/Page.astro';
+---
+<Page title={t.notFound}>
+  <div class="page">
+    <h1>{t.notFound}</h1>
+    <p class="lead">{t.notFoundHelp}</p>
+    <p class="more"><a href={url()}>{t.home}</a></p>
+  </div>
+</Page>

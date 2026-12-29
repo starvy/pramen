@@ -1,0 +1,81 @@
+---
+import PersonLink from '../../components/PersonLink.astro';
+import Picture from '../../components/Picture.astro';
+import Statement from '../../components/Statement.astro';
+import Text from '../../components/Text.astro';
+import { inOrder, link, people, pick, records, sources, stories } from '../../data.ts';
+import { long } from '../../dates.ts';
+import { languageName, t } from '../../i18n/index.ts';
+import Page from '../../layouts/Page.astro';
+
+export const getStaticPaths = () => [...records.values()].map((r) => ({ params: { id: r.id.toLowerCase() }, props: { id: r.id } }));
+
+const record = records.get(Astro.props.id)!;
+const source = sources.get(record.source)!;
+const used = inOrder(record.claims);
+const when = [record.date && long(record.date), record.date_text && t.writtenDate(record.date_text)].filter(Boolean).join(', ');
+---
+<Page title={record.title} section="records">
+  <article class="page record">
+    <header>
+      <p class="relation">{t.record[record.kind]}</p>
+      <h1>{record.title}</h1>
+      {when && <p class="lifespan">{when}</p>}
+    </header>
+
+    {record.images && (
+      <div class="images">
+        {record.images.map((image, n) => <Picture image={image} alt={t.imageOf(record.title)} eager={n === 0} />)}
+        {source.rights && <p class="rights">{source.rights}</p>}
+      </div>
+    )}
+
+    <div class="columns">
+      <div>
+        {record.transcription && (
+          <section class="original">
+            <h2>{t.asWritten}{record.language && <span class="soft">{languageName(record.language)}</span>}</h2>
+            <p lang={record.language}>{record.transcription}</p>
+          </section>
+        )}
+        {Object.entries(record.translations ?? {}).map(([language, text]) => (
+          <section class="translation"><h2>{t.translation(languageName(language))}</h2><p lang={language}>{text}</p></section>
+        ))}
+        {record.summary && <section><h2>{t.inPlainWords}</h2><Text text={record.summary} /></section>}
+        {record.doubts && <section class="doubts"><h2>{t.doubts}</h2><Text text={record.doubts} /></section>}
+        {used.length > 0 && (
+          <section>
+            <h2>{t.usedFor}</h2>
+            <dl class="claims">
+              {used.map((claim) => <div><dt>{t.claim[claim.kind]}</dt><dd><Statement claim={{ ...claim, records: undefined }} /></dd></div>)}
+            </dl>
+          </section>
+        )}
+      </div>
+      <aside>
+        {record.people && (
+          <section class="named">
+            <h2>{t.named}</h2>
+            <ul>
+              {record.people.map((m) => (
+                <li>
+                  <span class="soft">{m.role}</span>
+                  <span><em>{m.name}</em>{m.detail && <span class="soft">, {m.detail}</span>}</span>
+                  {m.person && people.has(m.person) && <PersonLink id={m.person} />}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section>
+          <h2>{t.source}</h2>
+          <p><a href={link(source.id)}>{source.title}</a></p>
+          <p class="soft">{[source.repository, source.call_number, record.page].filter(Boolean).join(', ')}</p>
+          <p class="soft">{t.quality[source.quality]}</p>
+          {(record.url || source.url) && <p><a href={record.url || source.url} rel="noopener">{t.openArchive}</a></p>}
+        </section>
+        {record.stories && <section><h2>{t.inStories}</h2><ul class="plain">{pick(stories, record.stories).map((s) => <li><a href={link(s.id)}>{s.title}</a></li>)}</ul></section>}
+      </aside>
+    </div>
+  </article>
+</Page>

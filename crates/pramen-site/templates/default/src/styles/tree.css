@@ -1,0 +1,60 @@
+.wide { height: 100dvh; overflow: hidden; }
+.wide main { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.chart { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; cursor: grab; user-select: none; overscroll-behavior: contain; }
+.chart:active { cursor: grabbing; }
+.chart:focus-visible { outline-offset: -4px; }
+/* The paper is larger than the drawing, so that nobody has to stay at the edge. */
+.canvas { --zoom: 1; position: relative; display: grid; grid-template-rows: 0 1fr; place-items: center; justify-content: center; width: max(100%, calc(var(--width) * var(--zoom) + 8rem)); height: max(100%, calc(var(--height) * var(--zoom) + 9rem)); }
+.sheet { position: relative; width: calc(var(--width) * var(--zoom)); height: calc(var(--height) * var(--zoom)); }
+.drawing { position: absolute; transform: scale(var(--zoom)); transform-origin: 0 0; isolation: isolate; }
+.lines { position: absolute; left: 0; top: 0; overflow: visible; }
+.lines path { stroke: var(--c); stroke-linecap: butt; }
+.lines .dashed { stroke-dasharray: 9 6; }
+.lines .doubtful { opacity: 0.5; }
+.lines .twig { stroke-width: 1.5; }
+
+.card { position: absolute; display: flex; align-items: flex-end; gap: 0.6rem; height: 60px; white-space: nowrap; }
+.card > :is(a, .nobody) { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+.card a, .row a { text-decoration: none; border-radius: 4px; }
+.card .name { font: 600 1.1875rem/1.35 var(--serif); }
+.card.first .name { font-weight: 700; }
+.card .nobody .name, .row .nobody .name { font-weight: 400; font-style: italic; }
+.card .dates { min-height: 1.35em; font-size: 0.9375rem; line-height: 1.35; color: var(--soft); }
+:is(.card, .row) a:hover .name { text-decoration: underline 2px var(--c); text-underline-offset: 0.12em; }
+:is(.card, .row):target .name { color: var(--c); }
+.card:target::before { content: ''; position: absolute; inset: -6px -10px; z-index: -1; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
+
+.row { position: absolute; display: flex; align-items: center; gap: 0.45rem; height: 28px; white-space: nowrap; line-height: 1.3; }
+.row .relation, .row .dates { font-size: 0.9375rem; color: var(--soft); }
+.row .name { font: 600 1rem/1.3 var(--serif); }
+.row .dates { margin-left: 0.45rem; }
+
+.fold { display: none; position: relative; min-width: 1.9rem; height: 1.35rem; padding: 0 0.4rem; background: var(--card); border: 1px solid var(--edge); border-radius: 0.7rem; font-size: 0.875rem; font-weight: 600; line-height: 1; }
+.js .fold { display: block; }
+.fold:hover { border-color: var(--ink); }
+/* easier to hit than it looks */
+.fold::after { content: ''; position: absolute; inset: -0.45rem -0.5rem; }
+.row .fold::after { inset: -0.2rem -0.5rem; }
+
+.generations { position: sticky; top: 0; align-self: start; justify-self: stretch; z-index: 1; height: 0; }
+.generations span { position: absolute; left: calc(50% + (var(--x) - var(--width) / 2) * var(--zoom)); top: 0; max-width: calc(var(--w) * var(--zoom)); padding: 0.6rem 0.75rem 0.6rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 0.9375rem/1.3 var(--serif); color: var(--soft); background: linear-gradient(var(--paper) 75%, transparent); }
+
+.bar { display: flex; align-items: center; gap: 0.5rem 1.75rem; padding: 0.6rem var(--gutter); border-top: 1px solid var(--rule); }
+.tools { display: none; flex: none; background: var(--card); border: 1px solid var(--rule); border-radius: 0.5rem; }
+.js .tools { display: flex; }
+.tools button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; background: none; border: 0; }
+.tools button + button { border-left: 1px solid var(--rule); }
+.tools button:hover { background: var(--faint); }
+.tools svg { width: 1.25rem; }
+.tools .dot { fill: currentColor; }
+.elsewhere a { margin-left: 0.4rem; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 1.5rem; margin-left: auto; font-size: var(--small); }
+.legend .uncertain { display: flex; align-items: center; gap: 0.5rem; color: var(--soft); }
+.legend svg { width: 2.1rem; stroke-width: 4; stroke-dasharray: 9 6; stroke-linecap: butt; }
+
+@media (max-width: 45rem) {
+  .bar { position: relative; flex-wrap: wrap; }
+  .tools { position: absolute; right: 1rem; bottom: calc(100% + 1rem); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; flex: 1; gap: 0 1rem; margin: 0; }
+  .elsewhere { flex: 1 1 100%; font-size: var(--small); }
+}

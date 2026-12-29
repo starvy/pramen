@@ -1,0 +1,58 @@
+---
+import PersonLink from '../../components/PersonLink.astro';
+import { collator, inOrder, named, places, surname } from '../../data.ts';
+import { years } from '../../dates.ts';
+import { t } from '../../i18n/index.ts';
+import Page from '../../layouts/Page.astro';
+
+const sorted = [...named].sort((a, b) => collator.compare(surname(a), surname(b)) || collator.compare(a.name!, b.name!) || collator.compare(a.born ?? '', b.born ?? ''));
+const groups = Map.groupBy(sorted, (p) => surname(p).charAt(0).toUpperCase());
+const home = (ids?: string[]) => {
+  const found = inOrder(ids).filter((c) => c.place && c.certainty !== 'refuted');
+  const claim = found.find((c) => c.kind === 'birth') ?? found[0];
+  return claim && places.get(claim.place!)?.name;
+};
+const work = (ids?: string[]) => inOrder(ids).find((c) => c.kind === 'occupation' && c.certainty !== 'refuted')?.value;
+---
+<Page title={t.people} section="people">
+  <div class="page">
+    <h1>{t.people}</h1>
+    <label class="find"><span>{t.find}</span><input type="search" placeholder={t.findHint} autocomplete="off" /></label>
+    <p class="found" role="status" aria-live="polite">{t.found(named.length)}</p>
+    {[...groups].map(([letter, members]) => (
+      <section class="letter">
+        <h2>{letter}</h2>
+        <ul>
+          {members.map((p) => (
+            <li data-text={[p.name, ...(p.variants ?? []), years(p), home(p.claims), work(p.claims)].join(' ')}>
+              <PersonLink id={p.id} dates={false} />
+              <span class="years">{years(p)}</span>
+              <span class="soft">{[work(p.claims), home(p.claims)].filter(Boolean).join(', ')}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+  <script>
+    import { t } from '../../i18n/index.ts';
+
+    const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const items = [...document.querySelectorAll<HTMLElement>('[data-text]')].map((li) => ({ li, text: fold(li.dataset.text!) }));
+    const found = document.querySelector('.found')!;
+    const input = document.querySelector('input')!;
+    const filter = () => {
+      const words = fold(input.value).split(/\s+/);
+      let count = 0;
+      for (const { li, text } of items) {
+        li.hidden = !words.every((word) => text.includes(word));
+        if (!li.hidden) count++;
+      }
+      for (const letter of document.querySelectorAll<HTMLElement>('.letter')) letter.hidden = !letter.querySelector('li:not([hidden])');
+      found.textContent = t.found(count);
+    };
+    input.addEventListener('input', filter);
+    // The browser may have kept what was typed.
+    if (input.value) filter();
+  </script>
+</Page>

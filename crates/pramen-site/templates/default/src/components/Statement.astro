@@ -1,0 +1,31 @@
+---
+/** What a claim says, in a line, with how sure it is and what it rests on. `about` leaves out whom the page is about. */
+import { link, places, placePath } from '../data.ts';
+import { long } from '../dates.ts';
+import { t } from '../i18n/index.ts';
+import type { Claim } from '../types.ts';
+import Badge from './Badge.astro';
+import PersonLink from './PersonLink.astro';
+import Records from './Records.astro';
+import Text from './Text.astro';
+
+interface Props { claim: Claim; about?: string }
+const { claim: c, about } = Astro.props;
+const other = [c.person, c.other].filter((id) => id !== undefined && id !== about);
+const place = c.place ? places.get(c.place) : undefined;
+const value = c.kind === 'name' && c.name_type ? `${c.value} (${t.nameType[c.name_type]})` : c.value;
+---
+<div class="statement" id={about && c.person === about ? c.id.toLowerCase() : undefined}>
+  <p>
+    <span class="said">
+      {other.map((id) => <PersonLink id={id!} />)}
+      {value && <span>{value}</span>}
+      {c.date && <span class="when">{long(c.date)}</span>}
+      {(place || c.house) && <span>{place && <a href={link(place.id)} title={placePath(place.id)}>{place.name}</a>}{place && c.house && ' '}{c.house && t.house(c.house)}</span>}
+      {c.parentage && <span>{t.parentage[c.parentage]}</span>}
+    </span>
+    <Badge certainty={c.certainty} />
+  </p>
+  {c.note && <Text text={c.note} class="reasoning" />}
+  <Records ids={c.records} />
+</div>

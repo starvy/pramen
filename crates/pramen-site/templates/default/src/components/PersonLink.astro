@@ -1,0 +1,13 @@
+---
+/** Somebody's name, always with a stroke in the colour of their branch. */
+import { ink, link, people } from '../data.ts';
+import { years } from '../dates.ts';
+import { t } from '../i18n/index.ts';
+interface Props { id: string; dates?: boolean }
+const { id, dates = true } = Astro.props;
+const person = people.get(id)!;
+const span = dates && years(person);
+---
+{person.name
+  ? <a class={`person ink-${ink(id)}`} href={link(id)}><span class="name">{person.name}</span>{span && <span class="dates">{span}</span>}</a>
+  : <span class={`person ink-${ink(id)} nobody`}><span class="name">{t.living}</span></span>}

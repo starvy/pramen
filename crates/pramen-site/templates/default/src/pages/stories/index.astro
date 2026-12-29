@@ -1,0 +1,12 @@
+---
+import StoryList from '../../components/StoryList.astro';
+import { stories } from '../../data.ts';
+import { t } from '../../i18n/index.ts';
+import Page from '../../layouts/Page.astro';
+---
+<Page title={t.stories} section="stories">
+  <div class="page">
+    <h1>{t.stories}</h1>
+    {stories.size ? <StoryList stories={[...stories.values()]} /> : <p class="lead">{t.noStories}</p>}
+  </div>
+</Page>

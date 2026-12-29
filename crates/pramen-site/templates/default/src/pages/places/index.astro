@@ -1,0 +1,25 @@
+---
+import Map from '../../components/Map.astro';
+import { collator, link, places, placePath } from '../../data.ts';
+import { t } from '../../i18n/index.ts';
+import Page from '../../layouts/Page.astro';
+
+const used = [...places.values()].filter((p) => p.claims).sort((a, b) => b.claims!.length - a.claims!.length || collator.compare(a.name, b.name));
+const mapped = used.some((p) => p.at);
+---
+<Page title={t.places} section="places">
+  <div class="page broad">
+    <h1>{t.places}</h1>
+    <p class="lead">{used.length ? t.placesLead : t.noPlaces}</p>
+    {mapped && (
+      <figure class="atlas">
+        <Map class="large" width={1120} tallest={680} />
+        <Map class="small" width={350} tallest={460} />
+        <figcaption>{t.mapHelp}</figcaption>
+      </figure>
+    )}
+    <ul class="gazetteer">
+      {used.map((p) => <li><a href={link(p.id)}>{p.name}</a><span class="soft">{[p.kind, placePath(p.id).split(', ').slice(1).join(', ')].filter(Boolean).join(', ')}</span><span class="soft">{t.events(p.claims!.length)}</span></li>)}
+    </ul>
+  </div>
+</Page>

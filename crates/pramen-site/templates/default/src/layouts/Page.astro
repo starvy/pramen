@@ -1,0 +1,50 @@
+---
+import '@fontsource-variable/literata/wght.css';
+import '@fontsource-variable/literata/wght-italic.css';
+import '@fontsource-variable/source-sans-3/wght.css';
+import '../styles/base.css';
+import { places, questions, records, stories, title as site, updated, url } from '../data.ts';
+import { long } from '../dates.ts';
+import { lang, t } from '../i18n/index.ts';
+import settings from '../../settings.json';
+
+interface Props { title?: string; section?: string; wide?: boolean }
+const { title, section, wide = false } = Astro.props;
+const sections = [
+  ['tree', t.tree, true],
+  ['stories', t.stories, stories.size > 0],
+  ['people', t.people, true],
+  ['records', t.records, records.size > 0],
+  ['places', t.places, places.size > 0],
+  ['research', t.research, questions.size > 0],
+].filter(([, , shown]) => shown);
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {!settings.index && <meta name="robots" content="noindex, nofollow, noarchive" />}
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
+    <title>{title ? `${title} – ${site}` : site}</title>
+    <slot name="head" />
+  </head>
+  <body class:list={{ wide }}>
+    <a class="skip" href="#content">{t.skip}</a>
+    <header class="masthead">
+      <a class="title" href={url()}>{site}</a>
+      <nav aria-label={t.menu}>
+        {sections.map(([path, name]) => <a href={url(`${path}/`)} aria-current={section === path ? 'page' : undefined}>{name}</a>)}
+      </nav>
+    </header>
+    <main id="content"><slot /></main>
+    {!wide && (
+      <footer>
+        <a href={url('about/')}>{t.about}</a>
+        <span>{t.updated} {long(updated)}</span>
+      </footer>
+    )}
+  </body>
+</html>

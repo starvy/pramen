@@ -1,0 +1,51 @@
+---
+import Lines from '../components/Lines.astro';
+import PersonLink from '../components/PersonLink.astro';
+import StoryList from '../components/StoryList.astro';
+import { ancestors, claims, link, named, questions, records, stories, title, url } from '../data.ts';
+import { year } from '../dates.ts';
+import { t } from '../i18n/index.ts';
+import Page from '../layouts/Page.astro';
+import { inkOf } from '../tree.ts';
+
+const dates = [...claims.values()].filter((c) => c.certainty !== 'refuted' && c.date).map((c) => year(c.date!));
+/** The farthest named ancestor of each line. */
+const oldest = ['0', '1', '2', '3'].map((line) => {
+  const own = [...ancestors].filter(([id, key]) => key && inkOf(key) === line && named.some((p) => p.id === id));
+  return own.sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+}).filter((id) => id !== undefined);
+const open = [...questions.values()].filter((q) => q.status === 'open');
+---
+<Page>
+  <div class="opening">
+    <h1>{title}</h1>
+    <div>
+      {dates.length > 1 && <p class="span">{t.span(Math.min(...dates), Math.max(...dates))}</p>}
+      <p class="lead">{t.summary(named.length, records.size)}</p>
+    </div>
+  </div>
+  <section class="descent">
+    <Lines />
+    <div class="oldest">
+      <a class="button" href={url('tree/')}>{t.openTree}</a>
+      {oldest.length > 0 && <h2>{t.oldest}</h2>}
+      <ul>{oldest.map((id) => <li><PersonLink id={id} /></li>)}</ul>
+    </div>
+  </section>
+  <div class="contents">
+    {stories.size > 0 && (
+      <section>
+        <h2>{t.stories}</h2>
+        <StoryList stories={[...stories.values()].slice(0, 4)} level="h3" />
+        {stories.size > 4 && <p class="more"><a href={url('stories/')}>{t.allStories}</a></p>}
+      </section>
+    )}
+    {open.length > 0 && (
+      <section>
+        <h2>{t.openQuestions}</h2>
+        <ul class="plain">{open.slice(0, 5).map((q) => <li><a href={link(q.id)}>{q.title}</a></li>)}</ul>
+        {open.length > 5 && <p class="more"><a href={url('research/')}>{t.allQuestions}</a></p>}
+      </section>
+    )}
+  </div>
+</Page>

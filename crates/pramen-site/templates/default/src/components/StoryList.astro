@@ -1,0 +1,15 @@
+---
+import { link } from '../data.ts';
+import { teaser } from '../markdown.ts';
+import type { Story } from '../types.ts';
+interface Props { stories: Story[]; level?: 'h2' | 'h3' }
+const { stories, level: Heading = 'h2' } = Astro.props;
+---
+<ul class="stories">
+  {stories.map((s) => (
+    <li lang={s.language}>
+      <Heading><a href={link(s.id)}>{s.title}</a></Heading>
+      <p>{teaser(s.text)}</p>
+    </li>
+  ))}
+</ul>

@@ -1,0 +1,44 @@
+---
+import PersonLink from '../components/PersonLink.astro';
+import Records from '../components/Records.astro';
+import Text from '../components/Text.astro';
+import { people, questions, sources } from '../data.ts';
+import { t } from '../i18n/index.ts';
+import Page from '../layouts/Page.astro';
+
+const open = [...questions.values()].filter((q) => q.status === 'open');
+const done = [...questions.values()].filter((q) => q.status !== 'open');
+---
+<Page title={t.research} section="research">
+  <div class="page">
+    <h1>{t.research}</h1>
+    <p class="lead">{questions.size ? t.researchLead : t.noQuestions}</p>
+    {[open, done].map((group, n) => group.length > 0 && (
+      <>
+        {n === 1 && <h2 class="divider">{t.resolved}</h2>}
+        {group.map((q) => (
+          <article class="question" id={q.id.toLowerCase()}>
+            <h2>{q.title}</h2>
+            {q.status === 'abandoned' && <p class="soft">{t.abandoned}</p>}
+            {q.people && <ul class="inline">{q.people.filter((id) => people.has(id)).map((id) => <li><PersonLink id={id} /></li>)}</ul>}
+            {q.answer && <div class="answer"><h3>{t.answer}</h3><Text text={q.answer} /></div>}
+            {q.text && <Text text={q.text} />}
+            {(q.for || q.against) && (
+              <div class="evidence">
+                <section class="for"><h3>{t.for}</h3>{q.for ? <Records ids={q.for} /> : <p class="soft">{t.nothingYet}</p>}</section>
+                <section class="against"><h3>{t.against}</h3>{q.against ? <Records ids={q.against} /> : <p class="soft">{t.nothingYet}</p>}</section>
+              </div>
+            )}
+            {q.next && <><h3>{t.next}</h3><ol>{q.next.map((step) => <li>{step}</li>)}</ol></>}
+            {q.lookups && (
+              <>
+                <h3>{t.searched}</h3>
+                <ul class="lookups">{q.lookups.map((l) => <li><span class="soft">{t.outcome[l.outcome]}</span><span>{l.sought}{l.source && sources.has(l.source) && <span class="soft"> {sources.get(l.source)!.title}</span>}{l.note && <Text text={l.note} class="reasoning" />}</span></li>)}</ul>
+              </>
+            )}
+          </article>
+        ))}
+      </>
+    ))}
+  </div>
+</Page>
