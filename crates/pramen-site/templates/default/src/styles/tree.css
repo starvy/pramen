@@ -24,8 +24,8 @@
 .card .nobody .name, .row .nobody .name { font-weight: 400; font-style: italic; }
 .card .dates { min-height: 1.35em; font-size: 0.9375rem; line-height: 1.35; color: var(--soft); }
 :is(.card, .row) a:hover .name { text-decoration: underline 2px var(--c); text-underline-offset: 0.12em; }
-:is(.card, .row):target .name { color: var(--c); }
-.card:target::before { content: ''; position: absolute; inset: -6px -10px; z-index: -1; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
+:is(.card, .row).picked .name { color: var(--c); }
+.card.picked::before { content: ''; position: absolute; inset: -6px -10px; z-index: -1; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; }
 
 .row { position: absolute; display: flex; align-items: center; gap: 0.45rem; height: 28px; white-space: nowrap; line-height: 1.3; }
 .row .relation, .row .dates { font-size: 0.9375rem; color: var(--soft); }
@@ -53,7 +53,25 @@
 .tools .dot { fill: currentColor; }
 .elsewhere a { margin-left: 0.4rem; }
 
+/* somebody beside the tree */
+.panel { position: absolute; z-index: 4; inset: 0 0 0 auto; width: min(34rem, 100%); overflow: auto; overscroll-behavior: contain; background: var(--card); border-left: 1px solid var(--rule); box-shadow: -8px 0 30px rgb(60 45 20 / 0.1); outline: 0; }
+.panel > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0.6rem 0.4rem 2rem; background: var(--card); font-size: var(--small); }
+.panel:focus-visible { outline: 0; }
+.panel button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; background: none; border: 0; border-radius: 0.4rem; }
+.panel button:hover { background: var(--faint); }
+.panel button svg { width: 1.25rem; }
+.panel .page { max-width: none; padding: 0.5rem 2rem 3rem; }
+.panel h1 { font-size: 2rem; letter-spacing: -0.015em; line-height: 1.12; }
+.panel .page section { margin-top: 2rem; }
+.panel .columns { grid-template-columns: minmax(0, 1fr); }
+.panel .columns h2 { font-size: 1.1875rem; }
+.panel .entry .button { display: none; }
+.panel .claims > div { grid-template-columns: 6.5rem minmax(0, 1fr); }
+.panel .note { margin-top: 1.5rem; }
+
 @media (max-width: 45rem) {
+  .panel .page { padding-inline: 1.25rem; }
+  .panel > header { padding-left: 1.25rem; }
   .bar { position: relative; flex-wrap: wrap; }
   .tools { position: absolute; right: 1rem; bottom: calc(100% + 1rem); }
   .elsewhere { flex: 1 1 100%; font-size: var(--small); }

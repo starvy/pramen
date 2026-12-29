@@ -1,6 +1,6 @@
 ---
 import Text from '../../components/Text.astro';
-import { collator, link, pick, records, sources } from '../../data.ts';
+import { collator, link, media, pick, records, sources } from '../../data.ts';
 import { long } from '../../dates.ts';
 import { t } from '../../i18n/index.ts';
 import Page from '../../layouts/Page.astro';
@@ -22,7 +22,8 @@ const sorted = [...sources.values()].filter((s) => s.records).sort((a, b) => ran
         </header>
         <ul>
           {pick(records, s.records).map((r) => (
-            <li>
+            <li class:list={{ shown: r.images }}>
+              {r.images && <a class="cutting" href={link(r.id)} tabindex="-1" aria-hidden="true"><img src={media((r.images[0].small ?? r.images[0]).src)} alt="" loading="lazy" decoding="async" /></a>}
               <a href={link(r.id)}>{r.title}</a>
               <span class="soft">{[r.date ? long(r.date) : '', r.page].filter(Boolean).join(', ')}</span>
             </li>

@@ -38,7 +38,7 @@ const pictures = pick(photos, person.photos);
 const first = namedIn.find((r) => r.images?.length);
 ---
 <Page title={person.name} section="people">
-  <article class="page entry">
+  <article class="page entry" data-panel>
     <header class={`ink-${ink(id)}`}>
       {key !== undefined && <p class="relation">{key ? t.ancestor(key.length, person.sex) : t.root}</p>}
       <h1>{person.name}</h1>

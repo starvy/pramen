@@ -40,6 +40,8 @@ export const cs: Strings = {
   treeLabel: 'Předci po generacích zleva doprava',
   treeOf: (name) => `Předci: ${name}`,
   zoomIn: 'Přiblížit',
+  close: 'Zavřít',
+  ownPage: 'Otevřít jako stránku',
   zoomOut: 'Oddálit',
   reset: 'Zpět na začátek',
   unfold: (open, n, name) => (open ? `Skrýt příbuzné: ${name}` : `Zobrazit příbuzné (${n}): ${name}`),
@@ -96,6 +98,7 @@ export const cs: Strings = {
     refuted: 'Odporuje tomu lepší doklad. Zůstává zapsáno, aby tomu nikdo znovu neuvěřil.',
   },
 
+  chapters: 'Kapitoly',
   noStories: 'Zatím žádné příběhy.',
   restsOn: 'Z čeho text vychází',
   inThisStory: 'Lidé v příběhu',
@@ -106,6 +109,22 @@ export const cs: Strings = {
     birth: 'Matrika narozených', marriage: 'Matrika oddaných', death: 'Matrika zemřelých', census: 'Sčítání lidu', land: 'Pozemková kniha', military: 'Vojenský záznam',
     tax: 'Berní soupis', court: 'Soudní spis', probate: 'Závěť nebo pozůstalost', migration: 'Záznam o stěhování', directory: 'Adresář', newspaper: 'Noviny',
     index: 'Rejstřík', photo: 'Fotografie', letter: 'Dopis', testimony: 'Vzpomínka', report: 'Zpráva', other: 'Záznam',
+  },
+  role: (role) => {
+    const roles: Record<string, string> = {
+      child: 'dítě', father: 'otec', mother: 'matka', groom: 'ženich', bride: 'nevěsta', deceased: 'zemřelý', spouse: 'manžel nebo manželka', husband: 'manžel', wife: 'manželka',
+      witness: 'svědek', 'best man': 'družba', bridesmaid: 'družička', matron: 'svatební matka', godfather: 'kmotr', godmother: 'kmotra', godparent: 'kmotr nebo kmotra', midwife: 'porodní bába', priest: 'kněz',
+      grandfather: 'dědeček', grandmother: 'babička', 'maternal grandfather': 'dědeček z matčiny strany', 'maternal grandmother': 'babička z matčiny strany', 'paternal grandfather': 'dědeček z otcovy strany', 'paternal grandmother': 'babička z otcovy strany',
+      'maternal great-grandfather': 'pradědeček z matčiny strany', 'paternal great-grandfather': 'pradědeček z otcovy strany', 'maternal great-grandmother': 'prababička z matčiny strany', 'paternal great-grandmother': 'prababička z otcovy strany',
+      son: 'syn', daughter: 'dcera', brother: 'bratr', sister: 'sestra', relative: 'příbuzný', informant: 'oznamovatel', holder: 'držitel', 'previous holder': 'předchozí držitel', buyer: 'kupující', seller: 'prodávající', owner: 'majitel',
+      listed: 'uveden v seznamu', subject: 'koho se záznam týká', pictured: 'na snímku', author: 'autor', architect: 'architekt', employer: 'zaměstnavatel', head: 'hlava domácnosti', lodger: 'podnájemník', servant: 'služebná osoba',
+    };
+    // `godmother's husband`
+    const of: Record<string, string> = {
+      child: 'dítěte', father: 'otce', mother: 'matky', groom: 'ženicha', bride: 'nevěsty', deceased: 'zemřelého', spouse: 'manžela', witness: 'svědka', bridesmaid: 'družičky', matron: 'svatební matky', godfather: 'kmotra', godmother: 'kmotry', holder: 'držitele', midwife: 'porodní báby',
+    };
+    const [, whose, who] = /^(.+)'s (.+)$/.exec(role) ?? [];
+    return whose && of[whose] && roles[who] ? `${roles[who]} ${of[whose]}` : (roles[role] ?? role);
   },
   quality: { original: 'původní záznam', secondary: 'převzato od někoho jiného', oral: 'vyprávění' },
   asWritten: 'Doslovný přepis',

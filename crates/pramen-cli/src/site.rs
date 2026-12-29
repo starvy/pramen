@@ -3,9 +3,9 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use pramen_engine::Engine;
-use pramen_site::{Template, Written};
+use pramen_site::{Entries, Template, Written};
 
 #[derive(Subcommand)]
 pub enum SiteCommand {
@@ -15,20 +15,53 @@ pub enum SiteCommand {
         /// `default`, or the folder of another template.
         #[arg(long, default_value = "default")]
         template: String,
+        #[command(flatten)]
+        show: Show,
     },
     /// Refresh data and pictures of a website. The template and changes to it stay.
-    Update { dir: PathBuf },
+    Update {
+        dir: PathBuf,
+        #[command(flatten)]
+        show: Show,
+    },
+}
+
+#[derive(Args)]
+pub struct Show {
+    /// Show the cut-out entries of all records older than anybody living, not only of those that are `public`.
+    /// Whole pages and photographs still need a decision each. Ask the archives whether they agree.
+    #[arg(long)]
+    images: bool,
+}
+
+impl Show {
+    const fn entries(&self) -> Entries {
+        if self.images {
+            Entries::AllOld
+        } else {
+            Entries::Permitted
+        }
+    }
 }
 
 pub fn run(mut engine: Engine, command: &SiteCommand) -> Result<()> {
     // Before anything is written, so that nobody publishes without having read it.
     crate::print(&pramen_site::report(&mut engine, pramen_site::this_year())?)?;
     let (dir, written) = match command {
-        SiteCommand::New { dir, template } => {
+        SiteCommand::New {
+            dir,
+            template,
+            show,
+        } => {
             let template = Template::find(template)?;
-            (dir, pramen_site::create(engine, dir, &template)?)
+            (
+                dir,
+                pramen_site::create(engine, dir, &template, show.entries())?,
+            )
         }
-        SiteCommand::Update { dir } => (dir, pramen_site::update(engine, dir)?),
+        SiteCommand::Update { dir, show } => {
+            (dir, pramen_site::update(engine, dir, show.entries())?)
+        }
     };
     let Written {
         people,

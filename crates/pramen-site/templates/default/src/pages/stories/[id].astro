@@ -4,12 +4,14 @@ import { label, link, people, pick, records, sources, stories } from '../../data
 import { long } from '../../dates.ts';
 import { t } from '../../i18n/index.ts';
 import Page from '../../layouts/Page.astro';
-import { markdown } from '../../markdown.ts';
+import { story as chaptered } from '../../markdown.ts';
+import Picture from '../../components/Picture.astro';
 
 export const getStaticPaths = () => [...stories.values()].map((s) => ({ params: { id: s.id.toLowerCase() }, props: { id: s.id } }));
 
 const story = stories.get(Astro.props.id)!;
-const text = markdown(story.text, true);
+const text = chaptered(story.text);
+const titled = text.chapters.filter((c) => c.title);
 const cast = pick(people, story.people).filter((p) => p.name);
 /** Date and place of a record, so that a note can be judged without opening it. */
 const detail = (id: string) => {
@@ -20,9 +22,34 @@ const detail = (id: string) => {
 };
 ---
 <Page title={story.title} section="stories">
-  <article class="page story" lang={story.language}>
+  <article class:list={['page', 'story', { long: titled.length > 1 }]} lang={story.language}>
     <h1>{story.title}</h1>
-    <div class="prose" set:html={text.html} />
+    {titled.length > 1 && (
+      <nav class="chapters" aria-label={t.chapters}>
+        <ol>{text.chapters.map((c, n) => c.title && <li><a href={`#chapter-${n}`}>{c.title}</a></li>)}</ol>
+      </nav>
+    )}
+    <div class="prose">
+      {text.chapters.map((c, n) => (
+        <section class="chapter" id={`chapter-${n}`}>
+          {c.title && <h2>{c.title}</h2>}
+          {c.blocks.map(({ html, image }) => {
+            const record = image && records.get(image);
+            return (
+              <>
+                <Fragment set:html={html} />
+                {record && (
+                  <figure class="cutting">
+                    <Picture image={record.images![0]} alt={t.imageOf(record.title)} sizes="(min-width: 60rem) 50rem, 100vw" href={link(record.id)} />
+                    <figcaption><a href={link(record.id)}>{record.title}</a></figcaption>
+                  </figure>
+                )}
+              </>
+            );
+          })}
+        </section>
+      ))}
+    </div>
     {text.notes.length > 0 && (
       <section class="notes">
         <h2>{t.restsOn}</h2>
@@ -31,4 +58,15 @@ const detail = (id: string) => {
     )}
     {cast.length > 0 && <section class="cast"><h2>{t.inThisStory}</h2><ul>{cast.map((p) => <li><PersonLink id={p.id} /></li>)}</ul></section>}
   </article>
+  <script>
+    // Marks the chapter that is being read.
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.chapters a')];
+    const chapters = links.map((a) => document.getElementById(a.hash.slice(1))!);
+    const mark = () => {
+      const reading = chapters.findLastIndex((c) => c.getBoundingClientRect().top < innerHeight * 0.35);
+      links.forEach((a, n) => (n === reading ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')));
+    };
+    addEventListener('scroll', mark, { passive: true });
+    mark();
+  </script>
 </Page>

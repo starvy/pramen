@@ -9,10 +9,17 @@ const drawn = chart(members, root, new Set(), (id) => link(id)!);
 ---
 <Page title={t.tree} section="tree" wide>
   <h1 class="hidden">{t.tree}</h1>
-  <div class="chart" id="chart" tabindex="0" role="group" aria-label={t.treeLabel} data-root={root} data-people={url('people/')} data-tree={url('tree.json')}>
+  <div class="chart" id="chart" tabindex="0" role="group" aria-label={t.treeLabel} data-root={root} data-people={url('people/')} data-records={url('records/')} data-tree={url('tree.json')}>
     <div class="canvas" style={`--width:${drawn.width}px;--height:${drawn.height}px`} set:html={drawn.html} />
   </div>
   <p class="tip" hidden></p>
+  <aside class="panel" tabindex="-1" hidden>
+    <header>
+      <a>{t.ownPage}</a>
+      <button title={t.close} aria-label={t.close}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
+    </header>
+    <div></div>
+  </aside>
   <div class="bar">
     <div class="tools">
       <button data-do="in" title={t.zoomIn} aria-label={t.zoomIn}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
@@ -21,5 +28,7 @@ const drawn = chart(members, root, new Set(), (id) => link(id)!);
     </div>
     <p class="elsewhere" hidden><span></span> <a href={url('tree/')}>{t.home}</a></p>
   </div>
-  <script>import '../scripts/tree.ts';</script>
+  <script>
+    import '../scripts/tree.ts';
+  </script>
 </Page>

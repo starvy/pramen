@@ -151,7 +151,69 @@ async function centre(id: string): Promise<void> {
   home();
 }
 
+// Somebody, or a record, beside the tree: the content of their own page. The address says who it is.
+const panel = document.querySelector<HTMLElement>('.panel')!;
+const [bar, body] = [panel.querySelector('header')!, panel.querySelector<HTMLElement>('header + div')!];
+/** `p12` or `r7` if a link leads to a page that fits into the panel. */
+function fits(link: HTMLAnchorElement): string | undefined {
+  if (link.origin !== location.origin) return undefined;
+  const base = [frame.dataset.people!, frame.dataset.records!].find((b) => link.pathname.startsWith(b));
+  return base && /^([pr]\d+)\/$/.exec(link.pathname.slice(base.length))?.[1];
+}
+let latest = '';
+async function show(id: string): Promise<void> {
+  latest = id;
+  canvas.querySelector('.picked')?.classList.remove('picked');
+  if (!/^[pr]\d+$/.test(id)) {
+    panel.hidden = true;
+    return;
+  }
+  const page = `${id[0] === 'p' ? frame.dataset.people : frame.dataset.records}${id}/`;
+  let content: Element | null;
+  try {
+    const answer = await fetch(page);
+    content = new DOMParser().parseFromString(await answer.text(), 'text/html').querySelector('[data-panel]');
+  } catch {
+    content = null;
+  }
+  // Something else was clicked in the meantime.
+  if (latest !== id) return;
+  if (!content) {
+    location.href = page;
+    return;
+  }
+  body.replaceChildren(content);
+  bar.querySelector('a')!.href = page;
+  panel.hidden = false;
+  panel.scrollTop = 0;
+  panel.focus({ preventScroll: true });
+  const card = document.getElementById(id);
+  if (!card || !canvas.contains(card)) return;
+  card.classList.add('picked');
+  // Out from under the panel.
+  const [box, free] = [card.getBoundingClientRect(), panel.getBoundingClientRect().left];
+  if (free > 200 && box.right > free - 24) frame.scrollBy({ left: box.right - free + 48, behavior: 'smooth' });
+}
+const open = (id: string) => {
+  history.pushState(null, '', id ? `#${id}` : location.pathname + location.search);
+  void show(id);
+};
+for (const place of [canvas, panel]) {
+  place.addEventListener('click', (e) => {
+    const link = (e.target as Element).closest('a');
+    if (!link || link.parentElement === bar || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const id = fits(link);
+    if (!id) return;
+    e.preventDefault();
+    open(id);
+  });
+}
+bar.querySelector('button')!.addEventListener('click', () => open(''));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) open(''); });
+addEventListener('popstate', () => void show(location.hash.slice(1)));
+
 home();
 const target = location.hash && document.getElementById(location.hash.slice(1));
 if (target) middle(target, frame.clientWidth / 3);
+if (location.hash) void show(location.hash.slice(1));
 if (asked && asked !== root) void centre(asked);

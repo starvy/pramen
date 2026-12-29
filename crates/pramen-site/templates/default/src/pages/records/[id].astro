@@ -16,7 +16,7 @@ const used = inOrder(record.claims);
 const when = [record.date && long(record.date), record.date_text && t.writtenDate(record.date_text)].filter(Boolean).join(', ');
 ---
 <Page title={record.title} section="records">
-  <article class="page record">
+  <article class="page record" data-panel>
     <header>
       <p class="relation">{t.record[record.kind]}</p>
       <h1>{record.title}</h1>
@@ -59,7 +59,7 @@ const when = [record.date && long(record.date), record.date_text && t.writtenDat
             <ul>
               {record.people.map((m) => (
                 <li>
-                  <span class="soft">{m.role}</span>
+                  {m.role && <span class="soft">{t.role(m.role)}</span>}
                   <span><em>{m.name}</em>{m.detail && <span class="soft">, {m.detail}</span>}</span>
                   {m.person && people.has(m.person) && <PersonLink id={m.person} />}
                 </li>

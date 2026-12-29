@@ -9,11 +9,11 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 - Projects of people, sources, records, claims with their certainty, places, questions, searches, stories and letters, in a folder with one file and its images.
 - Every change with author and reason, undo, daily backups with `restore`, and `erase` for what has to disappear for good.
 - An MCP server and a command line with the same operations. Agents only suggest changes to what a person wrote.
-- A browser app: tree, people, records with their scans, stories, questions, editing, photographs, and a history in which anything can be taken back.
+- A browser app: tree, people, stories in chapters with cut-outs of the records, a gallery, a close look at every page, questions, editing behind a switch, and a history in which anything can be taken back.
 - An HTTP API and MCP over HTTP, for programs with a token.
 - Search in any spelling of a name and in all texts, in the browser too, and checks for contradictions.
 - Polite downloads of scans, page numbers turned into scans, views of a single entry, and many scans, or the same parts of them, on one sheet.
 - Help with old handwriting: scans reserved for one reader at a time, second readings that do not know the first, and examples of similar words from the same book.
 - Import and export of GEDCOM 5.5.1, 7.0 and GEDZIP, with a list of what does not fit.
-- `pramen site`: a static website of the family that names nobody who may be alive, and says which texts to read before publishing.
+- `pramen site`: a static website of the family that names nobody who may be alive, and says which texts to read before publishing. With `--images` it shows the cut-out entries of all old records.
 - A Debian package and an archive for other Linuxes, with man pages and completions for bash, zsh and fish.

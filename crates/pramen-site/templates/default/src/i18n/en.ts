@@ -41,6 +41,8 @@ export const en = {
   treeLabel: 'Ancestors, generation by generation from left to right',
   treeOf: (name: string) => `Ancestors of ${name}`,
   zoomIn: 'Zoom in',
+  close: 'Close',
+  ownPage: 'Open as a page',
   zoomOut: 'Zoom out',
   reset: 'Back to the start',
   unfold: (open: boolean, count: number, name: string) => open ? `Hide the relatives of ${name}` : `Show ${count} relatives of ${name}`,
@@ -95,6 +97,7 @@ export const en = {
   } as Record<Certainty, string>,
 
   // stories
+  chapters: 'Chapters',
   noStories: 'No stories yet.',
   restsOn: 'What this rests on',
   inThisStory: 'People in this story',
@@ -107,6 +110,8 @@ export const en = {
     tax: 'Tax list', court: 'Court record', probate: 'Will or probate', migration: 'Migration record', directory: 'Directory', newspaper: 'Newspaper',
     index: 'Index', photo: 'Photograph', letter: 'Letter', testimony: 'Family memory', report: 'Report', other: 'Record',
   } as Record<RecordKind, string>,
+  /** The part somebody plays in a record. The project has them in English, such as `godmother's husband`. */
+  role: (role: string): string => role,
   quality: { original: 'original record', secondary: 'somebody else’s work', oral: 'told, not written down' } as Record<Source['quality'], string>,
   asWritten: 'As written',
   writtenDate: (text: string) => `written “${text}”`,

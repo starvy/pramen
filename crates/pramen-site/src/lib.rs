@@ -11,12 +11,16 @@ mod report;
 mod template;
 
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
 };
 
 use jiff::ZonedDateTime;
-use pramen_core::{Id, Kind, Project, Viewer};
+use pramen_core::{
+    HistoricalDate, Id, Kind, LIFETIME, Project, Viewer,
+    model::{File, Part},
+};
 use pramen_engine::{Engine, EngineError};
 use pramen_media::{Media, MediaError, ViewOptions, view};
 use serde::Serialize;
@@ -93,8 +97,24 @@ pub fn this_year() -> i32 {
     i32::from(ZonedDateTime::now().year())
 }
 
+/// Which images of records are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Entries {
+    /// Only those the owner has made public one by one.
+    #[default]
+    Permitted,
+    /// Also the cut-outs of all records that are shown and older than anybody living. An image can say more
+    /// than was read of it, so newer ones still need a decision, and so does a whole page.
+    AllOld,
+}
+
 /// Creates a website in `dir`, which must be new or empty.
-pub fn create(engine: Engine, dir: &Path, template: &Template) -> Result<Written> {
+pub fn create(
+    engine: Engine,
+    dir: &Path,
+    template: &Template,
+    entries: Entries,
+) -> Result<Written> {
     template.understands()?;
     match fs::read_dir(dir) {
         Ok(entries) => {
@@ -105,19 +125,19 @@ pub fn create(engine: Engine, dir: &Path, template: &Template) -> Result<Written
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(at(dir)(e)),
     }
-    let public = public(engine)?;
+    let public = public(engine, entries)?;
     fs::create_dir_all(dir).map_err(at(dir))?;
     template.copy_to(dir)?;
     write(&public, dir)
 }
 
 /// Refreshes data and pictures and leaves everything else as it is.
-pub fn update(engine: Engine, dir: &Path) -> Result<Written> {
+pub fn update(engine: Engine, dir: &Path, entries: Entries) -> Result<Written> {
     if !dir.join(template::MANIFEST).exists() {
         return Err(SiteError::NotSite(dir.to_owned()));
     }
     Template::folder(dir)?.understands()?;
-    write(&public(engine)?, dir)
+    write(&public(engine, entries)?, dir)
 }
 
 /// All that this crate ever gets to see of a project, apart from the report to the owner.
@@ -125,16 +145,44 @@ struct Public {
     project: Project,
     root: Id,
     media: Media,
+    /// Files that are cut-outs of records and may be shown as such, though not as pictures of their own.
+    cuttings: BTreeMap<Id, File>,
+    /// Images of the records whose cut-outs are shown without a decision about each.
+    old: BTreeMap<Id, Vec<Part>>,
 }
 
-fn public(mut engine: Engine) -> Result<Public> {
-    let root = engine.project()?.root;
-    engine.set_viewer(Viewer::Public { year: this_year() });
+fn public(mut engine: Engine, entries: Entries) -> Result<Public> {
+    let whole = engine.project()?.into_owned();
+    let root = whole.root;
+    let year = this_year();
+    engine.set_viewer(Viewer::Public { year });
     let project = engine.project()?.into_owned();
+    let mut old = BTreeMap::new();
+    let mut cuttings = BTreeMap::new();
+    if entries == Entries::AllOld {
+        let is_old = |date: HistoricalDate| date.latest().is_some_and(|d| d.0 < year - LIFETIME);
+        for (id, _) in project
+            .records()
+            .filter(|(_, r)| r.date.is_some_and(is_old))
+        {
+            // What the public sees of a record no longer names files that are not public.
+            let parts = whole
+                .record(id)
+                .map(|r| r.parts.clone())
+                .unwrap_or_default();
+            for file in parts.iter().filter_map(|part| part.file) {
+                let undecided = whole.file(file).filter(|f| f.visible_to.is_none());
+                cuttings.extend(undecided.map(|f| (file, f.clone())));
+            }
+            old.insert(id, parts);
+        }
+    }
     Ok(Public {
         root: project.root.ok_or(SiteError::NoRoot(root))?,
         media: Media::of_project(engine.dir()),
         project,
+        cuttings,
+        old,
     })
 }
 
@@ -217,10 +265,14 @@ fn pictures(public: &Public, folder: &Path, missing: &mut Vec<String>) -> Result
             .get(id)
             .is_some_and(pramen_core::Entity::is_published);
         let mut parts = Vec::new();
-        for (n, part) in (1..).zip(&record.parts) {
-            // A file is there only if it is public itself.
-            let path = match (part.scan, part.file.and_then(|id| project.file(id))) {
-                (Some(scan), _) if allowed => public.media.scan(record.source, scan),
+        let old = public.old.get(&id);
+        let file = |id| project.file(id).or_else(|| public.cuttings.get(&id));
+        for (n, part) in (1..).zip(old.unwrap_or(&record.parts)) {
+            // A file is there only if it is public itself, or the cut-out of an old record.
+            let path = match (part.scan, part.file.and_then(file)) {
+                (Some(scan), _) if allowed || old.is_some() && part.region.is_some() => {
+                    public.media.scan(record.source, scan)
+                }
                 (None, Some(file)) => Ok(public.media.file(file)),
                 _ => continue,
             };

@@ -7,7 +7,7 @@ use std::fs;
 use pramen_core::{Actor, ActorKind, Id, Op};
 use pramen_engine::Engine;
 use pramen_media::Media;
-use pramen_site::{FORMAT, SiteError, Template, Written, create, update};
+use pramen_site::{Entries, FORMAT, SiteError, Template, Written, create, update};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -116,7 +116,7 @@ fn the_owner_is_told_where_the_living_may_be_named() {
 fn website(project: &TempDir) -> (TempDir, Written) {
     let site = tempfile::tempdir().unwrap();
     let template = Template::find("default").unwrap();
-    let written = create(open(project), site.path(), &template).unwrap();
+    let written = create(open(project), site.path(), &template, Entries::Permitted).unwrap();
     (site, written)
 }
 
@@ -184,7 +184,7 @@ fn an_update_takes_back_pictures_and_leaves_the_template_alone() {
     fs::remove_file(&removed).unwrap();
     allow(&project, "F1", &json!(null));
     allow(&project, "R1", &json!(null));
-    update(open(&project), site.path()).unwrap();
+    update(open(&project), site.path(), Entries::Permitted).unwrap();
     assert!(media(&site).is_empty());
     assert_eq!(fs::read_to_string(&style).unwrap(), "body { color: red }");
     assert!(!removed.exists());
@@ -202,12 +202,53 @@ fn a_template_that_cannot_read_the_data_is_refused() {
         json!([{"op": "update", "id": "T1", "set": {"title": "Another"}}]),
     );
 
-    let refused = update(open(&project), site.path()).unwrap_err();
+    let refused = update(open(&project), site.path(), Entries::Permitted).unwrap_err();
     assert!(matches!(refused, SiteError::Format { .. }), "{refused}");
     assert_eq!(data(&site), before);
 
     let new = project.path().join("site");
     let old = Template::find(site.path().to_str().unwrap()).unwrap();
-    assert!(create(open(&project), &new, &old).is_err());
+    assert!(create(open(&project), &new, &old, Entries::Permitted).is_err());
     assert!(!new.exists());
+}
+
+#[test]
+fn cut_outs_are_shown_together_only_if_they_are_older_than_anybody_living() {
+    let project = family();
+    apply(
+        &project,
+        json!([photo(
+            &project,
+            200,
+            "Cut from the register",
+            "P2",
+            &json!(null)
+        )]),
+    );
+    fs::remove_file(project.path().join("new.jpg")).unwrap();
+    let old = |title: &str, part: Value| json!({"op": "create", "kind": "record", "data": {"source": "S1", "kind": "birth", "title": title, "date": "1801", "parts": [part]}});
+    apply(
+        &project,
+        json!([
+            old("Entry", json!({"scan": 1, "region": "0,0,0.5,1"})),
+            old("Whole page", json!({"scan": 1})),
+            old("File", json!({"file": "F4"})),
+            {"op": "create", "kind": "record", "data": {"source": "S1", "kind": "death", "title": "Too new", "date": "1950", "parts": [{"scan": 1, "region": "0,0,0.5,1"}]}},
+        ]),
+    );
+    let (site, _) = website(&project);
+    assert_eq!(media(&site), ["f1-small.jpg", "f1.jpg"]);
+    update(open(&project), site.path(), Entries::AllOld).unwrap();
+    // Neither the photograph nobody allowed (F2) nor the file by itself.
+    assert_eq!(
+        media(&site),
+        [
+            "f1-small.jpg",
+            "f1.jpg",
+            "r3-1-small.jpg",
+            "r3-1.jpg",
+            "r5-1-small.jpg",
+            "r5-1.jpg"
+        ]
+    );
 }
