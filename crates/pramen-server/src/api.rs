@@ -1,7 +1,7 @@
 //! The HTTP API, version 1. It translates between HTTP and the use cases of the engine and has no rules of
 //! its own. `openapi.json` describes it; a test compares the two.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use axum::{
     Json, Router,
@@ -55,6 +55,7 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
             post(upload).layer(DefaultBodyLimit::max(LARGEST_FILE)),
         )
         .route("/map", get(map).post(draw_map))
+        .route("/scans", get(scans))
         .route("/languages", get(languages::list))
         .merge(reading::routes())
         .route("/guide", get(the_guide))
@@ -112,6 +113,22 @@ async fn setup(State(app): State<App>, By(by): By) -> Answer<Setup> {
 async fn project(State(app): State<App>, By(by): By) -> Answer<Export> {
     app.run(by, |engine| Ok(Json(engine.project()?.export())))
         .await
+}
+
+/// The scans of every source that are on this computer.
+async fn scans(State(app): State<App>, By(by): By) -> Answer<BTreeMap<Id, Vec<u32>>> {
+    app.run(by, |engine| {
+        let media = Media::of_project(engine.dir());
+        let project = engine.project()?;
+        let of = |(id, _)| {
+            // One folder that cannot be read says nothing about the others.
+            let scans = media.scans_present(id).ok()?;
+            let scans: Vec<u32> = scans.into_iter().map(|(n, _)| n).collect();
+            (!scans.is_empty()).then_some((id, scans))
+        };
+        Ok(Json(project.sources().filter_map(of).collect()))
+    })
+    .await
 }
 
 /// The land under the places; nothing if it has not been downloaded.

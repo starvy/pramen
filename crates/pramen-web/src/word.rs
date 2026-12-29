@@ -21,6 +21,13 @@ words! {
     tree
     stories
     gallery
+    sources_help
+    no_sources
+    no_archive
+    nothing_read
+    all_sources
+    as_page
+    scans
     map
     map_label
     no_ways

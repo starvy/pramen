@@ -9,6 +9,13 @@
     "tree": "Strom",
     "stories": "Příběhy",
     "gallery": "Galerie",
+    "sources_help": "Knihy, soupisy a vzpomínky, o které se strom opírá, a co se z nich přečetlo.",
+    "no_sources": "Zatím žádné prameny. První přibude s prvním záznamem.",
+    "no_archive": "Mimo archivy",
+    "nothing_read": "Zatím z něj nic není přečteno",
+    "all_sources": "Všechny prameny",
+    "as_page": "Záznamy a snímky",
+    "scans": "Snímky",
     "map": "Mapa",
     "map_label": "Kde rodina žila. Tažením mapu posunete, kolečkem přiblížíte, mezerníkem přehrajete.",
     "no_ways": "Na mapě zatím nikdo není",
@@ -637,6 +644,11 @@
     "death": "Úmrtí: {name}",
     "other": "{record}: {name}"
   },
+  "sources_that_are": {
+    "original": "Původní",
+    "secondary": "Převzaté",
+    "oral": "Vyprávěné"
+  },
   "gallery": {
     "photos": "Obrázky",
     "births": "Narození a křty",
@@ -831,6 +843,22 @@
     "removed": "odstraněno: {kind}",
     "searched_for": "Hledání: {what}",
     "kilometres": "{n} km",
+    "records_read": {
+      "one": "{n} záznam",
+      "few": "{n} záznamy",
+      "other": "{n} záznamů"
+    },
+    "scans_kept": {
+      "one": "{n} snímek",
+      "few": "{n} snímky",
+      "other": "{n} snímků"
+    },
+    "in_vain": {
+      "one": "{n} marné hledání",
+      "few": "{n} marná hledání",
+      "other": "{n} marných hledání"
+    },
+    "show_all": "Ukázat všech {n}",
     "open_questions": {
       "one": "{n} otevřená",
       "few": "{n} otevřené",

@@ -608,7 +608,12 @@ fn source_heading(s: SourceView) -> impl IntoView {
         {line("relation", place)}
         {places(s.places)}
     };
+    let id = s.source.id;
+    let state = expect_context::<State>();
     let actions = view! {
+        {move || (state.page.get() != Page::Source(id)).then(|| view! {
+            <a class="plain-button" href=Page::Source(id).href()>{word::as_page()}</a>
+        })}
         {crate::markdown::is_web(&s.source.url).then(|| view! {
             <a class="plain-button" href=s.source.url target="_blank" rel="noreferrer noopener">{word::open_source()}</a>
         })}

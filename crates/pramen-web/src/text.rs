@@ -213,19 +213,28 @@ pub fn lifespan(born: Option<HistoricalDate>, died: Option<HistoricalDate>) -> S
     }
 }
 
+fn year(d: HistoricalDate) -> String {
+    let with = |path: &str, year: i32| fill(path, &[("date", &year)]);
+    match d {
+        HistoricalDate::On(d) => d.year.to_string(),
+        HistoricalDate::About(d) => with("dates.short_about", d.year),
+        HistoricalDate::Before(d) => with("dates.before", d.year),
+        HistoricalDate::After(d) => with("dates.after", d.year),
+        HistoricalDate::Between(a, b) if a.year == b.year => a.year.to_string(),
+        HistoricalDate::Between(a, b) => format!("{}/{}", a.year, b.year),
+    }
+}
+
+/// The years a book covers: from one to the other, not somewhere between them.
+pub fn covers(d: HistoricalDate) -> String {
+    match d {
+        HistoricalDate::Between(a, b) if a.year != b.year => format!("{}–{}", a.year, b.year),
+        d => year(d),
+    }
+}
+
 /// The same in years alone, for places where the days would be noise.
 pub fn years(born: Option<HistoricalDate>, died: Option<HistoricalDate>) -> String {
-    let year = |d: HistoricalDate| {
-        let with = |path: &str, year: i32| fill(path, &[("date", &year)]);
-        match d {
-            HistoricalDate::On(d) => d.year.to_string(),
-            HistoricalDate::About(d) => with("dates.short_about", d.year),
-            HistoricalDate::Before(d) => with("dates.before", d.year),
-            HistoricalDate::After(d) => with("dates.after", d.year),
-            HistoricalDate::Between(a, b) if a.year == b.year => a.year.to_string(),
-            HistoricalDate::Between(a, b) => format!("{}/{}", a.year, b.year),
-        }
-    };
     match (born.map(year), died.map(year)) {
         (None, None) => String::new(),
         (Some(b), None) => fill("dates.born", &[("date", &b)]),
@@ -471,6 +480,27 @@ pub fn gallery_part(part: Part) -> &'static str {
         Part::OtherRecords => "gallery.other_records",
         Part::Documents => "gallery.documents",
     })
+}
+
+pub fn sources_that_are(q: Quality) -> &'static str {
+    of("sources_that_are", q)
+}
+
+pub fn records_read(n: usize) -> String {
+    count("phrases.records_read", n, &[])
+}
+
+pub fn scans_kept(n: usize) -> String {
+    count("phrases.scans_kept", n, &[])
+}
+
+/// Searches that found nothing.
+pub fn in_vain(n: usize) -> String {
+    count("phrases.in_vain", n, &[])
+}
+
+pub fn show_all(n: usize) -> String {
+    phrase!("show_all", n)
 }
 
 pub fn open_questions(n: usize) -> String {

@@ -11,6 +11,9 @@ pub enum Page {
     Story(Id),
     NewStory,
     Gallery,
+    Sources,
+    /// One source with all its records and scans; its panel says only the most important.
+    Source(Id),
     Map,
     Questions,
     History,
@@ -32,6 +35,7 @@ impl Route {
             "stories" => return Self::Page(Page::Stories),
             "stories/new" => return Self::Page(Page::NewStory),
             "gallery" => return Self::Page(Page::Gallery),
+            "sources" => return Self::Page(Page::Sources),
             "map" => return Self::Page(Page::Map),
             "questions" => return Self::Page(Page::Questions),
             "history" => return Self::Page(Page::History),
@@ -40,6 +44,10 @@ impl Route {
         if let Some(centre) = path.strip_prefix("tree/") {
             let centre = centre.parse().ok();
             return Self::Page(Page::Tree(centre.filter(|id: &Id| id.kind == Kind::Person)));
+        }
+        let source = path.strip_prefix("sources/").and_then(|id| id.parse().ok());
+        if let Some(source) = source.filter(|id: &Id| id.kind == Kind::Source) {
+            return Self::Page(Page::Source(source));
         }
         path.parse()
             .map_or(Self::Page(Page::Tree(None)), |id: Id| match id.kind {
@@ -68,6 +76,8 @@ impl Page {
             Self::Story(id) => href(id),
             Self::NewStory => "#/stories/new".into(),
             Self::Gallery => "#/gallery".into(),
+            Self::Sources => "#/sources".into(),
+            Self::Source(id) => format!("#/sources/{id}"),
             Self::Map => "#/map".into(),
             Self::Questions => "#/questions".into(),
             Self::History => "#/history".into(),
@@ -92,6 +102,8 @@ mod tests {
             Page::Stories,
             Page::NewStory,
             Page::Gallery,
+            Page::Sources,
+            Page::Source(id("S3")),
             Page::Map,
             Page::Story(id("T2")),
             Page::Questions,
@@ -101,7 +113,7 @@ mod tests {
         }
         assert_eq!(Route::parse("#/P12"), Route::Panel(id("P12")));
         assert_eq!(Route::parse("#/A3"), Route::Listed(id("A3")));
-        for odd in ["", "#/nonsense", "#/tree/S1", "#/tree/"] {
+        for odd in ["", "#/nonsense", "#/tree/S1", "#/tree/", "#/sources/P1"] {
             assert_eq!(Route::parse(odd), Route::Page(Page::Tree(None)));
         }
     }

@@ -258,10 +258,14 @@ pub fn sized(url: &str, side: u32) -> String {
     format!("{url}{and}side={side}")
 }
 
+pub fn scan_url(source: Id, scan: u32) -> String {
+    format!("media/scans/{source}/{scan}")
+}
+
 /// The page or picture an entry stands on, without its size. Nothing for a document.
 pub fn page_url(project: &Project, source: Id, part: &Part) -> Option<String> {
     if let Some(scan) = part.scan {
-        return Some(format!("media/scans/{source}/{scan}"));
+        return Some(scan_url(source, scan));
     }
     let id = part.file?;
     file_card(project, id)?.is_picture.then(|| file_url(id))

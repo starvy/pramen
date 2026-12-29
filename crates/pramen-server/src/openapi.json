@@ -352,6 +352,21 @@
         "responses": { "200": { "description": "Text.", "content": { "text/plain": {} } }, "default": { "$ref": "#/components/responses/Problem" } }
       }
     },
+    "/scans": {
+      "get": {
+        "summary": "Which scans of each source are on this computer; those of a source are at `/media/scans/{source}/{scan}`",
+        "responses": {
+          "200": {
+            "description": "Scan numbers in order, by source. Sources without any are left out.",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "integer" } }
+            } } }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/map": {
       "get": {
         "summary": "The land under the places: sheets, whose drawings are at `/media/map/{image}`, rivers and towns",

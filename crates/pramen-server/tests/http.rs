@@ -123,6 +123,8 @@ async fn serves_project_changes_and_media() {
     let changes: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(changes[0]["actor"]["kind"], "agent");
     assert_eq!(changes[0]["ids"][0], "S1");
+    let (_, scans) = send(&site, "GET", "/api/v1/scans", &[]).await;
+    assert_eq!(scans, r#"{"S1":[49]}"#);
     for uri in ["/media/scans/S1/49", "/media/records/R1/0?side=100"] {
         assert_eq!(
             send(&site, "GET", uri, &[]).await.0,

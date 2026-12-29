@@ -35,6 +35,7 @@ mod research;
 mod route;
 mod scene;
 mod search;
+mod sources;
 mod stories;
 mod suggest;
 mod text;

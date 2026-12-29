@@ -160,6 +160,11 @@ pub async fn draw_map() -> Answer<Drawn> {
     read(answer(post("api/v1/map").send().await).await?).await
 }
 
+/// The scans of every source that are on this computer.
+pub async fn scans() -> Answer<BTreeMap<Id, Vec<u32>>> {
+    get("api/v1/scans").await
+}
+
 /// The languages that the project brings along: their texts by their code.
 pub async fn languages() -> Answer<BTreeMap<String, serde_json::Value>> {
     get("api/v1/languages").await

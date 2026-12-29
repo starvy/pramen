@@ -24,6 +24,7 @@ use crate::{
     questions::{NEW_QUESTION, Questions},
     route::{Page, Route, href},
     search::Search,
+    sources::{SourcePage, Sources},
     stories::{Stories, Story},
     text,
     tree::Tree,
@@ -409,12 +410,13 @@ fn title(state: State) -> String {
     let page = match state.route.get() {
         Route::Panel(id)
         | Route::Listed(id)
-        | Route::Page(Page::Story(id) | Page::Tree(Some(id))) => {
+        | Route::Page(Page::Story(id) | Page::Source(id) | Page::Tree(Some(id))) => {
             state.with(|p| model::mention(p, id)).map(|m| m.label)
         }
         Route::Page(Page::Stories | Page::NewStory) => Some(word::stories().to_owned()),
         Route::Page(Page::Map) => Some(word::map().to_owned()),
         Route::Page(Page::Gallery) => Some(word::gallery().to_owned()),
+        Route::Page(Page::Sources) => Some(word::sources().to_owned()),
         Route::Page(Page::Questions) => Some(word::questions().to_owned()),
         Route::Page(Page::History) => Some(word::history().to_owned()),
         Route::Page(Page::Tree(None)) => None,
@@ -531,6 +533,8 @@ pub fn App(
                         Page::NewStory => view! { <NewStory /> }.into_any(),
                         Page::Map => view! { <Atlas /> }.into_any(),
                         Page::Gallery => view! { <Gallery /> }.into_any(),
+                        Page::Sources => view! { <Sources /> }.into_any(),
+                        Page::Source(id) => view! { <SourcePage id /> }.into_any(),
                         Page::History => view! { <History /> }.into_any(),
                         _ => view! { <Questions /> }.into_any(),
                     }
@@ -590,7 +594,9 @@ fn Opening(state: State) -> impl IntoView {
 fn Masthead(state: State, languages: Vec<Choice>) -> impl IntoView {
     let tab = move |to: fn(State) -> Page, label: &'static str| {
         let here = move || match (state.page.get(), to(state)) {
-            (Page::Tree(_), Page::Tree(_)) | (Page::Story(_), Page::Stories) => true,
+            (Page::Tree(_), Page::Tree(_))
+            | (Page::Story(_), Page::Stories)
+            | (Page::Source(_), Page::Sources) => true,
             (page, to) => page == to,
         };
         view! {
@@ -605,6 +611,7 @@ fn Masthead(state: State, languages: Vec<Choice>) -> impl IntoView {
                 {tab(|_| Page::Map, word::map())}
                 {tab(|_| Page::Stories, word::stories())}
                 {tab(|_| Page::Gallery, word::gallery())}
+                {tab(|_| Page::Sources, word::sources())}
             </nav>
             <Search />
             <Research state languages />

@@ -13,7 +13,7 @@ The first release.
 - Projects of people, sources, records, claims with their certainty, places, questions, searches, stories and letters, in a folder with one file and its images.
 - Every change with author and reason, undo, daily backups with `restore`, and `erase` for what has to disappear for good.
 - An MCP server and a command line with the same operations. Agents only suggest changes to what a person wrote.
-- A browser app: a tree with faces, people, stories in chapters with cut-outs of the records, a gallery, a close look at every page, questions, editing behind a switch, and a history in which anything can be taken back.
+- A browser app: a tree with faces, people, stories in chapters with cut-outs of the records, a gallery, the sources with everything read from them, a close look at every page, questions, editing behind a switch, and a history in which anything can be taken back.
 - A map that plays through time: who lived where, and how the family moved. `pramen map` downloads hills, rivers and towns of the region once; a family scattered over countries gets a sheet for each region. The website has the map too, without anything about those who may be alive.
 - The browser app in English and Czech, by the language of the browser or as chosen in its menu. `pramen language de` puts all texts into the project to be translated into another one, and says what a translation lacks.
 - An HTTP API and MCP over HTTP, for programs with a token.

@@ -9,6 +9,13 @@
     "tree": "Tree",
     "stories": "Stories",
     "gallery": "Gallery",
+    "sources_help": "The books, lists and memories the tree rests on, with what was read from each.",
+    "no_sources": "No sources yet. The first one comes with the first record.",
+    "no_archive": "Outside the archives",
+    "nothing_read": "Nothing read from it yet",
+    "all_sources": "All sources",
+    "as_page": "Records and scans",
+    "scans": "Scans",
     "map": "Map",
     "map_label": "Where the family lived. Drag to move, scroll to zoom, space to play.",
     "no_ways": "Nobody is on the map yet",
@@ -614,6 +621,11 @@
     "death": "Death of {name}",
     "other": "{record}: {name}"
   },
+  "sources_that_are": {
+    "original": "Originals",
+    "secondary": "By others",
+    "oral": "Told"
+  },
   "gallery": {
     "photos": "Pictures",
     "births": "Births and baptisms",
@@ -740,6 +752,19 @@
     "removed": "removed {kind}",
     "searched_for": "Search for {what}",
     "kilometres": "{n} km",
+    "records_read": {
+      "one": "{n} record",
+      "other": "{n} records"
+    },
+    "scans_kept": {
+      "one": "{n} scan",
+      "other": "{n} scans"
+    },
+    "in_vain": {
+      "one": "{n} search in vain",
+      "other": "{n} searches in vain"
+    },
+    "show_all": "Show all {n}",
     "open_questions": {
       "one": "{n} open",
       "other": "{n} open"
