@@ -1,4 +1,4 @@
-//! The tree: names written along lines of ink, which can be dragged, zoomed and unfolded.
+//! The tree: cards with faces, joined by lines of ink, which can be dragged, zoomed and unfolded.
 
 use std::collections::BTreeMap;
 
@@ -10,9 +10,10 @@ use web_sys::{HtmlElement, KeyboardEvent, PointerEvent};
 use crate::{
     app::State,
     canvas::{Canvas, View},
-    chart::{Branch, Card, Chart, Fold, Gap, Line, ROW, Row, row_left, row_top},
+    chart::{Branch, CARD, Card, Chart, Doubt, Fold, GAP, Gap, ROW, Row, row_left, row_top},
     edit::Role,
     editor::What,
+    face::Face,
     layout::{Link, Node},
     presence::AtWork,
     route::{Page, Route, href},
@@ -22,6 +23,13 @@ use crate::{
 };
 
 const PHONE: f64 = 720.0;
+/// Below this scale a card shows its name only.
+const FAR: f64 = 0.55;
+/// Taken at the top by the names of the generations, and at the bottom by the tools.
+const HEAD: f64 = 52.0;
+const FOOT: f64 = 76.0;
+/// Down to here nothing can be seen behind the names of the generations.
+const HIDDEN: f64 = 24.0;
 
 #[component]
 pub fn Tree() -> impl IntoView {
@@ -56,18 +64,58 @@ fn places(chart: &Chart) -> Places {
         .collect()
 }
 
-/// The centre in the middle of the height; in the middle of the width too if the whole chart fits.
+/// The whole chart if it can be read that way, otherwise the centre and whoever fits beside it.
 fn start(chart: &Chart, (width, height): (f64, f64)) -> View {
-    let axis = places(chart).get("").map_or(0.0, |p| p.2);
     let phone = width < PHONE;
-    let scale = if phone { 0.9 } else { 1.0 };
-    let margin = if phone { 20.0 } else { 64.0 };
-    let spare = (width - chart.layout.width * scale) / 2.0;
-    View {
-        x: spare.max(margin),
-        y: height / 2.0 - axis * scale,
-        scale,
+    let margin = if phone { 16.0 } else { 40.0 };
+    let (wide, high) = (width - 2.0 * margin, (height - HEAD - FOOT).max(CARD));
+    let whole = (wide / chart.layout.width).min(high / chart.layout.height);
+    if whole >= 0.7 {
+        let scale = whole.min(1.1);
+        return View {
+            x: (width - chart.layout.width * scale) / 2.0,
+            y: HEAD + (high - chart.layout.height * scale) / 2.0,
+            scale,
+        };
     }
+    // On a phone the parents fit beside their child, if they can be read that way.
+    let scale = match chart.layout.columns.get(1) {
+        Some((x, column)) if phone => (wide / (x + column)).clamp(0.7, 0.9),
+        _ => 0.9,
+    };
+    let x = ((width - chart.layout.width * scale) / 2.0).max(margin);
+    // Centred over what is seen of it, which may be less than the chart is high.
+    let nodes = chart.layout.nodes.iter();
+    let seen: Vec<_> = nodes
+        .filter(|n| x + (n.x + n.width / 2.0) * scale < width)
+        .collect();
+    let (top, end) = seen.iter().fold((f64::INFINITY, 0.0_f64), |(top, end), n| {
+        (top.min(n.y), end.max(n.y + n.height))
+    });
+    let axis = places(chart).get("").map_or(0.0, |p| p.2);
+    let middle = HEAD + high / 2.0;
+    let spare = high - (end - top) * scale;
+    let mut y = if spare >= 0.0 {
+        HEAD + spare / 2.0 - top * scale
+    } else {
+        (middle - axis * scale).clamp(HEAD + high - end * scale, HEAD - top * scale)
+    };
+    // Nobody looks out from under the names of the generations.
+    let half_hidden = seen.iter().filter_map(|n| {
+        let (top, end) = (n.y * scale + y, (n.y + n.height) * scale + y);
+        (top < HEAD - 4.0 && end > HIDDEN).then_some(end - HIDDEN)
+    });
+    y -= half_hidden.filter(|by| *by < CARD).fold(0.0, f64::max);
+    View { x, y, scale }
+}
+
+/// How far from the left edge of the frame the open panel begins.
+fn free_width(width: f64) -> f64 {
+    let panel = document().query_selector(".panel").ok().flatten();
+    // Where it is going to be, however it slides in.
+    panel
+        .and_then(|el| el.dyn_into::<HtmlElement>().ok())
+        .map_or(width, |el| f64::from(el.offset_left()))
 }
 
 #[component]
@@ -155,25 +203,22 @@ fn Drawing() -> impl IntoView {
         };
         request_animation_frame(move || {
             let (width, height) = canvas.size();
-            let covered = document()
-                .query_selector(".panel")
-                .ok()
-                .flatten()
-                .map_or(0.0, |el| el.get_bounding_client_rect().width());
             if width < PHONE {
                 return;
             }
             view.update(|v| {
                 let (left, right) = (x * v.scale + v.x, (x + wide) * v.scale + v.x);
-                let free = width - covered - 40.0;
+                let free = free_width(width) - 32.0;
                 if right > free {
                     v.x -= right - free;
-                } else if left < 40.0 {
-                    v.x += 40.0 - left;
                 }
+                if left.min(left - (right - free).max(0.0)) < 32.0 {
+                    v.x = 32.0 - x * v.scale;
+                }
+                let half = CARD / 2.0 * v.scale;
                 let y = y * v.scale + v.y;
-                if y < 80.0 || y > height - 60.0 {
-                    v.y += height / 2.0 - y;
+                if y - half < HEAD || y + half > height - FOOT {
+                    v.y += f64::midpoint(HEAD, height - FOOT) - y;
                 }
             });
         });
@@ -181,15 +226,16 @@ fn Drawing() -> impl IntoView {
 
     let tip = RwSignal::new(None::<Tip>);
     let on_over = move |e: PointerEvent| {
-        let line = e
+        let target = e
             .target()
-            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-            .and_then(|line| line.get_attribute("data-certainty"));
-        let doubtful = [Certainty::Probable, Certainty::Possible, Certainty::Refuted];
-        let certainty = line.and_then(|c| doubtful.into_iter().find(|d| d.as_str() == c));
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok());
+        let why = target
+            .and_then(|t| t.closest("[data-why]").ok().flatten())
+            .and_then(|t| Why::read(&t.get_attribute("data-why")?));
         let (x, y) = canvas.inside(e.client_x(), e.client_y());
-        tip.set(certainty.map(|certainty| Tip { certainty, x, y }));
+        tip.set(why.map(|why| Tip { why, x, y }));
     };
+    let far = Memo::new(move |_| view.with(|v| v.scale < FAR));
     let gaps = Memo::new(move |_| {
         state
             .chart
@@ -252,6 +298,7 @@ fn Drawing() -> impl IntoView {
         >
             <div
                 class="sheet"
+                class:far=far
                 style=move || view.get().transform()
             >
                 {move || state.chart.with(|c| c.as_ref().map(|c| sheet(c, selected)))}
@@ -262,7 +309,6 @@ fn Drawing() -> impl IntoView {
             {move || tip.get().map(explain)}
         </div>
         <div class="bar">
-        <AtWork />
         <div class="tools">
             <button title=word::zoom_in() aria-label=word::zoom_in() on:click=move |_| canvas.zoom(1.25)>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
@@ -284,6 +330,7 @@ fn Drawing() -> impl IntoView {
             </button>
         </div>
             {move || elsewhere(state)}
+            <AtWork />
         </div>
     }
 }
@@ -309,77 +356,106 @@ fn elsewhere(state: State) -> Option<impl IntoView> {
     })
 }
 
-/// Older generations are drawn with a finer pen.
-fn pen(generation: usize) -> f64 {
+/// Nearer generations are drawn with a slightly broader pen.
+const fn pen(generation: usize) -> f64 {
     match generation {
-        0 => 7.0,
-        1 => 6.0,
-        2 => 5.0,
-        3 => 4.0,
-        4 => 3.0,
-        _ => 2.25,
+        0 | 1 => 3.0,
+        2 => 2.5,
+        _ => 2.0,
     }
 }
 
-fn ink(line: Line, proven: bool) -> String {
-    format!("{}{}", line.class(), if proven { "" } else { " doubtful" })
-}
-
-fn stem(node: &Node, card: &Card) -> impl IntoView + use<> {
-    view! {
-        <path
-            class=ink(card.line, card.proven)
-            stroke-width=pen(node.generation)
-            d=format!("M{:.1} {:.1}H{:.1}", node.x, node.axis, node.stem_end)
-        />
+/// From the edge of one card to that of the next: level, and around two soft corners if it has to.
+fn elbow((x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> String {
+    // The corner stands between the columns, also when the child's card is narrower than its own.
+    let turn = x2 - 34.0;
+    let rise = y2 - y1;
+    if rise.abs() < 1.0 {
+        return format!("M{x1:.1} {y1:.1}H{x2:.1}");
     }
-}
-
-fn curve((x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> String {
-    let middle = f64::midpoint(x1, x2);
-    // A hair of overlap, so that no seam shows between connector and stems.
-    let (start, end) = (x1 - 0.6, x2 + 0.6);
+    let r = 12.0_f64.min(rise.abs() / 2.0);
+    let down = r.copysign(rise);
     format!(
-        "M{start:.1} {y1:.1}H{x1:.1}C{middle:.1} {y1:.1} {middle:.1} {y2:.1} {x2:.1} {y2:.1}H{end:.1}"
+        "M{x1:.1} {y1:.1}H{:.1}Q{turn:.1} {y1:.1} {turn:.1} {:.1}V{:.1}Q{turn:.1} {y2:.1} {:.1} {y2:.1}H{x2:.1}",
+        turn - r,
+        y1 + down,
+        y2 - down,
+        turn + r
     )
 }
 
-const fn dashed(certainty: Certainty) -> &'static str {
-    match certainty {
-        Certainty::Certain => "",
-        _ => " dashed",
-    }
+/// What a dashed line or a dashed ring stands for. Travels through the page as an attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Why {
+    Link(Certainty),
+    Card(Doubt),
 }
 
-/// Wider than a line that is not certain, so that the pointer finds it and [`Tip`] explains it.
-fn tip(certainty: Certainty, d: String) -> Option<impl IntoView> {
-    (certainty != Certainty::Certain)
-        .then(|| view! { <path class="hit" data-certainty=certainty.as_str() d=d /> })
+impl Why {
+    const ALL: [Self; 5] = [
+        Self::Link(Certainty::Probable),
+        Self::Link(Certainty::Possible),
+        Self::Link(Certainty::Refuted),
+        Self::Card(Doubt::Line),
+        Self::Card(Doubt::Birth),
+    ];
+
+    /// Nothing, if a link is certain.
+    fn link(certainty: Certainty) -> Option<Self> {
+        (certainty != Certainty::Certain).then_some(Self::Link(certainty))
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Link(certainty) => certainty.as_str(),
+            Self::Card(Doubt::Line) => "line",
+            Self::Card(Doubt::Birth) => "birth",
+        }
+    }
+
+    fn read(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|why| why.name() == name)
+    }
 }
 
 /// What the pointer is on, and where it came upon it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Tip {
-    certainty: Certainty,
+    why: Why,
     x: f64,
     y: f64,
 }
 
 fn explain(tip: Tip) -> impl IntoView {
+    let (what, help) = match tip.why {
+        Why::Link(c) => (text::uncertain_link(c), text::certainty_help(c)),
+        Why::Card(Doubt::Line) => (word::doubt_line().to_owned(), word::doubt_line_help()),
+        Why::Card(Doubt::Birth) => (word::doubt_birth().to_owned(), word::doubt_birth_help()),
+    };
+    // Below the pointer where there is no room above it.
+    let class = if tip.y < 110.0 { "tip below" } else { "tip" };
     view! {
-        <p class="tip" style=format!("left:{:.0}px;top:{:.0}px", tip.x, tip.y)>
-            <b>{text::uncertain_link(tip.certainty)}</b>
-            {text::certainty_help(tip.certainty)}
+        <p class=class style=format!("left:{:.0}px;top:{:.0}px", tip.x, tip.y)>
+            <b>{what}</b>
+            {help}
         </p>
     }
 }
 
 fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
-    let class = ink(branch.line, branch.proven);
-    let d = curve(link.from, link.to);
+    let d = elbow(link.from, link.to);
+    let why = Why::link(branch.certainty);
+    let class = branch.line.class();
     view! {
-        <path class=format!("{class}{}", dashed(branch.certainty)) stroke-width=pen(link.parent.len()) d=d.clone() />
-        {tip(branch.certainty, d)}
+        <path
+            class=class
+            class:doubtful=!branch.proven
+            class:dashed=why.is_some()
+            stroke-width=pen(link.parent.len())
+            d=d.clone()
+        />
+        // Wider than the line, so that the pointer finds it.
+        {why.map(|why| view! { <path class="hit" data-why=why.name() d=d /> })}
     }
 }
 
@@ -398,83 +474,86 @@ fn fold_button(id: Id, name: &str, fold: Fold) -> Option<impl IntoView + use<>> 
 fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     let id = card.id;
     let state = expect_context::<State>();
+    let title = [card.name.as_str(), card.lifespan.as_str()].join("\n");
     view! {
         <div
             class=format!("card {}", card.line.class())
             class:arrived=state.arrived.with_untracked(|a| a.contains(&id))
             class:concerned=move || state.concerned.with(|c| c.contains(&id))
-            class:root=node.key.is_empty()
             style=format!("left:{:.1}px;top:{:.1}px;width:{:.1}px", node.x, node.y, node.width)
         >
+            // Under the card in the page too, so that the card's shadow falls on it.
+            {(!card.rows.is_empty()).then(|| view! {
+                <div class="tray" style=format!("height:{:.1}px", node.height - CARD / 2.0)></div>
+            })}
             <a href=href(id) aria-current=move || (selected.get() == Some(id)).then_some("true")>
-                <span class="name">{card.name.clone()}</span>
-                <span class="dates">{card.dates.clone()}</span>
+                <span class="ring" class:dashed=card.doubt.is_some() data-why=card.doubt.map(|d| Why::Card(d).name())>
+                    <Face person=id line=card.line />
+                </span>
+                <span class="words" title=title.trim_end().to_owned()>
+                    <span class="name">{card.name.clone()}</span>
+                    <span class="dates">{card.years.clone()}</span>
+                </span>
             </a>
             {fold_button(id, &card.name, card.fold)}
         </div>
-        {card.rows.iter().enumerate().map(|(n, r)| row(node, n, r, selected)).collect_view()}
+        {(0..card.rows.len()).map(|n| row(node, card, n, selected)).collect_view()}
     }
 }
 
-fn row(node: &Node, n: usize, row: &Row, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
+/// A relative on the tray. An arm leads to the one they are listed under, unless that is the card itself.
+fn row(node: &Node, card: &Card, n: usize, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
+    let row: &Row = &card.rows[n];
     let id = row.id;
     let state = expect_context::<State>();
+    let left = row_left(row.depth);
+    let arm = row
+        .parent
+        .map(|parent| row_top(n) - row_top(parent) - ROW / 2.0);
+    let why = Why::link(row.certainty);
+    let below = [row.relation.as_str(), row.years.as_str()];
+    let below = below.into_iter().filter(|s| !s.is_empty());
     view! {
         <div
             class=format!("row {}", row.line.class())
             class:arrived=state.arrived.with_untracked(|a| a.contains(&id))
             class:concerned=move || state.concerned.with(|c| c.contains(&id))
-            style=format!("left:{:.1}px;top:{:.1}px;height:{ROW}px", node.x + row_left(row.depth), node.y + row_top(n))
+            style=format!(
+                "left:{:.1}px;top:{:.1}px;width:{:.1}px;height:{ROW}px",
+                node.x + left,
+                node.y + row_top(n),
+                node.width - left - 8.0
+            )
         >
-            <span class="relation">{row.relation.clone()}</span>
+            {arm.map(|arm| view! { <i class="arm" style=format!("height:{arm:.1}px")></i> })}
             <a href=href(id) aria-current=move || (selected.get() == Some(id)).then_some("true")>
-                <span class="name">{row.name.clone()}</span>
-                <span class="dates">{row.dates.clone()}</span>
+                <span class="ring" class:dashed=why.is_some() data-why=why.map(Why::name)>
+                    <Face person=id line=row.line side=64 />
+                </span>
+                <span class="words">
+                    <span class="name" title=row.name.clone()>{row.name.clone()}</span>
+                    <span class="dates">{below.collect::<Vec<_>>().join(", ")}</span>
+                </span>
             </a>
             {fold_button(id, &row.name, row.fold)}
         </div>
     }
 }
 
-/// From somebody down to a relative listed under them.
-fn twig(node: &Node, card: &Card, n: usize) -> impl IntoView + use<> {
-    let row = &card.rows[n];
-    let x = node.x + row_left(row.depth) - 14.0;
-    let y = node.y + row_top(n) + ROW / 2.0;
-    let from = row
-        .parent
-        .map_or(row_top(0) - 6.0, |parent| row_top(parent) + ROW - 5.0);
-    let line = if row.line == Line::Outside {
-        Line::Outside
-    } else {
-        card.line
-    };
-    let d = format!("M{x:.1} {:.1}V{y:.1}h10", node.y + from);
-    view! {
-        <path class=format!("twig {}{}", line.class(), dashed(row.certainty)) d=d.clone() />
-        {tip(row.certainty, d)}
-    }
-}
-
 fn sheet(chart: &Chart, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     let layout = &chart.layout;
-    let links = layout.links.iter().zip(&chart.links);
+    // Both parents leave a card along the same line: the straight one to the father lies on top.
+    let mut links: Vec<_> = layout.links.iter().zip(&chart.links).collect();
+    links.sort_by_key(|(link, _)| link.parent.ends_with('f'));
     let mut people: Vec<_> = layout.nodes.iter().zip(&chart.cards).collect();
-    let twigs = people
-        .iter()
-        .flat_map(|(node, card)| (0..card.rows.len()).map(|n| twig(node, card, n)))
-        .collect_view();
-    let stems = people.iter().map(|(n, c)| stem(n, c)).collect_view();
     // Nearest first, so the keyboard walks from the centre into the past.
     people.sort_by(|(a, _), (b, _)| a.generation.cmp(&b.generation).then(a.y.total_cmp(&b.y)));
     view! {
         <svg class="lines" width=layout.width height=layout.height aria-hidden="true">
-            {twigs}
-            {links.map(|(l, b)| connector(l, *b)).collect_view()}
             {chart.gaps.iter().map(|gap| view! {
-                <path class=format!("missing-link {}", gap.line.class()) d=curve(gap.from, gap.to) />
+                <path class=format!("missing-link {}", gap.line.class()) d=elbow(gap.from, gap.to) />
             }).collect_view()}
-            {stems}
+            {links.into_iter().map(|(l, b)| connector(l, *b)).collect_view()}
         </svg>
         {people.into_iter().map(|(n, c)| person(n, c, selected)).collect_view()}
         {chart.gaps.iter().map(missing).collect_view()}
@@ -489,12 +568,12 @@ fn missing(gap: &Gap) -> impl IntoView + use<> {
     view! {
         <button
             class=format!("gap {}", gap.line.class())
-            style=format!("left:{:.1}px;top:{:.1}px", gap.to.0, gap.to.1)
+            style=format!("left:{:.1}px;top:{:.1}px;height:{GAP}px", gap.to.0, gap.to.1 - GAP / 2.0)
             aria-label=text::add_relative(role, &name)
             data-add=child.to_string()
             data-role=if role == Role::Father { "father" } else { "mother" }
         >
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+            <span class="place"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></span>
             {text::add_role(role)}
         </button>
     }
@@ -515,7 +594,7 @@ fn generations(chart: &Chart, view: RwSignal<View>) -> impl IntoView + use<> {
                 format!(
                     "transform: translateX({:.1}px); max-width: {:.0}px",
                     x * v.scale + v.x,
-                    (width + 60.0) * v.scale
+                    width.mul_add(v.scale, 40.0 * v.scale)
                 )
             };
             view! { <span style=place>{text::generation(n)}</span> }

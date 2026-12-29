@@ -213,6 +213,27 @@ pub fn lifespan(born: Option<HistoricalDate>, died: Option<HistoricalDate>) -> S
     }
 }
 
+/// The same in years alone, for places where the days would be noise.
+pub fn years(born: Option<HistoricalDate>, died: Option<HistoricalDate>) -> String {
+    let year = |d: HistoricalDate| {
+        let with = |path: &str, year: i32| fill(path, &[("date", &year)]);
+        match d {
+            HistoricalDate::On(d) => d.year.to_string(),
+            HistoricalDate::About(d) => with("dates.short_about", d.year),
+            HistoricalDate::Before(d) => with("dates.before", d.year),
+            HistoricalDate::After(d) => with("dates.after", d.year),
+            HistoricalDate::Between(a, b) if a.year == b.year => a.year.to_string(),
+            HistoricalDate::Between(a, b) => format!("{}/{}", a.year, b.year),
+        }
+    };
+    match (born.map(year), died.map(year)) {
+        (None, None) => String::new(),
+        (Some(b), None) => fill("dates.born", &[("date", &b)]),
+        (None, Some(d)) => fill("dates.died", &[("date", &d)]),
+        (Some(b), Some(d)) => format!("{b} – {d}"),
+    }
+}
+
 /// The nth word of a list, whose last one stands for all that follow and counts the steps from the second.
 fn step(path: &str, n: usize) -> String {
     let words = list(path);
@@ -821,6 +842,10 @@ mod tests {
         assert_eq!(
             lifespan(day("about 1740"), day("1801-05-02")),
             "c.\u{a0}1740 – 2\u{a0}May\u{a0}1801"
+        );
+        assert_eq!(
+            years(day("about 1740-03"), day("1801-05-02")).replace('\u{a0}', " "),
+            "c. 1740 – 1801"
         );
     }
 

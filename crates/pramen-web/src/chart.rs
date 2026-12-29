@@ -11,7 +11,7 @@ use std::{
 
 use pramen_core::{
     HistoricalDate, Id, Kind, Project,
-    model::{Certainty, Parentage, Sex},
+    model::{Certainty, ClaimKind, Parentage, Sex},
 };
 
 use crate::{
@@ -60,13 +60,25 @@ impl Line {
 pub struct Card {
     pub id: Id,
     pub name: String,
-    pub dates: String,
+    /// In years; the days are in `lifespan`.
+    pub years: String,
+    pub lifespan: String,
     pub line: Line,
     /// Whether every link between this person and the centre is certain.
     pub proven: bool,
+    pub doubt: Option<Doubt>,
     pub fold: Fold,
     /// Relatives listed under the card.
     pub rows: Vec<Row>,
+}
+
+/// Why somebody does not count as well documented, the graver reason first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doubt {
+    /// They may not belong to the family at all.
+    Line,
+    /// No record proves their birth.
+    Birth,
 }
 
 /// A relative beside the line of ancestors.
@@ -76,7 +88,7 @@ pub struct Row {
     /// What they are to the one they are listed under: `sister`, `wife`, `son`.
     pub relation: String,
     pub name: String,
-    pub dates: String,
+    pub years: String,
     pub line: Line,
     pub certainty: Certainty,
     pub depth: usize,
@@ -119,7 +131,7 @@ pub struct Gap {
     pub child: Id,
     pub role: Role,
     pub line: Line,
-    /// End of the child's stem, and where the parent's would begin.
+    /// Edge of the child's card, and the left edge of the place.
     pub from: (f64, f64),
     pub to: (f64, f64),
 }
@@ -129,34 +141,33 @@ const NOBODY: Id = Id::new(Kind::Person, 0);
 
 const GAPS: Gaps = Gaps {
     between: 26.0,
-    depth: 72.0,
+    depth: 68.0,
 };
-/// Text of a card above and below its stem.
-const ABOVE: f64 = 32.0;
-const BELOW: f64 = 28.0;
-/// Rows start this far under the text of their card.
-const ROWS_GAP: f64 = 8.0;
-pub const ROW: f64 = 28.0;
-pub const INDENT: f64 = 22.0;
-/// Room for the place of a missing parent.
-const GAP: Size = Size {
-    width: 96.0,
-    above: 14.0,
-    below: 14.0,
-};
-/// Room for the button that unfolds.
-const FOLD: f64 = 48.0;
+pub const CARD: f64 = 60.0;
+/// Cards of one generation are equally wide, within these limits. Longer names are cut off.
+const NARROWEST: f64 = 172.0;
+const WIDEST: f64 = 256.0;
+/// Relatives are listed on a tray that comes out from under the card, this far below its edge.
+const TRAY_TOP: f64 = 16.0;
+const TRAY_END: f64 = 8.0;
+const WIDEST_TRAY: f64 = 340.0;
+pub const ROW: f64 = 42.0;
+const INDENT: f64 = 20.0;
+/// The place of a missing parent.
+pub const GAP: f64 = 44.0;
+/// Room for the button that unfolds the relatives of somebody on a tray.
+const FOLD: f64 = 40.0;
 
 /// Top of row `n`, counted from the top of the card.
 #[allow(clippy::cast_precision_loss)] // a list on a screen
 pub fn row_top(n: usize) -> f64 {
-    ABOVE + BELOW + ROWS_GAP + n as f64 * ROW
+    CARD + TRAY_TOP + n as f64 * ROW
 }
 
 /// Left edge of a row, counted from the left edge of the card.
 #[allow(clippy::cast_precision_loss)]
 pub fn row_left(depth: usize) -> f64 {
-    (depth + 1) as f64 * INDENT
+    10.0 + depth as f64 * INDENT
 }
 
 impl Chart {
@@ -176,6 +187,16 @@ impl Chart {
             ))
         })
     }
+}
+
+/// Whether a record leaves no doubt about when or where somebody was born.
+fn birth_proven(project: &Project, id: Id) -> bool {
+    project.claims_about(id).iter().any(|(_, claim)| {
+        claim.person == id
+            && matches!(claim.kind, ClaimKind::Birth | ClaimKind::Baptism)
+            && claim.certainty == Certainty::Certain
+            && !claim.records.is_empty()
+    })
 }
 
 /// Close enough to reserve space without asking the browser.
@@ -249,18 +270,31 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool)
             if open {
                 list.add(kin, 0, None);
             }
+            let proven = proven(key);
+            let (born, died) = (project.born(*id), project.died(*id));
             let card = Card {
                 id: *id,
                 name: person_name(project, *id),
-                dates: text::lifespan(project.born(*id), project.died(*id)),
+                years: text::years(born, died),
+                lifespan: text::lifespan(born, died),
                 line,
-                proven: proven(key),
+                proven,
+                doubt: if proven {
+                    (!birth_proven(project, *id)).then_some(Doubt::Birth)
+                } else {
+                    Some(Doubt::Line)
+                },
                 fold: Fold { inside, open },
                 rows: list.rows,
             };
             (key.as_str(), card)
         })
         .collect();
+    let mut widths: BTreeMap<usize, f64> = BTreeMap::new();
+    for (key, card) in &cards {
+        let width = widths.entry(key.len()).or_insert(NARROWEST);
+        *width = width.max(card_width(card)).min(WIDEST);
+    }
     let mut layout = layout(
         centre,
         GAPS,
@@ -269,7 +303,17 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool)
             let [father, mother] = parents(project, id).map(|p| p.map(|p| p.0).or(missing));
             Parents { father, mother }
         },
-        |key, _| cards.get(key).map_or(GAP, size),
+        |key, _| {
+            let width = widths.get(&key.len()).copied().unwrap_or(NARROWEST);
+            cards.get(key).map_or(
+                Size {
+                    width,
+                    above: GAP / 2.0,
+                    below: GAP / 2.0,
+                },
+                |card| size(card, width),
+            )
+        },
     );
     let gaps = take_gaps(&mut layout, &pedigree);
     let links: Vec<_> = layout
@@ -317,26 +361,28 @@ fn take_gaps(layout: &mut Layout, pedigree: &Pedigree) -> Vec<Gap> {
     gaps
 }
 
-fn size(card: &Card) -> Size {
-    let fold = |f: Fold| if f.inside > 0 { FOLD } else { 0.0 };
-    let own = text_width(&card.name, 19.0).max(text_width(&card.dates, 15.0)) + fold(card.fold);
+/// Face, name and years with the space around them.
+fn card_width(card: &Card) -> f64 {
+    text_width(&card.name, 16.0).max(text_width(&card.years, 14.0)) + 78.0
+}
+
+/// Room for a card of the given width and the tray under it. The tray widens the card, if it has to.
+fn size(card: &Card, width: f64) -> Size {
     let rows = card.rows.iter().map(|r| {
-        row_left(r.depth)
-            + text_width(&r.relation, 15.0)
-            + text_width(&r.name, 16.0)
-            + text_width(&r.dates, 15.0)
-            + 20.0
-            + fold(r.fold)
+        let below = format!("{}, {}", r.relation, r.years);
+        let fold = if r.fold.inside > 0 { FOLD } else { 0.0 };
+        let words = text_width(&r.name, 15.0).max(text_width(&below, 13.5));
+        row_left(r.depth) + words + fold + 56.0
     });
-    let height = if card.rows.is_empty() {
-        ABOVE + BELOW
+    let tray = if card.rows.is_empty() {
+        0.0
     } else {
-        row_top(card.rows.len())
+        row_top(card.rows.len()) + TRAY_END - CARD
     };
     Size {
-        width: rows.fold((own + 6.0).max(90.0), f64::max),
-        above: ABOVE,
-        below: height - ABOVE,
+        width: width.max(rows.fold(0.0, f64::max).min(WIDEST_TRAY)),
+        above: CARD / 2.0,
+        below: CARD / 2.0 + tray,
     }
 }
 
@@ -483,7 +529,7 @@ impl Listing<'_> {
                 id: k.id,
                 relation: text::relative(k.relation, sex).to_owned(),
                 name: person_name(self.project, k.id),
-                dates: self.project.lifespan(k.id),
+                years: text::years(self.project.born(k.id), self.project.died(k.id)),
                 line: if partner { Line::Outside } else { self.line },
                 certainty: k.certainty,
                 depth,
@@ -592,6 +638,7 @@ mod tests {
         assert_eq!(card("P2").line, Line::Grandparent(0));
         assert_eq!(card("P4").line, Line::Grandparent(2));
         assert!(card("P3").proven && !card("P4").proven);
+        assert_eq!(card("P4").doubt, Some(Doubt::Line));
         assert!(
             chart
                 .links

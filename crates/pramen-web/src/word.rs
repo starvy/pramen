@@ -53,6 +53,10 @@ words! {
     zoom_out
     show_gaps
     reset
+    doubt_line
+    doubt_line_help
+    doubt_birth
+    doubt_birth_help
     centre
     close
     gone

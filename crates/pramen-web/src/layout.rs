@@ -1,6 +1,6 @@
 //! Geometry of the ancestor chart. Pure: no DOM, no colours, no names.
 //!
-//! Generations are columns with the root at the left. A father continues his child's stem in a straight
+//! Generations are columns with the root at the left. A father stands level with his child on a straight
 //! line, so the oldest line becomes the trunk. The mother's subtree is moved aside until it clears the
 //! father's in every generation they share, which is why cards cannot overlap and lines cannot cross.
 //! The father's side grows upwards and the mother's downwards, which keeps both parents near the root.
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use pramen_core::Id;
 
-/// Space one person needs: the width, and the height above and below the stem.
+/// Space one person needs: the width, and the height above and below the line that runs through them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Size {
     pub width: f64,
@@ -41,13 +41,11 @@ pub struct Node {
     pub y: f64,
     pub width: f64,
     pub height: f64,
-    /// Height of the stem.
+    /// Height at which lines arrive and leave.
     pub axis: f64,
-    /// Where the stem ends: the edge of the column, or of the text if no parents are known.
-    pub stem_end: f64,
 }
 
-/// From a child's stem to a parent's.
+/// From the right edge of a child to the left edge of a parent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
     /// Key of the parent; the child's is one letter shorter.
@@ -75,12 +73,13 @@ struct Placed {
     generation: usize,
     axis: f64,
     size: Size,
-    open: bool,
 }
 
 struct Join {
     parent: String,
     generation: usize,
+    /// Of the child.
+    width: f64,
     from: f64,
     to: f64,
 }
@@ -135,6 +134,7 @@ impl<P: Fn(Id) -> Parents, S: Fn(&str, Id) -> Size> Builder<P, S> {
             Parents::default()
         };
         let is_root = generation == 0;
+        let space = (self.size)(key, id);
         let mut block = father.map_or_else(Block::default, |father| {
             let up = if is_root { -1.0 } else { side };
             self.build(father, generation + 1, &format!("{key}f"), up)
@@ -144,6 +144,7 @@ impl<P: Fn(Id) -> Parents, S: Fn(&str, Id) -> Size> Builder<P, S> {
             block.joins.push(Join {
                 parent: format!("{key}f"),
                 generation,
+                width: space.width,
                 from: axis,
                 to: axis,
             });
@@ -167,19 +168,18 @@ impl<P: Fn(Id) -> Parents, S: Fn(&str, Id) -> Size> Builder<P, S> {
             block.joins.push(Join {
                 parent: format!("{key}m"),
                 generation,
+                width: space.width,
                 from: axis,
                 to: other.axis,
             });
             block.absorb(other);
         }
-        let space = (self.size)(key, id);
         block.people.push(Placed {
             key: key.to_owned(),
             id,
             generation,
             axis,
             size: space,
-            open: father.is_none() && mother.is_none(),
         });
         block
             .extent
@@ -222,7 +222,7 @@ pub fn layout(
         .people
         .into_iter()
         .map(|p| {
-            let (start, width) = columns[p.generation];
+            let (start, _) = columns[p.generation];
             Node {
                 key: p.key,
                 id: p.id,
@@ -232,7 +232,6 @@ pub fn layout(
                 width: p.size.width,
                 height: p.size.above + p.size.below,
                 axis: p.axis,
-                stem_end: start + if p.open { p.size.width } else { width },
             }
         })
         .collect();
@@ -241,7 +240,7 @@ pub fn layout(
         .into_iter()
         .map(|j| Link {
             parent: j.parent,
-            from: (columns[j.generation].0 + columns[j.generation].1, j.from),
+            from: (columns[j.generation].0 + j.width, j.from),
             to: (columns[j.generation + 1].0, j.to),
         })
         .collect();
