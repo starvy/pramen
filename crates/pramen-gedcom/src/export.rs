@@ -166,7 +166,7 @@ impl Writer<'_> {
             let link = text[..range.start]
                 .rfind('(')
                 .filter(|at| text[..*at].ends_with(']'));
-            if let Some(at) = link.filter(|at| !text[*at..range.start].contains(')')) {
+            if let Some(at) = link.filter(|at| !text[*at..range.start].contains([')', '['])) {
                 let end = text[range.end..]
                     .find(')')
                     .map_or(text.len(), |n| range.end + n + 1);
