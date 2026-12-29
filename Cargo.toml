@@ -8,6 +8,7 @@ default-members = [
     "crates/pramen-engine",
     "crates/pramen-media",
     "crates/pramen-archive",
+    "crates/pramen-gedcom",
     "crates/pramen-mcp",
     "crates/pramen-server",
     "crates/pramen-site",
@@ -28,6 +29,7 @@ pramen-store = { path = "crates/pramen-store" }
 pramen-engine = { path = "crates/pramen-engine" }
 pramen-media = { path = "crates/pramen-media" }
 pramen-archive = { path = "crates/pramen-archive" }
+pramen-gedcom = { path = "crates/pramen-gedcom" }
 pramen-mcp = { path = "crates/pramen-mcp" }
 pramen-server = { path = "crates/pramen-server" }
 pramen-site = { path = "crates/pramen-site" }

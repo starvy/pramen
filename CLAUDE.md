@@ -18,7 +18,7 @@ scripts/build.sh                 # release binary with the UI embedded
 
 ```
 core <- store <- engine <- mcp, server, site <- cli
-core <- web          media, archive: used by the interfaces, never the other way round
+core <- web          media, archive, gedcom: used by the interfaces, never the other way round
 ```
 
 - **core** is pure: no files, database, network, clock or randomness. It must compile to wasm32.
