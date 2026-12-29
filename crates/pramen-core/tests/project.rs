@@ -1,0 +1,333 @@
+//! Behaviour of a whole project, using an invented family.
+
+#![allow(clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+
+use pramen_core::{
+    Change, ChangeError, Id, Kind, Op, Project, Severity, Viewer,
+    change::{apply, split},
+    check::check,
+    model::{Certainty, ClaimKind},
+};
+use serde_json::{Value, json};
+
+#[derive(Default)]
+struct Fixture {
+    project: Project,
+    used: BTreeMap<Kind, u32>,
+    number: u32,
+    by_person: bool,
+}
+
+impl Fixture {
+    /// Three generations, two of them in registers.
+    fn family() -> Self {
+        let mut f = Self::default();
+        f.apply(json!([
+            {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Births 1700-1760"}},
+            {"op": "create", "kind": "record", "ref": "$r", "data": {"source": "$book", "kind": "birth", "title": "Baptism of Karel"}},
+            {"op": "create", "kind": "person", "ref": "$karel", "data": {"name": "Karel Novák", "sex": "male"}},
+            {"op": "create", "kind": "person", "ref": "$petr", "data": {"name": "Petr Novák", "sex": "male"}},
+            {"op": "create", "kind": "person", "ref": "$eva", "data": {"name": "Eva", "sex": "female"}},
+            {"op": "create", "kind": "person", "ref": "$old", "data": {"name": "Matěj Novák", "sex": "male"}},
+            {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "birth", "date": "1740-03-01", "certainty": "certain", "records": ["$r"]}},
+            {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "parent", "other": "$petr", "certainty": "certain", "records": ["$r"]}},
+            {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "parent", "other": "$eva", "certainty": "certain", "records": ["$r"]}},
+            {"op": "create", "kind": "claim", "data": {"person": "$petr", "kind": "parent", "other": "$old", "certainty": "possible", "note": "Same house."}}
+        ]))
+        .unwrap();
+        f
+    }
+
+    fn apply(&mut self, ops: Value) -> Result<Vec<Change>, ChangeError> {
+        let ops: Vec<Op> = serde_json::from_value(ops).unwrap();
+        let applied = apply(&mut self.project, &ops, |kind| {
+            let n = self.used.entry(kind).or_default();
+            *n += 1;
+            *n
+        })?;
+        self.number += 1;
+        applied.settle(&mut self.project, self.number, self.by_person);
+        Ok(applied.changes)
+    }
+
+    fn error(&mut self, ops: Value) -> String {
+        self.apply(ops).unwrap_err().to_string()
+    }
+}
+
+fn id(s: &str) -> Id {
+    s.parse().unwrap()
+}
+
+#[test]
+fn a_batch_may_refer_to_entities_it_creates() {
+    let f = Fixture::family();
+    let parents: Vec<Id> = f.project.parents(id("P1")).iter().map(|p| p.0).collect();
+    assert_eq!(parents, [id("P2"), id("P3")]);
+    assert_eq!(f.project.partners(id("P2")), [id("P3")].into());
+    assert_eq!(
+        f.project.ancestors(id("P1")),
+        [(id("P2"), 1), (id("P3"), 1), (id("P4"), 2)].into()
+    );
+    assert_eq!(f.project.lifespan(id("P1")), "1740–?");
+}
+
+#[test]
+fn update_replaces_clears_and_appends() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "place", "ref": "$lhota", "data": {"name": "Lhota"}},
+        {"op": "create", "kind": "record", "ref": "$r2", "data": {"source": "S1", "kind": "index", "title": "Index N"}},
+        {"op": "update", "id": "C1", "set": {"place": "$lhota"}, "add": {"records": ["$r2", "R1"]}}
+    ]))
+    .unwrap();
+    let claim = f.project.claim(id("C1")).unwrap();
+    assert_eq!((claim.place, claim.records.len()), (Some(id("G1")), 2));
+    f.apply(json!([{"op": "update", "id": "C1", "set": {"place": null}}]))
+        .unwrap();
+    assert_eq!(f.project.claim(id("C1")).unwrap().place, None);
+    assert_eq!(f.project.revision(id("C1")), 3);
+}
+
+#[test]
+fn an_edit_without_effect_is_no_change() {
+    let mut f = Fixture::family();
+    let changes = f
+        .apply(json!([{"op": "update", "id": "P1", "set": {"sex": "male"}}]))
+        .unwrap();
+    assert!(changes.is_empty());
+}
+
+#[test]
+fn broken_input_is_refused_with_a_usable_message() {
+    let mut f = Fixture::family();
+    for (ops, expected) in [
+        (json!([{"op": "delete", "id": "P2"}]), "refers to P2"),
+        (
+            json!([{"op": "update", "id": "P1", "set": {"nme": "x"}}]),
+            "unknown field `nme`",
+        ),
+        (
+            json!([{"op": "update", "id": "P99", "set": {}}]),
+            "P99 does not exist",
+        ),
+        (
+            json!([{"op": "update", "id": "P1", "rev": 7, "set": {"name": "x"}}]),
+            "revision 1, not 7",
+        ),
+        (
+            json!([{"op": "create", "kind": "claim", "data": {"person": "$who", "kind": "birth", "certainty": "certain"}}]),
+            "unknown ref `$who`",
+        ),
+        (
+            json!([{"op": "create", "kind": "claim", "data": {"person": "R1", "kind": "birth", "certainty": "possible", "note": "x"}}]),
+            "must be a person",
+        ),
+        (
+            json!([{"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "birth", "certainty": "certain"}}]),
+            "must cite `records`",
+        ),
+        (
+            json!([{"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "death", "certainty": "possible"}}]),
+            "a `note` with the reasoning",
+        ),
+        (
+            json!([{"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "parent", "certainty": "certain", "records": ["R1"]}}]),
+            "needs `other`",
+        ),
+        (
+            json!([{"op": "update", "id": "R1", "set": {"parts": [{"region": "0,0,1,1"}]}}]),
+            "either `scan` or `file`",
+        ),
+        (
+            json!([{"op": "create", "kind": "claim", "data": {"person": "P4", "kind": "parent", "other": "P1", "certainty": "possible", "note": "x"}}]),
+            "their own ancestor",
+        ),
+    ] {
+        let error = f.error(ops);
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn checks_find_what_a_genealogist_would() {
+    let mut f = Fixture::family();
+    assert!(check(&f.project).is_empty());
+    f.apply(json!([
+        {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "birth", "date": "1742", "certainty": "probable", "records": ["R1"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P3", "kind": "death", "date": "1739-12", "certainty": "probable", "records": ["R1"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "birth", "date": "1730", "certainty": "probable", "records": ["R1"]}},
+        {"op": "update", "id": "S1", "set": {"quality": "secondary"}}
+    ]))
+    .unwrap();
+    let findings = check(&f.project);
+    for expected in [
+        "two dates of birth",
+        "after the parent's death",
+        "at most 10 years old",
+        "without an original record",
+    ] {
+        assert!(
+            findings.iter().any(|x| x.message.contains(expected)),
+            "{expected}: {findings:#?}"
+        );
+    }
+    assert_eq!(findings[0].severity, Severity::Contradiction);
+}
+
+#[test]
+fn refuted_claims_are_kept_but_not_believed() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "birth", "date": "1735", "certainty": "refuted", "records": ["R1"]}},
+        {"op": "update", "id": "C4", "set": {"certainty": "refuted"}}
+    ]))
+    .unwrap();
+    assert!(check(&f.project).is_empty());
+    assert!(f.project.parents(id("P2")).is_empty());
+    let births = f.project.claims_about(id("P1"));
+    assert_eq!(
+        births
+            .iter()
+            .filter(|c| c.1.kind == ClaimKind::Birth)
+            .count(),
+        2
+    );
+    assert_eq!(
+        f.project
+            .best(id("P1"), ClaimKind::Birth)
+            .unwrap()
+            .1
+            .certainty,
+        Certainty::Certain
+    );
+}
+
+#[test]
+fn export_round_trips() {
+    let f = Fixture::family();
+    let text = serde_json::to_string(&f.project.export()).unwrap();
+    let export: pramen_core::project::Export = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        Project::try_from(export).unwrap().export(),
+        f.project.export()
+    );
+}
+
+#[test]
+fn a_bare_leaf_number_finds_the_leaf() {
+    let mut f = Fixture::family();
+    let anchors = json!({"anchors": [{"page": "214r", "scan": 300}]});
+    f.apply(json!([{"op": "update", "id": "S1", "add": anchors}]))
+        .unwrap();
+    let found = f
+        .project
+        .source(id("S1"))
+        .unwrap()
+        .locate("", "214")
+        .unwrap();
+    assert_eq!((found.scan, found.margin), (300, 1));
+}
+
+#[test]
+fn a_failed_batch_leaves_the_project_alone() {
+    let mut f = Fixture::family();
+    let before = f.project.clone();
+    f.error(json!([
+        {"op": "update", "id": "P1", "set": {"name": "x"}},
+        {"op": "delete", "id": "C1"},
+        {"op": "delete", "id": "P2"}
+    ]));
+    assert_eq!(f.project, before);
+}
+
+#[test]
+fn merging_moves_everything_and_can_be_undone() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "person", "ref": "$again", "data": {"name": "Peter Nowak", "note": "Miller."}},
+        {"op": "create", "kind": "claim", "data": {"person": "$again", "kind": "occupation", "value": "miller", "certainty": "certain", "records": ["R1"]}},
+        {"op": "update", "id": "R1", "set": {"people": [{"name": "Petrus", "role": "godfather", "person": "$again"}]}},
+        {"op": "create", "kind": "story", "data": {"title": "The mill", "text": "Petr [$again] had a mill [R1]."}}
+    ]))
+    .unwrap();
+    let before = f.project.export();
+    let changes = f
+        .apply(json!([{"op": "merge", "id": "P5", "into": "P2"}]))
+        .unwrap();
+    assert!(f.project.person(id("P5")).is_none());
+    assert_eq!(
+        f.project.person(id("P2")).unwrap().variants,
+        ["Peter Nowak"]
+    );
+    assert_eq!(
+        f.project.record(id("R1")).unwrap().people[0].person,
+        Some(id("P2"))
+    );
+    assert_eq!(
+        f.project.story(id("T1")).unwrap().text,
+        "Petr [P2] had a mill [R1]."
+    );
+    assert_eq!(f.project.claims_about(id("P2")).len(), 3);
+    pramen_core::change::undo(&mut f.project, &changes).unwrap();
+    assert_eq!(f.project.export(), before);
+}
+
+#[test]
+fn what_a_person_wrote_can_only_be_suggested() {
+    let mut f = Fixture::family();
+    f.by_person = true;
+    f.apply(json!([{"op": "update", "id": "P1", "set": {"name": "Karl"}}]))
+        .unwrap();
+    let ops = serde_json::from_value(json!([
+        {"op": "update", "id": "P1", "set": {"name": "Karel"}},
+        {"op": "update", "id": "P1", "set": {"note": "x"}, "add": {"variants": ["Carolus"]}},
+        {"op": "delete", "id": "P1"},
+        {"op": "update", "id": "P2", "set": {"name": "Peter"}}
+    ]))
+    .unwrap();
+    let (direct, suggested) = split(&f.project, ops);
+    assert_eq!((direct.len(), suggested.len()), (2, 2));
+}
+
+#[test]
+fn hidden_things_leave_no_trace() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "record", "ref": "$r", "data": {"source": "S1", "kind": "letter", "title": "Private letter", "visible_to": []}},
+        {"op": "update", "id": "C2", "add": {"records": ["$r"]}},
+        {"op": "create", "kind": "story", "data": {"title": "Eva", "text": "About [P3]."}},
+        {"op": "create", "kind": "question", "data": {"title": "Who was Eva?", "persons": ["P3"]}},
+        {"op": "update", "id": "P3", "set": {"visible_to": ["close family"]}}
+    ]))
+    .unwrap();
+    let seen = f.project.seen_by(&Viewer::Member {
+        groups: ["cousins".to_owned()].into(),
+    });
+    let text = serde_json::to_string(&seen.export()).unwrap();
+    for hidden in ["P3", "Eva", "R2", "Private"] {
+        assert!(!text.contains(hidden), "{hidden} in {text}");
+    }
+    assert_eq!(seen.partners(id("P2")), [].into());
+    assert!(seen.claim(id("C2")).is_some());
+    let family = f.project.seen_by(&Viewer::Member {
+        groups: ["close family".to_owned()].into(),
+    });
+    assert!(family.story(id("T1")).is_some() && family.record(id("R2")).is_none());
+}
+
+#[test]
+fn a_story_is_outdated_when_its_ground_moves() {
+    let mut f = Fixture::family();
+    f.apply(json!([{"op": "create", "kind": "story", "data": {"title": "x", "text": "Born in 1740 [R1]."}}]))
+        .unwrap();
+    assert!(f.project.outdated(id("T1")).is_empty());
+    f.apply(json!([{"op": "update", "id": "C1", "set": {"certainty": "refuted"}}]))
+        .unwrap();
+    assert_eq!(f.project.outdated(id("T1")), [id("R1")]);
+    f.apply(json!([{"op": "update", "id": "T1", "set": {"checked": 3}}]))
+        .unwrap();
+    assert!(f.project.outdated(id("T1")).is_empty());
+}

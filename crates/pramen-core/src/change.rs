@@ -1,0 +1,666 @@
+//! Changes as data: how agents and people edit a project, and what its history consists of.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::{Entity, Id, Kind, Project, cite, model::ClaimKind, project::Stored};
+
+/// Who made a change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    pub kind: ActorKind,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActorKind {
+    Human,
+    Agent,
+    /// A program that copied data from elsewhere. A person started it, but did not judge what it brought.
+    Import,
+}
+
+impl ActorKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Human => "human",
+            Self::Agent => "agent",
+            Self::Import => "import",
+        }
+    }
+}
+
+/// One edit, as submitted. A batch of them succeeds or fails as a whole.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Op {
+    Create {
+        kind: Kind,
+        /// Name such as `$jan` by which the rest of the batch can refer to the new entity.
+        #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
+        handle: Option<String>,
+        data: Map<String, Value>,
+    },
+    Update {
+        id: String,
+        /// Fields to replace; `null` clears one.
+        #[serde(default, skip_serializing_if = "Map::is_empty")]
+        set: Map<String, Value>,
+        /// Items to append to list fields.
+        #[serde(default, skip_serializing_if = "Map::is_empty")]
+        add: Map<String, Value>,
+        /// Fail if the entity is no longer at this revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rev: Option<u32>,
+    },
+    Delete {
+        id: String,
+    },
+    /// Two entries turned out to be one person or place: everything about `id` moves to `into`.
+    Merge {
+        id: String,
+        into: String,
+    },
+}
+
+/// One entity before and after. `None` means it did not exist.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Change {
+    pub id: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Value>,
+}
+
+/// A batch that was applied: the unit of history, review and undo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChangeSet {
+    pub number: u32,
+    /// RFC 3339, UTC.
+    pub at: String,
+    pub actor: Actor,
+    pub reason: String,
+    /// The change set this one reverts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undoes: Option<u32>,
+    /// When a person looked at it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_at: Option<String>,
+    pub changes: Vec<Change>,
+}
+
+/// A batch that waits for a person, because it would change what a person wrote.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Suggestion {
+    pub number: u32,
+    /// RFC 3339, UTC.
+    pub at: String,
+    pub actor: Actor,
+    pub reason: String,
+    pub ops: Vec<Op>,
+    pub state: SuggestionState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SuggestionState {
+    Waiting,
+    Accepted,
+    Declined,
+}
+
+impl SuggestionState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Accepted => "accepted",
+            Self::Declined => "declined",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ChangeError {
+    #[error("operation {index}: {message}")]
+    Op { index: usize, message: String },
+    #[error("{id}: {message}")]
+    Entity { id: Id, message: String },
+}
+
+/// What a batch did to a project in memory.
+#[derive(Debug)]
+pub struct Applied {
+    /// One entry per entity that is different now.
+    pub changes: Vec<Change>,
+    /// Ids given to the refs of the batch.
+    pub handles: BTreeMap<String, Id>,
+    before: Vec<(Id, Option<Stored>)>,
+}
+
+impl Applied {
+    /// Takes everything back.
+    pub fn revert(self, project: &mut Project) {
+        restore(project, self.before);
+    }
+
+    /// Makes it part of the project's past as change set `number`. What a person did or approved is fixed.
+    pub fn settle(&self, project: &mut Project, number: u32, by_person: bool) {
+        let before: BTreeMap<Id, &Option<Stored>> =
+            self.before.iter().map(|(id, s)| (*id, s)).collect();
+        for change in &self.changes {
+            let rev = before[&change.id].as_ref().map_or(0, |s| s.rev);
+            let Some(stored) = project.stored_mut(change.id) else {
+                continue;
+            };
+            stored.rev = rev + 1;
+            stored.changed = number;
+            if by_person {
+                stored.fixed.extend(changed_fields(change));
+            }
+        }
+    }
+}
+
+fn changed_fields(change: &Change) -> Vec<String> {
+    let none = Map::new();
+    let fields = |v: &Option<Value>| match v {
+        Some(Value::Object(fields)) => fields.clone(),
+        _ => none.clone(),
+    };
+    let (before, after) = (fields(&change.before), fields(&change.after));
+    before
+        .keys()
+        .chain(after.keys())
+        .filter(|k| before.get(*k) != after.get(*k))
+        .cloned()
+        .collect()
+}
+
+fn restore(project: &mut Project, before: Vec<(Id, Option<Stored>)>) {
+    for (id, stored) in before {
+        project.put(id, stored);
+    }
+}
+
+/// Applies `ops` to `project` in memory. If this fails, the project is as it was.
+///
+/// `next_number` hands out ids and must never repeat one.
+pub fn apply(
+    project: &mut Project,
+    ops: &[Op],
+    next_number: impl FnMut(Kind) -> u32,
+) -> Result<Applied, ChangeError> {
+    let handles = assign_ids(ops, next_number)?;
+    let mut batch = Batch {
+        project,
+        handles: handles.0,
+        before: Vec::new(),
+        touched: BTreeSet::new(),
+    };
+    let result = ops
+        .iter()
+        .zip(handles.1)
+        .enumerate()
+        .try_for_each(|(index, (op, id))| {
+            batch
+                .run(op, id)
+                .map_err(|message| ChangeError::Op { index, message })
+        })
+        .and_then(|()| batch.check());
+    let Batch {
+        project,
+        handles,
+        before,
+        ..
+    } = batch;
+    if let Err(error) = result {
+        restore(project, before);
+        return Err(error);
+    }
+    Ok(Applied {
+        changes: changes(project, &before),
+        handles,
+        before,
+    })
+}
+
+/// Puts entities back as they were before `changes`, which must be the last ones that touched them.
+pub fn undo(project: &mut Project, undone: &[Change]) -> Result<Applied, ChangeError> {
+    let mut batch = Batch {
+        project,
+        handles: BTreeMap::new(),
+        before: Vec::new(),
+        touched: BTreeSet::new(),
+    };
+    let result = undone
+        .iter()
+        .rev()
+        .try_for_each(|change| {
+            let id = change.id;
+            let entity = |message| ChangeError::Entity { id, message };
+            if batch.project.get(id).map(Entity::to_json) != change.after {
+                return Err(entity("was changed again since".to_owned()));
+            }
+            batch.put(id, change.before.clone()).map_err(entity)
+        })
+        .and_then(|()| batch.check());
+    let Batch {
+        project, before, ..
+    } = batch;
+    if let Err(error) = result {
+        restore(project, before);
+        return Err(error);
+    }
+    Ok(Applied {
+        changes: changes(project, &before),
+        handles: BTreeMap::new(),
+        before,
+    })
+}
+
+fn changes(project: &Project, before: &[(Id, Option<Stored>)]) -> Vec<Change> {
+    before
+        .iter()
+        .map(|(id, before)| Change {
+            id: *id,
+            before: before.as_ref().map(|s| s.entity.to_json()),
+            after: project.get(*id).map(Entity::to_json),
+        })
+        .filter(|c| c.before != c.after)
+        .collect()
+}
+
+type Ids = (BTreeMap<String, Id>, Vec<Option<Id>>);
+
+/// Ids first, so entities in one batch can refer to each other in any order.
+fn assign_ids(ops: &[Op], mut next_number: impl FnMut(Kind) -> u32) -> Result<Ids, ChangeError> {
+    let mut handles = BTreeMap::new();
+    let mut created = Vec::with_capacity(ops.len());
+    for (index, op) in ops.iter().enumerate() {
+        let Op::Create { kind, handle, .. } = op else {
+            created.push(None);
+            continue;
+        };
+        let id = Id::new(*kind, next_number(*kind));
+        created.push(Some(id));
+        if let Some(handle) = handle {
+            let error = |message| ChangeError::Op { index, message };
+            if !is_handle(handle) {
+                return Err(error(format!(
+                    "`{handle}` is not a ref; use `$` followed by letters, digits, `-` or `_`"
+                )));
+            }
+            if handles.insert(handle.clone(), id).is_some() {
+                return Err(error(format!("ref `{handle}` is used twice")));
+            }
+        }
+    }
+    Ok((handles, created))
+}
+
+struct Batch<'a> {
+    project: &'a mut Project,
+    handles: BTreeMap<String, Id>,
+    /// Every entity as it was before the batch first touched it, in that order.
+    before: Vec<(Id, Option<Stored>)>,
+    touched: BTreeSet<Id>,
+}
+
+impl Batch<'_> {
+    fn run(&mut self, op: &Op, created: Option<Id>) -> Result<(), String> {
+        match op {
+            Op::Create { data, .. } => {
+                let id = created.expect("every create has an id");
+                let body = resolve(Value::Object(data.clone()), &self.handles)?;
+                self.put(id, Some(body))
+            }
+            Op::Update { id, set, add, rev } => {
+                let id = resolve_id(id, &self.handles)?;
+                let mut body = current(self.project, id)?;
+                let actual = self.project.revision(id);
+                if let Some(expected) = rev.filter(|expected| *expected != actual) {
+                    return Err(format!(
+                        "{id} is at revision {actual}, not {expected}: somebody changed it. Read it again"
+                    ));
+                }
+                let set = resolve(Value::Object(set.clone()), &self.handles)?;
+                let add = resolve(Value::Object(add.clone()), &self.handles)?;
+                patch(&mut body, set, add)?;
+                self.put(id, Some(body))
+            }
+            Op::Delete { id } => {
+                let id = resolve_id(id, &self.handles)?;
+                current(self.project, id)?;
+                self.put(id, None)
+            }
+            Op::Merge { id, into } => {
+                let id = resolve_id(id, &self.handles)?;
+                let into = resolve_id(into, &self.handles)?;
+                self.merge(id, into)
+            }
+        }
+    }
+
+    fn put(&mut self, id: Id, body: Option<Value>) -> Result<(), String> {
+        let entity = body
+            .map(|body| {
+                let entity =
+                    Entity::from_json(id.kind, body).map_err(|e| format!("{}: {e}", id.kind))?;
+                match entity.problem() {
+                    Some(problem) => Err(format!("{}: {problem}", id.kind)),
+                    None => Ok(entity),
+                }
+            })
+            .transpose()?;
+        if self.touched.insert(id) {
+            self.before.push((id, self.project.stored(id).cloned()));
+        }
+        match entity {
+            Some(entity) => self.project.set(id, entity),
+            None => self.project.remove(id),
+        }
+        Ok(())
+    }
+
+    fn merge(&mut self, id: Id, into: Id) -> Result<(), String> {
+        if id == into {
+            return Err(format!("{id} cannot be merged into itself"));
+        }
+        let merged = match (
+            self.project.get(id).cloned(),
+            self.project.get(into).cloned(),
+        ) {
+            (None, _) => return Err(format!("{id} does not exist")),
+            (_, None) => return Err(format!("{into} does not exist")),
+            (Some(Entity::Person(from)), Some(Entity::Person(mut to))) => {
+                if from.visible_to != to.visible_to {
+                    return Err(format!(
+                        "{id} and {into} are visible to different people; give both the same `visible_to` first"
+                    ));
+                }
+                to.variants.extend([from.name]);
+                to.variants.extend(from.variants);
+                tidy(&mut to.variants, &to.name);
+                if to.sex == crate::model::Sex::Unknown {
+                    to.sex = from.sex;
+                }
+                to.living = to.living.or(from.living);
+                append(&mut to.note, &from.note);
+                Entity::Person(to)
+            }
+            (Some(Entity::Place(from)), Some(Entity::Place(mut to))) => {
+                to.variants.extend([from.name]);
+                to.variants.extend(from.variants);
+                tidy(&mut to.variants, &to.name);
+                to.at = to.at.or(from.at);
+                to.within = to.within.or(from.within).filter(|within| *within != into);
+                append(&mut to.note, &from.note);
+                Entity::Place(to)
+            }
+            _ => return Err("only two people or two places can be merged".to_owned()),
+        };
+        self.put(into, Some(merged.to_json()))?;
+        let referrers: Vec<Id> = self.project.referrers(id).collect();
+        for from in referrers {
+            if self.project.claim(from).is_some_and(|c| {
+                c.kind != ClaimKind::Parent && c.other.is_some() && {
+                    let ends = [Some(c.person), c.other];
+                    ends.contains(&Some(id)) && ends.contains(&Some(into))
+                }
+            }) {
+                return Err(format!(
+                    "{from} says that {id} and {into} are two people; delete it in the same batch before the merge"
+                ));
+            }
+            let mut body = current(self.project, from)?;
+            for reference in self.references_to(from, id) {
+                redirect(&mut body[reference], id, into);
+            }
+            self.put(from, Some(body))
+                .map_err(|e| format!("{from} would no longer be valid: {e}"))?;
+        }
+        self.put(id, None)
+    }
+
+    fn references_to(&self, from: Id, id: Id) -> Vec<&'static str> {
+        let references = self.project.get(from).map(Entity::references);
+        let mut fields: Vec<_> = references
+            .into_iter()
+            .flatten()
+            .filter(|r| r.id == id)
+            .map(|r| r.field)
+            .collect();
+        fields.dedup();
+        fields
+    }
+
+    /// Rules between entities. Only what the batch touched can have broken one.
+    fn check(&self) -> Result<(), ChangeError> {
+        let project = &*self.project;
+        for (id, before) in &self.before {
+            let id = *id;
+            let error = |message| Err(ChangeError::Entity { id, message });
+            let Some(entity) = project.get(id) else {
+                if let Some(from) = project.referrers(id).next() {
+                    let field = self.references_to(from, id).first().copied().unwrap_or("?");
+                    return Err(ChangeError::Entity {
+                        id: from,
+                        message: format!(
+                            "`{field}` refers to {id}, which would not exist any more"
+                        ),
+                    });
+                }
+                if before.is_some() && project.root == Some(id) {
+                    return error(
+                        "is the person the research starts from; choose another root first, or merge the other one into it"
+                            .to_owned(),
+                    );
+                }
+                continue;
+            };
+            for r in entity.references() {
+                if r.id.kind != r.kind {
+                    return error(format!(
+                        "`{}` must be a {}, but {} is a {}",
+                        r.field, r.kind, r.id, r.id.kind
+                    ));
+                }
+                if project.get(r.id).is_none() {
+                    return error(format!(
+                        "`{}` refers to {}, which does not exist",
+                        r.field, r.id
+                    ));
+                }
+            }
+            if let Entity::Claim(c) = entity {
+                let parent = c.other.filter(|_| c.kind == ClaimKind::Parent);
+                if parent.is_some_and(|p| project.ancestors(p).contains_key(&c.person)) {
+                    return Err(ChangeError::Entity {
+                        id: c.person,
+                        message: "would be their own ancestor".to_owned(),
+                    });
+                }
+            }
+            if id.kind == Kind::Place && project.place_contains_itself(id) {
+                return error("would lie within itself".to_owned());
+            }
+        }
+        Ok(())
+    }
+}
+
+fn tidy(variants: &mut Vec<String>, name: &str) {
+    let mut seen = BTreeSet::from([name.to_owned()]);
+    variants.retain(|v| seen.insert(v.clone()));
+}
+
+fn append(note: &mut String, more: &str) {
+    if !note.is_empty() && !more.is_empty() {
+        note.push('\n');
+    }
+    note.push_str(more);
+}
+
+/// Replaces an id in one field, wherever it stands in it, and drops repetitions in lists.
+fn redirect(value: &mut Value, from: Id, into: Id) {
+    match value {
+        Value::String(s) if *s == from.to_string() => *s = into.to_string(),
+        Value::String(s) => cite::replace(s, from, into),
+        Value::Array(items) => {
+            for item in items.iter_mut() {
+                redirect(item, from, into);
+            }
+            let mut seen: Vec<Value> = Vec::new();
+            items.retain(|item| {
+                let new = !seen.contains(item);
+                seen.push(item.clone());
+                new
+            });
+        }
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| redirect(field, from, into)),
+        _ => {}
+    }
+}
+
+/// Splits a batch by an agent into what it may do and what it can only suggest, because a person wrote or
+/// corrected it. Adding to a list takes nothing away and is always allowed.
+pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
+    ops.into_iter().partition(|op| {
+        let fixed = |id: &str| {
+            let stored = id.parse().ok().and_then(|id| project.stored(id));
+            stored.filter(|s| !s.fixed.is_empty())
+        };
+        match op {
+            Op::Create { .. } => true,
+            Op::Update { id, set, .. } => fixed(id).is_none_or(|stored| {
+                let body = stored.entity.to_json();
+                set.iter().all(|(k, v)| {
+                    !stored.fixed.contains(k) || body.get(k).unwrap_or(&Value::Null) == v
+                })
+            }),
+            Op::Delete { id } | Op::Merge { id, .. } => fixed(id).is_none(),
+        }
+    })
+}
+
+/// The same operations with real ids instead of refs, tied to the revisions they were made for.
+pub fn pin(
+    project: &Project,
+    ops: &[Op],
+    handles: &BTreeMap<String, Id>,
+) -> Result<Vec<Op>, String> {
+    let object = |fields: &Map<String, Value>| -> Result<Map<String, Value>, String> {
+        match resolve(Value::Object(fields.clone()), handles)? {
+            Value::Object(fields) => Ok(fields),
+            _ => unreachable!("an object stays an object"),
+        }
+    };
+    ops.iter()
+        .map(|op| {
+            Ok(match op {
+                Op::Update { id, set, add, .. } => {
+                    let id = resolve_id(id, handles)?;
+                    Op::Update {
+                        id: id.to_string(),
+                        set: object(set)?,
+                        add: object(add)?,
+                        rev: Some(project.revision(id)),
+                    }
+                }
+                other => other.clone(),
+            })
+        })
+        .collect()
+}
+
+fn current(project: &Project, id: Id) -> Result<Value, String> {
+    project
+        .get(id)
+        .map(Entity::to_json)
+        .ok_or_else(|| format!("{id} does not exist"))
+}
+
+fn is_handle(s: &str) -> bool {
+    s.strip_prefix('$').is_some_and(|name| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+fn resolve_id(text: &str, handles: &BTreeMap<String, Id>) -> Result<Id, String> {
+    if text.starts_with('$') {
+        return handles
+            .get(text)
+            .copied()
+            .ok_or_else(|| format!("unknown ref `{text}`"));
+    }
+    text.parse().map_err(|e: crate::id::IdError| e.to_string())
+}
+
+/// Replaces refs by the ids they stand for: strings that are exactly a ref, and citations in text.
+fn resolve(value: Value, handles: &BTreeMap<String, Id>) -> Result<Value, String> {
+    Ok(match value {
+        Value::String(s) if is_handle(&s) => Value::String(resolve_id(&s, handles)?.to_string()),
+        Value::String(mut s) if s.contains('$') => {
+            for (handle, id) in handles {
+                for (open, close) in [('[', ']'), ('(', ')')] {
+                    s = s.replace(
+                        &format!("{open}{handle}{close}"),
+                        &format!("{open}{id}{close}"),
+                    );
+                }
+            }
+            Value::String(s)
+        }
+        Value::Array(items) => items
+            .into_iter()
+            .map(|v| resolve(v, handles))
+            .collect::<Result<_, _>>()?,
+        Value::Object(fields) => Value::Object(
+            fields
+                .into_iter()
+                .map(|(k, v)| Ok((k, resolve(v, handles)?)))
+                .collect::<Result<_, String>>()?,
+        ),
+        other => other,
+    })
+}
+
+fn patch(body: &mut Value, set: Value, add: Value) -> Result<(), String> {
+    let (Value::Object(body), Value::Object(set), Value::Object(add)) = (body, set, add) else {
+        unreachable!("entities and patches are objects");
+    };
+    for (field, value) in set {
+        if value.is_null() {
+            body.remove(&field);
+        } else {
+            body.insert(field, value);
+        }
+    }
+    for (field, value) in add {
+        let Value::Array(items) = value else {
+            return Err(format!("`add.{field}` must be a list of items to append"));
+        };
+        // An empty list is not stored, so the field may be missing.
+        let list = body
+            .entry(field.clone())
+            .or_insert_with(|| Value::Array(Vec::new()));
+        let Value::Array(list) = list else {
+            return Err(format!("`{field}` is not a list; use `set`"));
+        };
+        for item in items {
+            if !list.contains(&item) {
+                list.push(item);
+            }
+        }
+    }
+    Ok(())
+}

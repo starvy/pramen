@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = []
+members = ["crates/*"]
+# The web UI targets wasm32 and is built with `trunk`, so plain `cargo build` leaves it out.
+default-members = [
+    "crates/pramen-core",
+]
 
 [workspace.package]
 version = "0.1.0"
