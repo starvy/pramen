@@ -74,7 +74,7 @@ pub enum EngineError {
     #[error("{0} has to be done by a person, not by an agent")]
     PersonOnly(&'static str),
     #[error(
-        "a person wrote, accepted, reviewed or corrected what #{0} changed, so an agent cannot undo it; suggest a change with `apply` instead"
+        "a person wrote, accepted or corrected what #{0} changed, so an agent cannot undo it; suggest a change with `apply` instead"
     )]
     UndoPerson(u32),
     #[error(
@@ -390,7 +390,7 @@ impl Engine {
                 stored.is_some_and(|stored| !stored.fixed.is_empty())
             };
             let theirs = undone.actor.kind == ActorKind::Human
-                || undone.reviewed_at.is_some()
+                || undone.approved
                 || undone.changes.iter().any(|c| fixed(c.id));
             if theirs && !by_person {
                 return Err(EngineError::UndoPerson(number));
@@ -567,11 +567,6 @@ impl Engine {
         })
     }
 
-    pub fn review(&mut self, number: u32) -> Result<()> {
-        self.person("reviewing a change")?;
-        Ok(self.store.write(|writer| writer.mark_reviewed(number))?)
-    }
-
     /// The newest change sets. Somebody who does not see everything learns which visible entities changed,
     /// but not how: old versions may name what is hidden from them now.
     pub fn history(
@@ -661,16 +656,11 @@ impl Engine {
     /// The state of the research on one screen: enough to resume work without any other context.
     pub fn brief_text(&mut self) -> Result<String> {
         let recent = self.history(None, None, 8)?;
-        let (unreviewed, waiting) = match self.session.viewer {
-            Viewer::Owner => (self.store.unreviewed()?, self.suggestions()?.len()),
-            Viewer::Member { .. } | Viewer::Public { .. } => (0, 0),
+        let waiting = match self.session.viewer {
+            Viewer::Owner => self.suggestions()?.len(),
+            Viewer::Member { .. } | Viewer::Public { .. } => 0,
         };
-        Ok(render::brief(
-            &*self.project()?,
-            &recent,
-            unreviewed,
-            waiting,
-        ))
+        Ok(render::brief(&*self.project()?, &recent, waiting))
     }
 
     pub fn suggestions_text(&self) -> Result<String> {

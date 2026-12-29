@@ -86,7 +86,7 @@ pub struct Change {
     pub merged_into: Option<Id>,
 }
 
-/// A batch that was applied: the unit of history, review and undo.
+/// A batch that was applied: the unit of history and undo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangeSet {
     pub number: u32,
@@ -97,9 +97,9 @@ pub struct ChangeSet {
     /// The change set this one reverts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<u32>,
-    /// When a person looked at it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reviewed_at: Option<String>,
+    /// Whether a person did it or agreed to it, so that an agent must not take it back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approved: bool,
     pub changes: Vec<Change>,
 }
 

@@ -45,7 +45,7 @@ struct Cli {
     /// Name under which changes are recorded.
     #[arg(long, global = true, env = "PRAMEN_ACTOR")]
     actor: Option<String>,
-    /// Record changes as made by an AI agent, so that they wait for review.
+    /// Record changes as made by an AI agent, so that they respect what a person wrote.
     #[arg(long, global = true, env = "PRAMEN_AGENT", value_parser = FalseyValueParser::new())]
     agent: bool,
     #[command(subcommand)]
@@ -147,11 +147,6 @@ enum Command {
     },
     /// Revert one change set by a new one.
     Undo { number: u32 },
-    /// Mark change sets as looked at.
-    Review {
-        #[arg(required = true)]
-        numbers: Vec<u32>,
-    },
     /// Changes agents would like to make to what a person wrote.
     Suggestions,
     /// Carry out a suggestion.
@@ -335,12 +330,6 @@ fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static s
         Command::Check => engine.check_text()?,
         Command::History { id, limit } => engine.history_text(id, limit)?,
         Command::Undo { number } => format!("undid #{number} as #{}\n", engine.undo(number)?),
-        Command::Review { numbers } => {
-            for number in &numbers {
-                engine.review(*number)?;
-            }
-            format!("reviewed {} change sets\n", numbers.len())
-        }
         Command::Suggestions => engine.suggestions_text()?,
         Command::Accept { number } => engine.accept(number, None)?.text(false),
         Command::Decline { number } => {

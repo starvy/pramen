@@ -60,7 +60,7 @@ pub async fn watch_changes(app: App, mut stopped: watch::Receiver<bool>) {
                     *old = working;
                     changed
                 });
-                // The version also changes for things that are no change set, such as a review.
+                // The version also changes for things that are no change set, such as a suggestion.
                 if version.replace(seen).is_some_and(|old| old != seen)
                     || *app.newest.borrow() != newest
                 {

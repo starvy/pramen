@@ -3,7 +3,7 @@
 use std::{collections::BTreeMap, fmt::Write as _};
 
 use pramen_core::{
-    ActorKind, ChangeSet, Entity, Finding, Id, Kind, Op, Project, Severity,
+    ChangeSet, Entity, Finding, Id, Kind, Op, Project, Severity,
     change::Suggestion,
     check,
     model::{
@@ -168,6 +168,12 @@ fn claim(project: &Project, c: &Claim, seen_from: Id) -> String {
 }
 
 /// Everything about one entity.
+/// Fields that an agent can only suggest to change.
+fn fixed(project: &Project, id: Id) -> String {
+    let fields = project.stored(id).map(|s| s.fixed.iter().cloned());
+    join(", ", fields.into_iter().flatten())
+}
+
 pub fn entity(out: &mut String, project: &Project, id: Id) {
     let mut lines = match project.get(id) {
         None => vec![],
@@ -184,7 +190,13 @@ pub fn entity(out: &mut String, project: &Project, id: Id) {
     };
     lines.extend(project.get(id).map(audience));
     lines.retain(|l| !l.is_empty());
-    let _ = writeln!(out, "{} (rev {})", line(project, id), project.revision(id));
+    let theirs = labelled("; written by a person: ", &fixed(project, id));
+    let _ = writeln!(
+        out,
+        "{} (rev {}{theirs})",
+        line(project, id),
+        project.revision(id)
+    );
     for l in lines {
         let _ = writeln!(out, "  {}", l.trim_end().replace('\n', "\n    "));
     }
@@ -213,10 +225,15 @@ fn person(project: &Project, id: Id) -> Vec<String> {
     )];
     lines.push(labelled("note: ", &p.note));
     for (claim_id, c) in project.claims_about(id) {
+        let theirs = if fixed(project, claim_id).is_empty() {
+            ""
+        } else {
+            " (written by a person)"
+        };
         lines.push(join(
             " — ",
             [
-                format!("{claim_id} {}", claim(project, c, id)),
+                format!("{claim_id} {}{theirs}", claim(project, c, id)),
                 c.note.clone(),
             ],
         ));
@@ -513,10 +530,6 @@ pub fn findings(project: &Project, findings: &[Finding]) -> String {
 
 pub fn change_set(set: &ChangeSet) -> String {
     const SHOWN: usize = 12;
-    let mut marks = String::new();
-    if set.actor.kind != ActorKind::Human && set.reviewed_at.is_none() {
-        marks.push_str(" (unreviewed)");
-    }
     let changed = set.changes.iter().take(SHOWN).map(|c| {
         let sign = match (&c.before, &c.after) {
             (None, _) => "+",
@@ -530,7 +543,7 @@ pub fn change_set(set: &ChangeSet) -> String {
         let _ = write!(changed, " … {} more", set.changes.len() - SHOWN);
     }
     format!(
-        "#{} {} {}: {}{marks} · {changed}\n",
+        "#{} {} {}: {} · {changed}\n",
         set.number,
         set.at,
         set.actor.name,
@@ -575,12 +588,7 @@ fn reminders(out: &mut String, project: &Project) {
     }
 }
 
-pub fn brief(
-    project: &Project,
-    recent: &[ChangeSet],
-    unreviewed: u32,
-    suggestions: usize,
-) -> String {
+pub fn brief(project: &Project, recent: &[ChangeSet], suggestions: usize) -> String {
     /// A large tree must not flood the reader.
     const MOST: usize = 40;
     let more = |count: usize| match count.checked_sub(MOST) {
@@ -642,9 +650,6 @@ pub fn brief(
         "check: {} findings, {serious} of them contradictions",
         findings.len()
     );
-    if unreviewed > 0 {
-        let _ = writeln!(out, "{unreviewed} unreviewed change sets by agents");
-    }
     if suggestions > 0 {
         let _ = writeln!(out, "{suggestions} suggestions wait for a person");
     }

@@ -230,8 +230,8 @@ mod tests {
         Store::open_with(dir.path(), &and(louder)).unwrap();
         let found = VERSION + 1;
         assert!(matches!(running.project(), Err(StoreError::TooNew { found: f }) if f == found));
-        let review = running.write(|w| w.mark_reviewed(1));
-        assert!(matches!(review, Err(StoreError::TooNew { .. })));
+        let write = running.write(|w| w.set_root(None));
+        assert!(matches!(write, Err(StoreError::TooNew { .. })));
         // It may have been about to upgrade the file itself.
         run(&mut running.db, STEPS).unwrap();
         assert_eq!(user_version(&running.db).unwrap(), found);

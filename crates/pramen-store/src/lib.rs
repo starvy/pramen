@@ -209,15 +209,6 @@ impl Store {
         one_set(&self.db, number)
     }
 
-    /// How many change sets by agents and imports nobody has reviewed yet.
-    pub fn unreviewed(&self) -> Result<u32> {
-        Ok(self.db.query_row(
-            "SELECT count(*) FROM change_set WHERE reviewed_at IS NULL",
-            [],
-            |r| r.get(0),
-        )?)
-    }
-
     /// Changes whenever another connection or process commits to the file. Cheap enough to poll.
     pub fn data_version(&self) -> Result<i64> {
         Ok(self
@@ -300,17 +291,6 @@ impl Writer<'_> {
         one_set(&self.tx, number)
     }
 
-    pub fn mark_reviewed(&mut self, number: u32) -> Result<()> {
-        let updated = self.tx.execute(
-            "UPDATE change_set SET reviewed_at = coalesce(reviewed_at, ?2) WHERE number = ?1",
-            params![number, now()],
-        )?;
-        if updated == 0 {
-            return Err(StoreError::NoChange(number));
-        }
-        Ok(())
-    }
-
     /// The newest change set that touched an entity, 0 if there is none.
     pub fn last_change_of(&self, id: Id) -> Result<u32> {
         Ok(self.tx.query_row(
@@ -360,7 +340,7 @@ impl Writer<'_> {
         counters: &BTreeMap<Kind, u32>,
     ) -> Result<u32> {
         let at = now();
-        let reviewed = (by_person || actor.kind == ActorKind::Human).then_some(&at);
+        let approved = (by_person || actor.kind == ActorKind::Human).then_some(&at);
         let number: u32 = self.tx.query_row(
             "INSERT INTO change_set (at, actor_kind, actor_name, reason, undoes, reviewed_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING number",
@@ -370,17 +350,10 @@ impl Writer<'_> {
                 actor.name,
                 reason,
                 undoes,
-                reviewed
+                approved
             ],
             |r| r.get(0),
         )?;
-        if let (Some(undone), Some(at)) = (undoes, reviewed) {
-            // Whoever took it back has looked at it.
-            self.tx.execute(
-                "UPDATE change_set SET reviewed_at = coalesce(reviewed_at, ?2) WHERE number = ?1",
-                params![undone, at],
-            )?;
-        }
         applied.settle(self.project, number, by_person);
         for (position, change) in (0_u32..).zip(&applied.changes) {
             let text = |v: &Option<serde_json::Value>| v.as_ref().map(ToString::to_string);
@@ -570,7 +543,7 @@ fn change_set(row: &Row<'_>) -> rusqlite::Result<ChangeSet> {
         actor: actor(row)?,
         reason: row.get(4)?,
         undoes: row.get(5)?,
-        reviewed_at: row.get(6)?,
+        approved: row.get::<_, Option<String>>(6)?.is_some(),
         changes: Vec::new(),
     })
 }

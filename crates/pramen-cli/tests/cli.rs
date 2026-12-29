@@ -47,10 +47,9 @@ fn from_init_to_undo() {
             "applied as #1",
         ),
         (&["root", "P1"], "", "starts from P1"),
-        (&["brief"], "", "1 unreviewed change sets by agents"),
+        (&["brief"], "", "root P1 Jan Novák"),
         (&["find", "Nowak", "Jan"], "", "P1 Jan Novák"),
         (&["locate", "S1", "94"], "", "scan 49 (seen)"),
-        (&["review", "1"], "", "reviewed 1"),
         (&["export"], "", "\"root\": \"P1\""),
         (&["add", photo, "--title", "The mill"], "", "created: F1"),
         (

@@ -42,7 +42,6 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
         .route("/findings", get(findings))
         .route("/sources/{id}/locate", get(locate))
         .route("/changes", get(changes).post(apply))
-        .route("/changes/review", post(review))
         .route("/changes/{number}", get(change))
         .route("/changes/{number}/undo", post(undo))
         .route("/suggestions", get(suggestions))
@@ -206,8 +205,6 @@ struct ChangeSummary {
     reason: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     undoes: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reviewed_at: Option<String>,
     ids: Vec<Id>,
 }
 
@@ -219,7 +216,6 @@ impl From<ChangeSet> for ChangeSummary {
             actor: set.actor,
             reason: set.reason,
             undoes: set.undoes,
-            reviewed_at: set.reviewed_at,
             ids: set.changes.iter().map(|c| c.id).collect(),
         }
     }
@@ -267,19 +263,6 @@ async fn apply(State(app): State<App>, By(by): By, Body(batch): Body<Batch>) -> 
             .map(Json)
     })
     .await
-}
-
-/// Marks change sets as looked at; several, because agents make many small ones.
-async fn review(
-    State(app): State<App>,
-    By(by): By,
-    Body(numbers): Body<Vec<u32>>,
-) -> Result<StatusCode, Problem> {
-    app.write(by, move |engine| {
-        numbers.into_iter().try_for_each(|n| engine.review(n))
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// What a write led to.

@@ -22,7 +22,7 @@ Model, storage with history, suggestions, upgrades and backups; scans and downlo
 
 Adding and linking people, photographs, stories, suggestions and undo in the browser. A quiet sign of which agent is working and on what. A first start that ends with a question worth researching.
 
-**Done when** somebody who has never seen a terminal can enter their grandparents and review a day of agent work in ten minutes.
+**Done when** somebody who has never seen a terminal can enter their grandparents, and see and take back what an agent did, in ten minutes.
 
 **State:** built; nobody of that description has tried it yet.
 

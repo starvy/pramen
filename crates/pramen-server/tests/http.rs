@@ -369,26 +369,8 @@ async fn refuses_other_websites() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        send(&site, "POST", "/api/v1/changes/review", &[]).await.0,
+        send(&site, "POST", "/api/v1/changes", &[]).await.0,
         StatusCode::FORBIDDEN
-    );
-}
-
-#[tokio::test]
-async fn reviews_a_change() {
-    let site = site().await;
-    let review = async |number: u32| {
-        post(&site, "/api/v1/changes/review", json!([number]))
-            .await
-            .0
-    };
-    assert_eq!(review(1).await, StatusCode::NO_CONTENT);
-    assert_eq!(review(9).await, StatusCode::NOT_FOUND);
-    assert!(
-        send(&site, "GET", "/api/v1/changes", &[])
-            .await
-            .1
-            .contains("reviewed_at")
     );
 }
 

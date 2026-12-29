@@ -223,14 +223,7 @@ fn text_output_is_compact_and_complete() {
         "{source}"
     );
     let brief = engine.brief_text().unwrap();
-    assert!(
-        brief.contains("lines end at: P2 Václav Novák") && brief.contains("(unreviewed)"),
-        "{brief}"
-    );
-    assert!(matches!(engine.review(1), Err(EngineError::PersonOnly(_))));
-    engine.set_actor(actor(ActorKind::Human, "me"));
-    engine.review(1).unwrap();
-    assert!(!engine.brief_text().unwrap().contains("review"));
+    assert!(brief.contains("lines end at: P2 Václav Novák"), "{brief}");
 }
 
 #[test]
@@ -285,6 +278,12 @@ fn an_agent_only_suggests_to_change_what_a_person_wrote() {
         false,
     )
     .unwrap();
+    // The agent can know it before it writes.
+    let shown = engine.show_text(&[id("P1")]).unwrap();
+    assert!(
+        shown.contains("(rev 2; written by a person: name)"),
+        "{shown}"
+    );
     let batch = ops(json!([
         {"op": "update", "id": "P1", "set": {"name": "Jan"}},
         {"op": "update", "id": "P2", "set": {"note": "Miller."}}

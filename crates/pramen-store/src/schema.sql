@@ -33,6 +33,7 @@ CREATE TABLE change_set (
     actor_name  TEXT NOT NULL,
     reason      TEXT NOT NULL,
     undoes      INTEGER REFERENCES change_set (number),
+    -- When a person did it or agreed to it. Agents cannot undo it then.
     reviewed_at TEXT,
     -- Part of it was erased for good, so it can no longer be undone.
     erased      INTEGER NOT NULL DEFAULT 0
