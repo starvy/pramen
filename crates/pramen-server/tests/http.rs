@@ -146,6 +146,36 @@ async fn serves_project_changes_and_media() {
 }
 
 #[tokio::test]
+async fn a_picture_is_drawn_again_only_when_it_changed() {
+    let site = site().await;
+    let uri = "/media/scans/S1/49?side=100";
+    let first = answer(&site, "GET", uri, &[], Body::empty()).await;
+    assert!(
+        first.headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .starts_with("private")
+    );
+    let tag = first.headers()["etag"].to_str().unwrap().to_owned();
+    let same = [("if-none-match", tag.as_str())];
+    let again = async |uri| {
+        answer(&site, "GET", uri, &same, Body::empty())
+            .await
+            .status()
+    };
+    assert_eq!(again(uri).await, StatusCode::NOT_MODIFIED);
+    assert_eq!(again("/media/scans/S1/49?side=90").await, StatusCode::OK);
+    // Knowing the tag does not let anybody in.
+    let stranger = [same[0], ("cookie", "")];
+    let answer = answer(&site, "GET", uri, &stranger, Body::empty()).await;
+    assert_eq!(answer.status(), StatusCode::UNAUTHORIZED);
+    image::RgbImage::new(300, 100)
+        .save(site.dir.path().join("media/scans/S1/0049.jpg"))
+        .unwrap();
+    assert_eq!(again(uri).await, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn never_serves_files_outside_media() {
     let site = site().await;
     for uri in [

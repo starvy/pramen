@@ -1,12 +1,12 @@
 //! Pictures and documents. Everything in the media folder is reached through an entity, so that it is
 //! only given to those who may see that entity.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::UNIX_EPOCH};
 
 use axum::{
     Router,
     extract::State,
-    http::{StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -15,6 +15,7 @@ use pramen_engine::{EngineError, Session};
 use pramen_map::Atlas;
 use pramen_media::{Media, MediaError, ViewOptions};
 use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::{
@@ -44,10 +45,34 @@ static MAKING: Semaphore = Semaphore::const_new(4);
 
 type Image = (PathBuf, Option<Region>);
 
+/// The browser keeps a picture for a minute, and after that asks whether it is still the same: drawing it
+/// anew from a scan is the slowest thing the server does.
+const KEEP: &str = "private, max-age=60";
+
+/// Changes with the file, the part that is shown and the size.
+fn tag(path: &std::path::Path, options: &ViewOptions) -> Option<String> {
+    let file = std::fs::metadata(path).ok()?;
+    let changed = file.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    let what = format!(
+        "{} {} {} {:?} {}",
+        path.display(),
+        file.len(),
+        changed.as_nanos(),
+        options.region,
+        options.max_side
+    );
+    let hash = Sha256::digest(what);
+    let start = hash
+        .first_chunk()
+        .map(|start| u128::from_be_bytes(*start))?;
+    Some(format!("\"{start:x}\""))
+}
+
 async fn image(
     app: App,
     by: Session,
     size: Size,
+    headers: &HeaderMap,
     find: impl FnOnce(&Media, &Project) -> Result<Image, MediaError> + Send + 'static,
 ) -> Result<Response, Problem> {
     let (path, region) = app
@@ -62,6 +87,19 @@ async fn image(
         max_side: size.side.unwrap_or(2000).clamp(16, 6000),
         ..ViewOptions::default()
     };
+    let tag = tag(&path, &options).and_then(|tag| HeaderValue::try_from(tag).ok());
+    let keep = [(header::CACHE_CONTROL, HeaderValue::from_static(KEEP))];
+    let tag = tag.map(|tag| [(header::ETAG, tag)]);
+    if let Some([(_, tag)]) = &tag
+        && headers.get(header::IF_NONE_MATCH) == Some(tag)
+    {
+        return Ok((
+            StatusCode::NOT_MODIFIED,
+            keep,
+            [(header::ETAG, tag.clone())],
+        )
+            .into_response());
+    }
     let turn = MAKING.acquire().await.map_err(Problem::internal)?;
     let view = tokio::task::spawn_blocking(move || {
         // It goes on when nobody waits for it any more, so it keeps its turn.
@@ -70,7 +108,11 @@ async fn image(
     })
     .await
     .map_err(Problem::internal)??;
-    Ok(([(header::CONTENT_TYPE, "image/jpeg")], view.jpeg).into_response())
+    let mut response = (keep, [(header::CONTENT_TYPE, "image/jpeg")], view.jpeg).into_response();
+    if let Some([(name, tag)]) = tag {
+        response.headers_mut().insert(name, tag);
+    }
+    Ok(response)
 }
 
 async fn record_image(
@@ -78,8 +120,9 @@ async fn record_image(
     By(by): By,
     Path((record, part)): Path<(Id, usize)>,
     Query(size): Query<Size>,
+    headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    image(app, by, size, move |media, project| {
+    image(app, by, size, &headers, move |media, project| {
         let images = media.images(project, record)?;
         images
             .into_iter()
@@ -96,8 +139,9 @@ async fn face(
     By(by): By,
     Path((file, person)): Path<(Id, Id)>,
     Query(size): Query<Size>,
+    headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    image(app, by, size, move |media, project| {
+    image(app, by, size, &headers, move |media, project| {
         let picture = project.file(file).ok_or(MediaError::NoImage(file))?;
         let shown = picture.people.iter().find(|d| d.person == person);
         let shown = shown.ok_or(MediaError::NoImage(file))?;
@@ -111,8 +155,9 @@ async fn scan_image(
     By(by): By,
     Path((source, scan)): Path<(Id, u32)>,
     Query(size): Query<Size>,
+    headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    image(app, by, size, move |media, project| {
+    image(app, by, size, &headers, move |media, project| {
         // A source that somebody may not see looks like one without scans.
         project.source(source).ok_or(MediaError::NoScan {
             source_id: source,
@@ -147,9 +192,10 @@ async fn file(
     By(by): By,
     Path(id): Path<Id>,
     Query(size): Query<Size>,
+    headers: HeaderMap,
 ) -> Result<Response, Problem> {
     if size.side.is_some() {
-        return image(app, by, size, move |media, project| {
+        return image(app, by, size, &headers, move |media, project| {
             let file = project.file(id).ok_or(MediaError::NoImage(id))?;
             Ok((media.file(file), None))
         })
