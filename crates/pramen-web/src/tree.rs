@@ -25,6 +25,8 @@ use crate::{
 const PHONE: f64 = 720.0;
 /// Below this scale a card shows its name only.
 const FAR: f64 = 0.55;
+/// The whole chart is shown at first if that takes no smaller scale than this.
+const LEAST: f64 = 0.58;
 /// Taken at the top by the names of the generations, and at the bottom by the tools.
 const HEAD: f64 = 52.0;
 const FOOT: f64 = 76.0;
@@ -70,7 +72,7 @@ fn start(chart: &Chart, (width, height): (f64, f64)) -> View {
     let margin = if phone { 16.0 } else { 40.0 };
     let (wide, high) = (width - 2.0 * margin, (height - HEAD - FOOT).max(CARD));
     let whole = (wide / chart.layout.width).min(high / chart.layout.height);
-    if whole >= 0.7 {
+    if whole >= LEAST {
         let scale = whole.min(1.1);
         return View {
             x: (width - chart.layout.width * scale) / 2.0,
@@ -125,10 +127,14 @@ fn Drawing() -> impl IntoView {
     let Canvas { frame, view, .. } = canvas;
     let placed = RwSignal::new(false);
 
+    // The view nobody has moved yet.
+    let opened = StoredValue::new(None::<View>);
     let reset = move || {
         state.chart.with_untracked(|c| {
             if let Some(chart) = c {
-                view.set(start(chart, canvas.size()));
+                let first = start(chart, canvas.size());
+                opened.set_value(Some(first));
+                view.set(first);
             }
         });
     };
@@ -140,13 +146,21 @@ fn Drawing() -> impl IntoView {
     });
     // Who was unfolded last. The chart grows around them, or around the centre when data arrives.
     let held = StoredValue::new(None::<Id>);
-    Effect::new(move |before: Option<Places>| {
-        let now = state
-            .chart
-            .with(|c| c.as_ref().map(places).unwrap_or_default());
-        let Some(before) = before else { return now };
+    Effect::new(move |before: Option<(Places, bool)>| {
+        let (now, gaps) = state.chart.with(|c| {
+            let chart = c.as_ref();
+            (
+                chart.map(places).unwrap_or_default(),
+                chart.is_some_and(|c| !c.gaps.is_empty()),
+            )
+        });
+        let Some((before, had_gaps)) = before else {
+            return (now, gaps);
+        };
         let centre = |p: &Places| p.get("").map(|p| p.0);
-        if centre(&before) == centre(&now) {
+        // Places for missing parents push everybody apart, so the opening view is found anew.
+        let grown = gaps != had_gaps && opened.get_value() == Some(view.get_untracked());
+        if centre(&before) == centre(&now) && !grown {
             let hold = |key: &String| Some((before.get(key)?, now.get(key)?));
             let held = held.get_value();
             let key = before
@@ -163,7 +177,7 @@ fn Drawing() -> impl IntoView {
         } else {
             reset();
         }
-        now
+        (now, gaps)
     });
     let toggle = move |id: Id| {
         // A row is held by the card it is listed under.
