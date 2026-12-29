@@ -10,7 +10,7 @@ use std::{
 
 use pramen_core::{
     Id, Kind, Op, Project,
-    model::{Certainty, Record},
+    model::{Certainty, Quality, Record},
     name::fold,
     reading::{Difference, compare},
 };
@@ -144,17 +144,20 @@ impl Engine {
         Ok(out)
     }
 
-    /// Entries that deserve a second reading, those first on which most depends. They are the caller's for
-    /// an hour.
+    /// Entries that deserve a second reading: originals before the work of others, and those first on which
+    /// most depends. They are the caller's for an hour.
     pub fn reserve_entries(&mut self, count: usize) -> Result<Vec<Id>> {
         self.may(Scope::Suggest)?;
-        let mut waiting: Vec<(Reverse<usize>, Id)> = {
+        let mut waiting: Vec<(bool, Reverse<usize>, Id)> = {
             let project = self.project()?;
             let waits = |(id, record): (Id, &Record)| {
                 let open = !record.transcription.trim().is_empty()
                     && record.readings.is_empty()
                     && !record.parts.is_empty();
-                open.then(|| (Reverse(weight(&project, id, record)), id))
+                let copied = project
+                    .source(record.source)
+                    .is_some_and(|s| s.quality != Quality::Original);
+                open.then(|| (copied, Reverse(weight(&project, id, record)), id))
             };
             project.records().filter_map(waits).collect()
         };
@@ -166,7 +169,7 @@ impl Engine {
                 .into_iter()
                 .map(|r| r.about)
                 .collect();
-            let free = waiting.iter().map(|(_, id)| *id);
+            let free = waiting.iter().map(|(_, _, id)| *id);
             let entries: Vec<Id> = free
                 .filter(|id| !taken.contains(id))
                 .take(count.clamp(1, MOST_ENTRIES))
@@ -190,7 +193,7 @@ impl Engine {
         if entries.is_empty() {
             return Ok("no entry waits for a second reading\n".to_owned());
         }
-        let mut out = "Read these from the picture only: `view` the record, do not `show` or `find` it, then hand in every word with `compare`.\n".to_owned();
+        let mut out = "Read these from the picture only: `view` the record, do not `show` or `find` it, then hand in every word with `compare`. A note of your own goes in brackets, `[Father]`; what stands outside the picture, such as the year above, is not needed.\n".to_owned();
         let project = self.project()?;
         for id in entries {
             let Some(record) = project.record(id) else {
@@ -330,7 +333,8 @@ fn weight(project: &Project, id: Id, record: &Record) -> usize {
         .filter(|claim| claim.certainty != Certainty::Refuted)
         .map(|claim| if claim.kind.is_link() { 3 } else { 1 })
         .sum();
-    claims * if record.doubts.is_empty() { 1 } else { 2 }
+    let doubted = !record.doubts.is_empty() || record.transcription.contains("(?)");
+    claims * if doubted { 2 } else { 1 }
 }
 
 struct Known {
@@ -347,6 +351,12 @@ fn words_of(project: &Project, source: Id) -> BTreeMap<String, Known> {
     let mut words: BTreeMap<String, Known> = BTreeMap::new();
     for (id, record) in project.records().filter(|(_, r)| r.source == source) {
         let scan = record.parts.iter().find_map(|part| part.scan);
+        // Two readers disagree about these, so they cannot help with others.
+        let open: BTreeSet<String> = record
+            .unsettled()
+            .iter()
+            .flat_map(|d| d.first.split_whitespace().map(fold))
+            .collect();
         let mut add = |text: &str, is_name: bool| {
             // `Nowak (?)` and `Now[ak]` are guesses, and a guess must not confirm the next one.
             let mut pieces = text.split_whitespace().peekable();
@@ -354,6 +364,7 @@ fn words_of(project: &Project, source: Id) -> BTreeMap<String, Known> {
                 let doubted = piece.contains(['?', '[', ']'])
                     || pieces.peek().is_some_and(|next| next.starts_with("(?"));
                 let word = piece.trim_matches(|c: char| !c.is_alphanumeric());
+                let doubted = doubted || open.contains(&fold(word));
                 if doubted || word.chars().count() < 3 || !word.chars().all(char::is_alphabetic) {
                     continue;
                 }

@@ -719,6 +719,9 @@ fn a_second_reading_does_not_know_the_first() {
     );
     let findings = engine.check_text().unwrap();
     assert!(findings.contains("two readings differ"), "{findings}");
+    // What is in dispute helps nobody with another word.
+    let similar = engine.hints_text(id("S1"), None, "Nowag").unwrap();
+    assert!(!similar.contains("Nowak"), "{similar}");
     let settle = json!([{"op": "update", "id": "R1", "set": {"readings": [
         {"by": "scout", "text": text, "settled": true}
     ]}}]);

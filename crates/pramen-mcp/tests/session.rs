@@ -144,6 +144,7 @@ async fn view_returns_an_image() {
     ] {
         let result = call(&client, "view", args).await;
         let caption = &result.content[0].as_text().unwrap().text;
+        assert!(caption.starts_with("S1 scan 49, "), "{caption}");
         assert!(caption.ends_with(region), "{caption}");
         assert!(result.content[1].as_image().is_some());
     }

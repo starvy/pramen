@@ -121,6 +121,9 @@ enum Command {
         count: Option<usize>,
     },
     /// Hand in a second reading of a record and see where it differs.
+    ///
+    /// Write each word as it stands, `(?)` after one that is doubtful and `[…]` for what cannot be read.
+    /// Case, accents, punctuation, line breaks and notes in brackets such as `[Father]` make no difference.
     Compare {
         record: Id,
         /// Text file with every word as read; `-` reads standard input.

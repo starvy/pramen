@@ -10,7 +10,7 @@ mod view;
 
 use std::{io, path::PathBuf};
 
-pub use library::{Media, Scans, Stored, extension_of};
+pub use library::{Image, Media, Scans, Stored, extension_of};
 pub use sheet::{MAX_PAGES, sheet};
 pub use view::{View, ViewOptions, redrawn, view};
 

@@ -82,6 +82,7 @@ async fn record_image(
             .into_iter()
             .nth(part)
             .unwrap_or(Err(MediaError::NoImage(record)))
+            .map(|image| (image.path, image.region))
     })
     .await
 }

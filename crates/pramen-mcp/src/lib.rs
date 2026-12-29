@@ -9,7 +9,7 @@ use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
 use pramen_engine::{Act, Engine, EngineError, Session, guide};
-use pramen_media::{Media, MediaError, Scans, View, ViewOptions, sheet, view};
+use pramen_media::{Image, Media, MediaError, Scans, View, ViewOptions, sheet, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
     handler::server::wrapper::Parameters,
@@ -198,8 +198,11 @@ fn parse<T: std::str::FromStr<Err: std::fmt::Display>>(text: &str) -> Answer<T> 
     text.parse().map_err(|e: T::Err| e.to_string())
 }
 
-fn picture_of(view: &View) -> [ContentBlock; 2] {
-    let caption = format!("{}x{} px, region {}", view.width, view.height, view.region);
+fn picture_of(view: &View, what: &str) -> [ContentBlock; 2] {
+    let caption = format!(
+        "{what}{}x{} px, region {}",
+        view.width, view.height, view.region
+    );
     let image = BASE64_STANDARD.encode(&view.jpeg);
     [
         ContentBlock::text(caption),
@@ -214,7 +217,7 @@ fn several(Scans { present, missing }: &Scans, options: &ViewOptions) -> Answer<
         ([(_, path)], _) => view(path, options),
         (scans, _) => sheet(scans, options),
     };
-    let mut content = picture_of(&view.map_err(|e| e.to_string())?).to_vec();
+    let mut content = picture_of(&view.map_err(|e| e.to_string())?, "").to_vec();
     content.extend(missing.as_ref().map(|m| ContentBlock::text(m.to_string())));
     Ok(CallToolResult::success(content))
 }
@@ -386,7 +389,11 @@ impl PramenServer {
                             drop(engine);
                             return several(&scans, &options);
                         }
-                        vec![media.scan(source, scan).map(|path| (path, None))]
+                        vec![media.scan(source, scan).map(|path| Image {
+                            path,
+                            region: None,
+                            scan: Some((source, scan)),
+                        })]
                     }
                     _ => return Err("give either `record`, or `source` and `scan`".to_owned()),
                 }
@@ -394,8 +401,8 @@ impl PramenServer {
             let mut content = Vec::new();
             let mut shown = false;
             for image in images {
-                let picture = image.and_then(|(path, entry)| {
-                    let region = match (entry, options.region) {
+                let picture = image.and_then(|image| {
+                    let region = match (image.region, options.region) {
                         (Some(entry), Some(part)) => Some(entry.within(part)),
                         (entry, part) => entry.or(part),
                     };
@@ -403,12 +410,12 @@ impl PramenServer {
                         region,
                         ..options.clone()
                     };
-                    view(&path, &options)
+                    Ok((view(&image.path, &options)?, image))
                 });
                 match picture {
-                    Ok(view) => {
+                    Ok((view, image)) => {
                         shown = true;
-                        content.extend(picture_of(&view));
+                        content.extend(picture_of(&view, &image.to_string()));
                     }
                     Err(e) => content.push(ContentBlock::text(e.to_string())),
                 }

@@ -1,5 +1,5 @@
 use std::{
-    fmt::Write as _,
+    fmt::{self, Write as _},
     fs,
     io::{self, Read as _, Write as _},
     ops::RangeInclusive,
@@ -30,7 +30,22 @@ pub struct Media {
 }
 
 /// Where a picture lies and the region of it that matters.
-pub type Image = (PathBuf, Option<Region>);
+#[derive(Debug, Clone, PartialEq)]
+pub struct Image {
+    pub path: PathBuf,
+    pub region: Option<Region>,
+    /// The source and its scan, if it is one.
+    pub scan: Option<(Id, u32)>,
+}
+
+impl fmt::Display for Image {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.scan {
+            Some((source, scan)) => write!(f, "{source} scan {scan}, "),
+            None => Ok(()),
+        }
+    }
+}
 
 /// Name of a file in the library.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,7 +182,12 @@ impl Media {
                 (None, Some(file)) => Ok(self.file(file)),
                 (None, None) => continue,
             };
-            images.push(path.map(|path| (path, part.region)));
+            let scan = part.scan.map(|scan| (body.source, scan));
+            images.push(path.map(|path| Image {
+                path,
+                region: part.region,
+                scan,
+            }));
         }
         if images.is_empty() {
             return Err(MediaError::NoImage(record));

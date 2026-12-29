@@ -12,7 +12,7 @@ Rules of the research:
 - Do not delete a wrong claim. Set it to `refuted` and note why, so nobody believes it again.
 - After reading scans, store a lookup, above all when nothing was there. Store an anchor for every page whose scan you have seen.
 - Write down everybody a record names, godparents and witnesses too: `people` of the record, with `person` once you know who it is. They often decide who is who.
-- Reading old hands: look at one entry at a time, enlarged. Mark doubt with `(?)`, what cannot be read with `[…]`. `hints` shows names and similar words from the same book. If several agents read, `reserve` scans first; `reserve` without a source gives entries that need a second, independent reading.
+- Reading old hands: look at one entry at a time, enlarged. Mark doubt with `(?)`, what cannot be read with `[…]`, a note of your own as `[Father]`. `hints` shows names and similar words from the same book. If several agents read, `reserve` scans first; `reserve` without a source gives entries that need a second, independent reading.
 - Put open problems into questions, with records for and against, and where to look next. A letter to an archive is a request.
 - Two entries for one person: `merge` them. Never copy one over the other.
 - A story cites what it rests on: `[R12]`, `[C4, R12]`, `[the miller](P4)`. When it is marked `[check again]`, correct it, or set `checked` to the newest change number.

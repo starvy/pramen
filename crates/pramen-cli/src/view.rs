@@ -10,7 +10,7 @@ use anyhow::{Context as _, Result, bail};
 use clap::Args;
 use pramen_core::{Id, Kind, Region};
 use pramen_engine::{Act, Engine};
-use pramen_media::{Media, Scans, View, ViewOptions, sheet, view};
+use pramen_media::{Image, Media, Scans, View, ViewOptions, sheet, view};
 
 #[derive(Args)]
 pub struct ViewArgs {
@@ -47,10 +47,10 @@ impl ViewArgs {
     }
 }
 
-fn save(output: &Path, view: &View) -> Result<String> {
+fn save(output: &Path, view: &View, what: &str) -> Result<String> {
     std::fs::write(output, &view.jpeg).with_context(|| output.display().to_string())?;
     Ok(format!(
-        "{} {}x{} px, region {}\n",
+        "{} {what}{}x{} px, region {}\n",
         output.display(),
         view.width,
         view.height,
@@ -67,8 +67,8 @@ fn several(media: &Media, args: &ViewArgs) -> Result<String> {
     let options = args.options(args.region);
     let mut text = match present.as_slice() {
         [] => String::new(),
-        [(_, path)] => save(&args.output, &view(path, &options)?)?,
-        scans => save(&args.output, &sheet(scans, &options)?)?,
+        [(_, path)] => save(&args.output, &view(path, &options)?, "")?,
+        scans => save(&args.output, &sheet(scans, &options)?, "")?,
     };
     if let Some(missing) = missing {
         if present.is_empty() {
@@ -88,14 +88,22 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
             engine.note(Act::Reading, &[args.id], scan);
             return several(&media, args);
         }
-        (Kind::Source, Some(scan)) => vec![media.scan(args.id, scan).map(|path| (path, None))],
+        (Kind::Source, Some(scan)) => vec![media.scan(args.id, scan).map(|path| Image {
+            path,
+            region: None,
+            scan: Some((args.id, scan)),
+        })],
         (Kind::Source, None) => bail!("which scan of {}? Such as `view {} 12`", args.id, args.id),
         (Kind::Record, _) => media.images(&project, args.id)?,
         (Kind::File, _) => {
             let file = project
                 .file(args.id)
                 .with_context(|| format!("{} does not exist", args.id))?;
-            vec![Ok((media.file(file), None))]
+            vec![Ok(Image {
+                path: media.file(file),
+                region: None,
+                scan: None,
+            })]
         }
         _ => bail!("only sources, records and files have images"),
     };
@@ -103,15 +111,15 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
     let mut text = String::new();
     let mut missing = Vec::new();
     for (n, image) in images.into_iter().enumerate() {
-        let picture = image.and_then(|(path, entry)| {
-            let region = match (entry, args.region) {
+        let picture = image.and_then(|image| {
+            let region = match (image.region, args.region) {
                 (Some(entry), Some(part)) => Some(entry.within(part)),
                 (entry, part) => entry.or(part),
             };
-            view(&path, &args.options(region))
+            Ok((view(&image.path, &args.options(region))?, image))
         });
-        let view = match picture {
-            Ok(view) => view,
+        let (view, image) = match picture {
+            Ok(picture) => picture,
             Err(e) => {
                 missing.push(e.to_string());
                 continue;
@@ -122,7 +130,7 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
             let stem = output.file_stem().unwrap_or_default().to_string_lossy();
             output.set_file_name(format!("{stem}-{}.jpg", n + 1));
         }
-        text.push_str(&save(&output, &view)?);
+        text.push_str(&save(&output, &view, &image.to_string())?);
     }
     let missing = missing.join("\n");
     if text.is_empty() {
