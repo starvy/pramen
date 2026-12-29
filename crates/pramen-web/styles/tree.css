@@ -74,7 +74,8 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 .at-work b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .pulse { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--certain); animation: breathe 3.5s ease-in-out infinite; }
 .history .at-work { margin-top: 1rem; }
-.card.concerned > a::before, .row.concerned > a::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px color-mix(in oklab, var(--certain) 45%, transparent), 0 0 1.5rem color-mix(in oklab, var(--certain) 50%, transparent); pointer-events: none; animation: breathe 3.5s ease-in-out infinite; }
+.card.concerned > a::after, .row.concerned > a::after { content: ''; position: absolute; inset: 0; border-radius: 9px; box-shadow: 0 0 0 2px color-mix(in oklab, var(--certain) 40%, transparent), 0 0 1.5rem color-mix(in oklab, var(--certain) 45%, transparent); pointer-events: none; animation: breathe 3.5s ease-in-out infinite; }
+.card.concerned > a::after { inset: -7px -6px -7px -8px; border-radius: var(--r-large); }
 .row > a { position: relative; }
 .arrived a { animation: arrive 1.2s ease-out; }
 @keyframes breathe { 50% { opacity: 0.2; } }

@@ -44,7 +44,7 @@ For Linux on x86-64 and ARM, into `~/.local`, after checking the checksum. Or ta
 > My grandfather Josef was born about 1920 in Kunov, his father was a miller. Start my family tree here.
 ```
 
-**With Codex, Cursor, Gemini CLI, OpenCode and others**, add the same skill in the folder of your research and ask the same:
+**With Codex, Cursor and other agents that read skills**, add the same skill in the folder of your research and ask the same:
 
 ```sh
 npx skills add starvy/pramen
@@ -58,7 +58,7 @@ npx skills add starvy/pramen
 pramen serve
 ```
 
-You already have a tree? `pramen import tree.ged` takes GEDCOM from Gramps, Ancestry, MyHeritage and others, and says what does not fit.
+You already have a tree? `pramen import tree.ged` reads GEDCOM, which Gramps, Ancestry, MyHeritage and most others can write, and says what does not fit.
 
 <details>
 <summary>Try it with a family that never lived</summary>
@@ -76,13 +76,13 @@ pramen -C /tmp/novak serve
 
 | | |
 |---|---|
-| **Tree, map, stories, gallery** | In the browser, in English and Czech, and in [any language](docs/guide.md#languages) you or an agent translate one file into. |
+| **Tree, map, stories, gallery, sources** | In the browser, in English and Czech, and in [any language](docs/guide.md#languages) you or an agent translate one file into. |
 | **Old handwriting** | Many pages on one sheet, single entries enlarged, similar words from the same book, and second readings that do not know the first. |
 | **Archives** | Polite downloads, page numbers turned into scans, letters to archives and their answers. |
 | **Website** | `pramen site` makes a static site of the family. It names nobody who may be alive, and tells you what to check first. |
 | **Exchange** | GEDCOM 5.5.1 and 7.0 in and out, an HTTP API, everything as JSON. |
 
-![The family on the map in 1935, after one branch crossed the ocean](docs/map.jpg)
+![The family on the map in 1925, after one branch crossed the ocean](docs/map.jpg)
 
 ## For AI agents
 
