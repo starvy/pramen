@@ -213,6 +213,25 @@ mod tests {
         assert_eq!(backup::copies(dir.path(), "format-").unwrap().len(), 1);
     }
 
+    /// One file for each format that a release has written, see `docs/releasing.md`.
+    #[test]
+    fn released_formats_stay_readable() {
+        let formats = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/formats");
+        let files: Vec<_> = std::fs::read_dir(formats).unwrap().collect();
+        assert!(!files.is_empty());
+        for file in files {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::copy(file.unwrap().path(), dir.path().join(crate::FILE_NAME)).unwrap();
+            let mut store = Store::open(dir.path()).unwrap();
+            let people: Vec<String> = {
+                let project = store.project().unwrap();
+                project.persons().map(|(_, p)| p.name.clone()).collect()
+            };
+            assert!(people.iter().any(|name| name == "Jan Novák"));
+            assert!(!store.history(None, None, 9).unwrap().is_empty());
+        }
+    }
+
     #[test]
     fn a_failed_upgrade_changes_nothing() {
         let dir = project();

@@ -3,6 +3,7 @@
 
 # Family data never belongs in this repository.
 *.db
+!/crates/pramen-store/tests/formats/*.db
 *.db-shm
 *.db-wal
 *.ged
