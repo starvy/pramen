@@ -82,7 +82,7 @@ pramen -C /tmp/novak serve
 | **Website** | `pramen site` makes a static site of the family. It names nobody who may be alive, and tells you what to check first. |
 | **Exchange** | GEDCOM 5.5.1 and 7.0 in and out, an HTTP API, everything as JSON. |
 
-![The family on the map in 1925, after one branch crossed the ocean](docs/map.jpg)
+![The family on the map in 1932, after one branch crossed the ocean](docs/map.jpg)
 
 ## For AI agents
 
