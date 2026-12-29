@@ -223,7 +223,9 @@ impl State {
                             let later = changes.iter().find(|c| c.number == by);
                             text::cannot_undo(later.map(|c| c.reason.as_str()))
                         }),
-                        other => other.to_string(),
+                        // Alone, a change can only be refused for what refers to it by now.
+                        Failure::Refused(_) => text::cannot_undo(None),
+                        Failure::Offline => text::NOT_SENT.to_owned(),
                     };
                     self.notify(text, Then::Look);
                     return;

@@ -3,7 +3,11 @@
 use std::{collections::BTreeMap, fmt};
 
 use gloo_net::http::{Request, RequestBuilder, Response};
-use pramen_core::{Actor, Finding, Id, Op, Project, change::Suggestion, project::Export};
+use pramen_core::{
+    Actor, Finding, Id, Op, Project,
+    change::{ChangeSet, Suggestion},
+    project::Export,
+};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{EventSource, MessageEvent};
@@ -120,8 +124,25 @@ pub async fn changes() -> Answer<Vec<ChangeEntry>> {
     get("api/changes?limit=200").await
 }
 
+/// Everything one change set did.
+pub async fn change(number: u32) -> Answer<ChangeSet> {
+    get(&format!("api/changes/{number}")).await
+}
+
 pub async fn suggestions() -> Answer<Vec<Suggestion>> {
     get("api/suggestions").await
+}
+
+/// Carries out a suggestion on what the person saw; the number of the change set.
+pub async fn accept(number: u32, seen: &Seen) -> Answer<Option<u32>> {
+    let url = format!("api/suggestions/{number}/accept");
+    let applied: Applied = read(send(&url, seen).await?).await?;
+    Ok(applied.number)
+}
+
+pub async fn decline(number: u32) -> Answer<()> {
+    let url = format!("api/suggestions/{number}/decline");
+    answer(post(&url).send().await).await.map(drop)
 }
 
 pub async fn review(numbers: &[u32]) -> Answer<()> {

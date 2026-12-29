@@ -78,11 +78,21 @@
 .who .actor { font-weight: 600; overflow-wrap: anywhere; }
 .who time { grid-column: 2; font-size: var(--small); color: var(--soft); }
 .reason { font-size: 1.125rem; }
-.undoes { font-size: var(--small); color: var(--possible); }
 .touched { display: flex; flex-wrap: wrap; gap: 0.1rem 1.1rem; margin-top: 0.3rem; font-size: var(--small); color: var(--soft); }
 .verdict { display: grid; justify-items: end; align-content: start; gap: 0.4rem; font-size: var(--small); }
-.verdict .flag { font-weight: 600; color: var(--possible); }
-.verdict .done { color: var(--certain); }
+.group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin-top: 1rem; }
+.activity section > .hint { margin-top: 0.6rem; }
+.show-more { min-height: 2.75rem; margin: 0 0 -0.6rem; padding: 0; background: none; border: 0; font-size: var(--small); color: var(--soft); text-decoration: underline; text-underline-offset: 0.2em; }
+.show-more:hover { color: var(--ink); }
+.change .form-end { margin-top: 1rem; }
+.entity { margin-top: 0.8rem; padding-left: 0.9rem; border-left: 2px solid var(--rule); }
+.entity .mark { padding: 0 0.45em; font-size: 0.875rem; border: 1px solid var(--rule); border-radius: 0.25rem; color: var(--soft); }
+.entity dl { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.15rem 1rem; margin: 0.2rem 0 0; font-size: 1rem; }
+.entity dt { color: var(--soft); }
+.entity dd { margin: 0; overflow-wrap: anywhere; }
+.entity :is(ins, del) { text-decoration: none; }
+.compared del { color: var(--soft); text-decoration: line-through; }
+.compared ins { padding: 0 0.25em; background: #e3efe4; border-radius: 0.2rem; }
 .failed { color: var(--possible); }
 
 @media (max-width: 45rem) {
@@ -90,5 +100,9 @@
   .who { grid-template-columns: 1.2rem auto 1fr; }
   .who time { grid-column: 3; }
   .change.waiting::before { left: -0.8rem; }
+  .entity dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .entity dd { margin-bottom: 0.4rem; }
+  .keys { display: none; }
+  .group .quiet-button { margin-left: -0.8rem; }
   .verdict { grid-auto-flow: column; justify-content: start; align-items: center; gap: 1rem; margin-top: 0.4rem; }
 }

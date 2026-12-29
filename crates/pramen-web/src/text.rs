@@ -90,10 +90,27 @@ pub const REPLY: &str = "The answer";
 pub const ABOUT: &str = "About";
 
 pub const NO_ACTIVITY: &str = "Nothing has been changed yet.";
-pub const REVIEW: &str = "Mark as reviewed";
+pub const SUGGESTIONS: &str = "To decide";
+pub const SUGGESTIONS_HELP: &str =
+    "This would change what a person wrote, so nothing has happened yet.";
+pub const TO_REVIEW: &str = "To look at";
+pub const REVIEW_KEYS: &str = "On a keyboard: J and K walk through, Enter shows more, R says it looks right, U takes it back.";
+pub const LOOKS_RIGHT: &str = "Looks right";
+pub const SHOW_MORE: &str = "What exactly?";
+pub const SHOW_LESS: &str = "Less";
+pub const TAKEN_BACK: &str = "taken back";
+pub const ACCEPT: &str = "Accept";
+pub const DECLINE: &str = "Decline";
+pub const ACCEPTED: &str = "Accepted.";
+pub const DECLINED: &str = "Declined. Nothing was changed.";
+pub const DOES_NOT_FIT: &str =
+    "What this wanted to change is different or gone now, so it can only be declined.";
+pub const SUGGESTION_MOVED: &str =
+    "This has just been changed by somebody else. Look at the suggestion again.";
+pub const NEW: &str = "new";
+pub const REMOVED: &str = "removed";
+pub const NOTHING: &str = "nothing";
 pub const REVIEW_FAILED: &str = "Could not be saved. Try again.";
-pub const UNREVIEWED: &str = "Not reviewed";
-pub const REVIEWED: &str = "Reviewed";
 
 pub const EDIT: &str = "Edit";
 pub const SAVE: &str = "Save";
@@ -163,6 +180,61 @@ pub const SAME_ENTRY: &str = "That is this very entry.";
 pub const RELATED: &str = "These two are entered as relatives of each other. If they are one person, remove that link first.";
 pub const CHOOSE_PERSON: &str = "Choose somebody from the list.";
 pub const START_HERE: &str = "Always start the tree here";
+
+/// Fields that say something to a reader, in the order they are read.
+pub const FIELDS: [(&str, &str); 51] = [
+    ("title", "Title"),
+    ("name", "Name"),
+    ("given", GIVEN),
+    ("surname", SURNAME),
+    ("variants", "Other spellings"),
+    ("sought", "Looked for"),
+    ("outcome", "Result"),
+    ("sex", SEX),
+    ("living", LIVING),
+    ("person", "Person"),
+    ("kind", "Kind"),
+    ("other", WITH),
+    ("parentage", PARENTAGE),
+    ("name_type", NAME_KIND),
+    ("value", "Text"),
+    ("date", DATE),
+    ("date_text", "Date as written"),
+    ("place", PLACE),
+    ("places", "Places"),
+    ("within", "Part of"),
+    ("at", "On the map"),
+    ("house", HOUSE),
+    ("certainty", "How sure"),
+    ("status", "State"),
+    ("to", "To"),
+    ("sent", "Sent"),
+    ("answered", "Answered"),
+    ("text", "Text"),
+    ("answer", "Answer"),
+    ("next", "Next steps"),
+    ("question", "Question"),
+    ("source", "Source"),
+    ("quality", "Quality"),
+    ("repository", "Archive"),
+    ("call_number", "Shelf mark"),
+    ("page", "Page"),
+    ("parts", "Pictures"),
+    ("scans", "Scans"),
+    ("url", "Address"),
+    ("transcription", "Transcription"),
+    ("translations", "Translation"),
+    ("summary", "Summary"),
+    ("people", "People"),
+    ("persons", "People"),
+    ("supporting", "For"),
+    ("opposing", "Against"),
+    ("doubts", "Doubts"),
+    ("records", "Records"),
+    ("files", "Files"),
+    ("rights", "Rights"),
+    ("note", NOTE),
+];
 
 /// Words before a date and the form of the core they stand for, longer ones first.
 pub const DATE_WORDS: [(&str, &str); 14] = [
@@ -544,10 +616,6 @@ pub fn more(n: usize) -> String {
     format!("and {n} more")
 }
 
-pub fn undoes(n: u32) -> String {
-    format!("takes back change {n}")
-}
-
 pub fn removed(id: Id) -> String {
     let kind = match id.kind {
         Kind::Person => "person",
@@ -568,15 +636,35 @@ pub fn searched_for(what: &str) -> String {
     format!("Search for {what}")
 }
 
-pub fn waiting(n: usize) -> String {
-    match n {
-        0 => "Everything the agents and imports changed has been reviewed.".into(),
-        1 => "One change waits for your review.".into(),
-        n => format!("{n} changes wait for your review."),
+pub fn waiting(changes: usize, suggestions: usize) -> String {
+    let changes = match changes {
+        0 => None,
+        1 => Some("one change to look at".to_owned()),
+        n => Some(format!("{n} changes to look at")),
+    };
+    let suggestions = match suggestions {
+        0 => None,
+        1 => Some("one suggestion to decide".to_owned()),
+        n => Some(format!("{n} suggestions to decide")),
+    };
+    match (suggestions, changes) {
+        (None, None) => "You have seen everything the agents and imports changed.".to_owned(),
+        (Some(one), None) | (None, Some(one)) => format!("Waiting for you: {one}."),
+        (Some(suggestions), Some(changes)) => {
+            format!("Waiting for you: {suggestions} and {changes}.")
+        }
     }
 }
 
-/// Announcement of a change that has just arrived.
+pub fn review_all(n: usize) -> String {
+    format!("All {n} look right")
+}
+
+/// Heading of what somebody did on one day.
+pub fn group(who: &str, day: &str) -> String {
+    format!("{who}, {day}")
+}
+
 pub fn just_changed(who: &str, reason: &str) -> String {
     format!("{who}: {reason}")
 }

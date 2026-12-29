@@ -9,6 +9,7 @@ mod api;
 mod app;
 mod chart;
 mod dates;
+mod diff;
 mod edit;
 mod editor;
 #[cfg(test)]
