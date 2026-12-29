@@ -15,6 +15,7 @@ use pramen_core::{
     reading::{Difference, compare},
 };
 use pramen_store::Reservation;
+use serde::Serialize;
 use serde_json::json;
 
 use crate::{Act, Engine, EngineError, Result, Scope, render};
@@ -24,13 +25,36 @@ const MOST_SCANS: usize = 20;
 const MOST_ENTRIES: usize = 5;
 const NAMES_SHOWN: usize = 24;
 const SIMILAR_SHOWN: usize = 12;
+const PLACES_SHOWN: usize = 3;
 
 /// Scans of a source that are the caller's to read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Reserved {
     pub scans: Vec<u32>,
     /// What others are reading in that part, and who.
-    pub busy: Vec<(u32, String)>,
+    pub busy: Vec<Busy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Busy {
+    pub scan: u32,
+    pub by: String,
+}
+
+/// A word that was read elsewhere in a source without doubt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Hint {
+    pub word: String,
+    /// How many records have it.
+    pub records: usize,
+    pub places: Vec<Example>,
+}
+
+/// A record in which a word can be seen, and the scan where it begins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Example {
+    pub record: Id,
+    pub scan: u32,
 }
 
 impl Engine {
@@ -50,13 +74,16 @@ impl Engine {
         }
         let by = self.session.actor.name.clone();
         let reserved = self.store.write(|writer| {
-            let busy: Vec<(u32, String)> = writer
+            let busy: Vec<Busy> = writer
                 .reservations()?
                 .into_iter()
                 .filter(|r| r.about == source && among.contains(&r.scan))
-                .map(|r| (r.scan, r.by))
+                .map(|r| Busy {
+                    scan: r.scan,
+                    by: r.by,
+                })
                 .collect();
-            let taken: BTreeSet<u32> = busy.iter().map(|(scan, _)| *scan).collect();
+            let taken: BTreeSet<u32> = busy.iter().map(|b| b.scan).collect();
             let scans: Vec<u32> = among
                 .filter(|scan| *scan > 0 && !taken.contains(scan))
                 .take(count.clamp(1, MOST_SCANS))
@@ -94,7 +121,7 @@ impl Engine {
             )
         };
         let mut readers: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
-        for (scan, by) in &reserved.busy {
+        for Busy { scan, by } in &reserved.busy {
             readers.entry(by).or_default().push(*scan);
         }
         for (by, scans) in readers {
@@ -225,54 +252,70 @@ impl Engine {
         Ok(out)
     }
 
-    /// What is known about the names in a source, to help with a word that is hard to read. With `like`, the
-    /// word as far as it can be read, similar words and where they can be seen; nearest to `scan` first.
-    pub fn hints_text(&mut self, source: Id, scan: Option<u32>, like: &str) -> Result<String> {
+    /// Words that were read in a source without doubt, to help with one that is hard to read: those similar
+    /// to `like`, the word as far as it can be read, or without it the names. The places nearest to `scan`
+    /// come first, because the hand is most likely the same there.
+    pub fn hints(&mut self, source: Id, scan: Option<u32>, like: &str) -> Result<Vec<Hint>> {
         let project = self.project()?;
         if project.source(source).is_none() {
             return Err(EngineError::Missing(source));
         }
-        let words = words_of(&project, source);
         let wanted = fold(like.trim());
-        let mut out = String::new();
-        if wanted.is_empty() {
-            let mut names: Vec<&Known> = words.values().filter(|w| w.is_name).collect();
-            names.sort_by_key(|w| (Reverse(w.seen.len()), &w.word));
-            names.truncate(NAMES_SHOWN);
-            let names: Vec<String> = names
-                .iter()
-                .map(|w| format!("{} {}×", w.word, w.seen.len()))
-                .collect();
-            let _ = writeln!(out, "names in {source}: {}", names.join(", "));
-        } else {
-            let mut similar: Vec<(usize, &Known)> = words
-                .iter()
-                .filter_map(|(folded, word)| Some((similarity(&wanted, folded)?, word)))
-                .collect();
-            similar.sort_by_key(|(distance, w)| (*distance, Reverse(w.seen.len()), &w.word));
-            similar.truncate(SIMILAR_SHOWN);
-            for (_, word) in similar {
-                let mut seen: Vec<(u32, Id, u32)> = word
+        let mut found: Vec<(usize, Hint)> = words_of(&project, source)
+            .into_iter()
+            .filter_map(|(folded, known)| {
+                let distance = if wanted.is_empty() {
+                    known.is_name.then_some(0)?
+                } else {
+                    similarity(&wanted, &folded)?
+                };
+                let mut places: Vec<Example> = known
                     .seen
                     .iter()
-                    .filter_map(|(id, at)| Some((scan.unwrap_or(0).abs_diff((*at)?), *id, (*at)?)))
+                    .filter_map(|(record, at)| {
+                        Some(Example {
+                            record: *record,
+                            scan: (*at)?,
+                        })
+                    })
                     .collect();
-                seen.sort_unstable();
-                let places: Vec<String> = seen
-                    .iter()
-                    .take(3)
-                    .map(|(_, id, at)| format!("{id} scan {at}"))
+                places.sort_by_key(|p| (scan.unwrap_or(0).abs_diff(p.scan), p.record));
+                places.truncate(PLACES_SHOWN);
+                let hint = Hint {
+                    word: known.word,
+                    records: known.seen.len(),
+                    places,
+                };
+                Some((distance, hint))
+            })
+            .collect();
+        found.sort_by(|(a, x), (b, y)| {
+            (a, Reverse(x.records), &x.word).cmp(&(b, Reverse(y.records), &y.word))
+        });
+        found.truncate(if wanted.is_empty() {
+            NAMES_SHOWN
+        } else {
+            SIMILAR_SHOWN
+        });
+        Ok(found.into_iter().map(|(_, hint)| hint).collect())
+    }
+
+    pub fn hints_text(&mut self, source: Id, scan: Option<u32>, like: &str) -> Result<String> {
+        let hints = self.hints(source, scan, like)?;
+        let counted = |hint: &Hint| format!("{} {}×", hint.word, hint.records);
+        let mut out = String::new();
+        if hints.is_empty() {
+            let _ = writeln!(out, "nothing similar was read in {source} so far");
+        } else if like.trim().is_empty() {
+            let names: Vec<String> = hints.iter().map(counted).collect();
+            let _ = writeln!(out, "names in {source}: {}", names.join(", "));
+        } else {
+            for hint in &hints {
+                let places = hint.places.iter();
+                let places: Vec<String> = places
+                    .map(|p| format!("{} scan {}", p.record, p.scan))
                     .collect();
-                let _ = writeln!(
-                    out,
-                    "{} {}× · {}",
-                    word.word,
-                    word.seen.len(),
-                    places.join(", ")
-                );
-            }
-            if out.is_empty() {
-                let _ = writeln!(out, "nothing similar was read in {source} so far");
+                let _ = writeln!(out, "{} · {}", counted(hint), places.join(", "));
             }
         }
         out.push_str("This helps to compare letters with `view`. It is no evidence: what is written may be somebody new.\n");

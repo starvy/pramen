@@ -510,6 +510,34 @@ async fn agents_can_use_mcp_over_http() {
     assert!(applied.contains("suggestion 1"), "{applied}");
 }
 
+#[tokio::test]
+async fn readers_help_each_other() {
+    let site = site().await;
+    let post = async |path: &str, body: Value| {
+        let headers = [("content-type", "application/json"), ("x-pramen", "1")];
+        let uri = format!("/api/v1{path}");
+        let (status, text) =
+            send_body(&site, "POST", &uri, &headers, body.to_string().into()).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let scans = json!({"from": 40, "to": 60, "count": 2});
+    let first = post("/sources/S1/reservations", scans.clone()).await;
+    assert_eq!(first["scans"], json!([40, 41]));
+    let second = post("/sources/S1/reservations", scans).await;
+    assert_eq!(second["scans"], json!([42, 43]));
+    assert_eq!(second["busy"][0]["scan"], 40);
+
+    let entry = post("/records/reservations", json!({})).await;
+    assert_eq!(entry[0]["id"], "R1");
+    assert!(!entry.to_string().contains("Now"), "{entry}");
+    let text = json!({"text": "Joannes, pater Wenceslaus Nowatny, patrinus Petrus Dworzak"});
+    let compared = post("/records/R1/readings", text).await;
+    assert_eq!(compared["differences"][0]["second"], "Nowatny");
+    let (_, hints) = send(&site, "GET", "/api/v1/sources/S1/hints?like=Dworzack", &[]).await;
+    assert!(hints.contains("\"Dworzak\""), "{hints}");
+}
+
 /// Every address in the description answers, and in the way it says it is called.
 #[tokio::test]
 async fn the_description_fits_the_api() {
@@ -517,7 +545,10 @@ async fn the_description_fits_the_api() {
     let (status, text) = send(&site, "GET", "/api/v1/openapi.json", &[("cookie", "")]).await;
     assert_eq!(status, StatusCode::OK);
     let description: Value = serde_json::from_str(&text).unwrap();
-    let source = include_str!("../src/api.rs");
+    let source = concat!(
+        include_str!("../src/api.rs"),
+        include_str!("../src/reading.rs")
+    );
     let paths = description["paths"].as_object().unwrap();
     for (path, methods) in paths {
         assert!(

@@ -36,7 +36,7 @@ pub use entries::Entry;
 pub use pramen_core::paging::Location;
 pub use pramen_store::{StoreError, Token};
 pub use presence::{Act, Presence};
-pub use reading::Reserved;
+pub use reading::{Busy, Example, Hint, Reserved};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {

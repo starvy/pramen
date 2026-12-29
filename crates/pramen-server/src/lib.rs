@@ -8,6 +8,7 @@ mod auth;
 mod error;
 mod events;
 mod media;
+mod reading;
 mod ui;
 
 use std::{

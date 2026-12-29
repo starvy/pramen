@@ -107,6 +107,125 @@
         }
       }
     },
+    "/sources/{id}/reservations": {
+      "post": {
+        "summary": "Get scans to read that nobody else is reading, for an hour or until a lookup covers them",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["from", "to"],
+                "properties": { "from": { "type": "integer" }, "to": { "type": "integer" }, "count": { "type": "integer", "default": 5, "maximum": 20 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Your scans, and those in that part which others are reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scans": { "type": "array", "items": { "type": "integer" } },
+                    "busy": { "type": "array", "items": { "type": "object", "properties": { "scan": { "type": "integer" }, "by": { "type": "string" } } } }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/sources/{id}/hints": {
+      "get": {
+        "summary": "Words read without doubt in a source, to compare with one that is hard to read",
+        "parameters": [
+          { "$ref": "#/components/parameters/Id" },
+          { "name": "like", "in": "query", "description": "The word as far as it can be read. Without it: the names in the source.", "schema": { "type": "string", "default": "" } },
+          { "name": "scan", "in": "query", "description": "Scan you are reading; places near it come first.", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Similar words, the most similar first, with how many records have them and where to see them. No evidence of what is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "word": { "type": "string" },
+                      "records": { "type": "integer" },
+                      "places": { "type": "array", "items": { "type": "object", "properties": { "record": { "$ref": "#/components/schemas/Id" }, "scan": { "type": "integer" } } } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/records/reservations": {
+      "post": {
+        "summary": "Get entries that need a second reading, those first on which most depends",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "properties": { "count": { "type": "integer", "default": 1, "maximum": 5 } } } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Entries without anything that was read in them. Read them from the picture before you ask for the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": { "id": { "$ref": "#/components/schemas/Id" }, "kind": { "type": "string" }, "source": { "$ref": "#/components/schemas/Id" }, "language": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/records/{id}/readings": {
+      "post": {
+        "summary": "Hand in a second reading of an entry",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string" } } } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Where it differs from the transcription, without case, accents and punctuation. `suggestion` is there if it waits for a person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "differences": { "type": "array", "items": { "type": "object", "properties": { "first": { "type": "string" }, "second": { "type": "string" }, "after": { "type": "string" } } } },
+                    "suggestion": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/changes": {
       "get": {
         "summary": "Who changed what and why, newest first",

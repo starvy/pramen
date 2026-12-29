@@ -680,7 +680,7 @@ fn readers_do_not_get_in_each_others_way() {
     );
     let theirs = other.reserve(id("S1"), 41..=60, 2).unwrap();
     assert_eq!(theirs.scans, [43, 44]);
-    assert_eq!(theirs.busy[0], (41, "tester".to_owned()));
+    assert_eq!((theirs.busy[0].scan, &*theirs.busy[0].by), (41, "tester"));
     // The example was read for something else already, which is worth knowing but no reason to skip it.
     let text = other.reserve_text(id("S1"), 45..=45, 1).unwrap();
     assert!(

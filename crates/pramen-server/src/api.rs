@@ -23,7 +23,7 @@ use crate::{
     App,
     auth::By,
     error::{Body, Path, Problem, Query},
-    events,
+    events, reading,
 };
 
 /// Large enough for a scan or the best phone camera.
@@ -31,7 +31,7 @@ const LARGEST_FILE: usize = 64 * 1024 * 1024;
 /// Most entries of a list in one answer.
 const MOST: u32 = 500;
 
-type Answer<T> = Result<Json<T>, Problem>;
+pub type Answer<T> = Result<Json<T>, Problem>;
 
 pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
     Router::new()
@@ -52,6 +52,7 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
             "/files",
             post(upload).layer(DefaultBodyLimit::max(LARGEST_FILE)),
         )
+        .merge(reading::routes())
         .route("/guide", get(the_guide))
         .route("/setup", get(setup))
         .route(
