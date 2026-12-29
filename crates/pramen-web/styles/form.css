@@ -39,6 +39,13 @@
 .chip button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; background: none; border: 0; color: var(--soft); }
 .chip svg { width: 0.9rem; }
 
+.named-rows { gap: 0.75rem; }
+.named-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 1rem; align-items: start; padding: 0.9rem 1rem 0.4rem; background: var(--card); border: 1px solid var(--rule); border-radius: 0.4rem; }
+.named-row .quiet-button, .named-rows > .quiet-button { justify-self: start; margin-left: -0.8rem; }
+.entry-pictures { display: grid; justify-items: start; gap: 0.5rem; }
+.entry-pictures:empty { display: none; }
+.entry-pictures img { display: block; max-width: 100%; max-height: 60vh; margin-bottom: 0.4rem; border-radius: 3px; }
+
 .hint { font-size: var(--small); color: var(--soft); }
 .options + .hint { margin-top: -0.6rem; }
 .problem { padding: 0.8rem 1rem; background: #fbeadb; border-radius: 0.4rem; }
@@ -65,7 +72,7 @@
 
 @media (max-width: 45rem) {
   .form { padding: 1rem; }
-  .side-by-side { grid-template-columns: minmax(0, 1fr); }
+  .side-by-side, .named-row { grid-template-columns: minmax(0, 1fr); }
   .entry > .form:first-child { margin: 3rem 0 0; }
   /* smaller text makes phones zoom into the field */
   .field :is(input, select, textarea) { font-size: 1.0625rem; }

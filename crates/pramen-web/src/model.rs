@@ -220,6 +220,11 @@ pub fn picture_url(id: Id) -> String {
     format!("media/files/{id}?side=1200")
 }
 
+/// One image of a record: the entry alone.
+pub fn part_url(record: Id, n: usize) -> String {
+    format!("media/records/{record}/{n}")
+}
+
 pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
     let r = project.record(id)?;
     let part = |(n, part): (usize, &pramen_core::model::Part)| {
@@ -234,7 +239,7 @@ pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
                 || file.map(|(_, f)| f.title.clone()).unwrap_or_default(),
                 |scan| text::scans(&[[scan, scan]]),
             ),
-            image: format!("media/records/{id}/{n}"),
+            image: part_url(id, n),
             page: part.region.is_some().then_some(whole),
         })
     };
@@ -746,6 +751,56 @@ pub fn find_places(project: &Project, query: &str) -> Vec<Choice> {
                 .map(|id| project.place_path(id))
                 .unwrap_or_default(),
         })
+        .collect()
+}
+
+pub fn find_sources(project: &Project, query: &str) -> Vec<Choice> {
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
+    project
+        .sources()
+        .filter(|(_, s)| {
+            names_match(
+                query,
+                [&s.title, &s.repository, &s.call_number].map(String::as_str),
+            )
+        })
+        .take(OFFERED)
+        .map(|(id, s)| Choice {
+            id,
+            label: s.title.clone(),
+            detail: [&s.repository, &s.call_number]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", "),
+        })
+        .collect()
+}
+
+/// What is said about somebody without a record, in a few words each.
+pub fn unproven(project: &Project, person: Id) -> Vec<(Id, String)> {
+    let told = |c: &Claim| {
+        let other = c.other.map(|o| if o == person { c.person } else { o });
+        let place = c.place.and_then(|id| project.place(id));
+        let words = [
+            text::claim(c.kind).to_owned(),
+            other.map(|id| person_name(project, id)).unwrap_or_default(),
+            c.value.clone(),
+            c.date.map(text::date).unwrap_or_default(),
+            place.map(|p| p.name.clone()).unwrap_or_default(),
+        ];
+        let words: Vec<String> = words.into_iter().filter(|w| !w.is_empty()).collect();
+        words.join(" ")
+    };
+    let claims = project.claims_about(person).into_iter();
+    claims
+        .filter(|(_, c)| c.records.is_empty() && c.certainty != Certainty::Refuted)
+        // Whose child somebody is belongs to the child.
+        .filter(|(_, c)| c.kind != ClaimKind::Parent || c.person == person)
+        .map(|(id, c)| (id, told(c)))
         .collect()
 }
 

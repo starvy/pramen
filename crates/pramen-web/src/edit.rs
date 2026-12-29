@@ -2,7 +2,7 @@
 
 use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Op,
-    model::{Certainty, Claim, File, Parentage, Sex},
+    model::{Certainty, Claim, File, Parentage, Record, Sex, Source},
 };
 use serde_json::{Map, Value, json};
 
@@ -104,6 +104,62 @@ pub fn claim(before: Option<(Id, &Claim)>, claim: Claim, place: Option<&Pick>) -
         }
     }
     ops
+}
+
+/// A record as filled in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Written {
+    /// Its `source` says nothing; the one below does.
+    pub record: Record,
+    pub source: Pick,
+    /// What is known of the source if it is new.
+    pub about: Source,
+}
+
+/// Stores a record, new or as it was `before`, together with its source.
+pub fn record(before: Option<(Id, &Record)>, written: &Written) -> Vec<Op> {
+    let mut ops = Vec::new();
+    let mut after = Entity::Record(written.record.clone()).to_json();
+    after["source"] = match &written.source {
+        Pick::Known(id) => json!(id),
+        Pick::New(title) => {
+            let source = Source {
+                title: title.trim().to_owned(),
+                ..written.about.clone()
+            };
+            let data = Entity::Source(source).to_json();
+            ops.push(create(Kind::Source, Some("$source"), data));
+            json!("$source")
+        }
+    };
+    match before {
+        None => ops.push(create(Kind::Record, Some("$record"), after)),
+        Some((id, before)) => {
+            let before = Entity::Record(before.clone()).to_json();
+            ops.extend(update(id, &before, &after));
+        }
+    }
+    ops
+}
+
+/// Lets a fact rest on the new record in the same batch, and be as sure as the record makes it.
+pub fn prove(id: Id, claim: &Claim, certainty: Option<Certainty>) -> Op {
+    let mut set = Map::new();
+    if let Some(certainty) = certainty.filter(|c| *c != claim.certainty) {
+        set.insert("certainty".to_owned(), json!(certainty));
+    }
+    // The form put this there itself, and it is no longer how we know.
+    if claim.note.trim() == crate::text::FROM_MEMORY {
+        set.insert("note".to_owned(), Value::Null);
+    }
+    let mut add = Map::new();
+    add.insert("records".to_owned(), json!(["$record"]));
+    Op::Update {
+        id: id.to_string(),
+        set,
+        add,
+        rev: None,
+    }
 }
 
 /// Oneself, both parents and all grandparents.
@@ -364,6 +420,56 @@ mod tests {
         );
         assert!(same.is_empty());
         assert_eq!(touched(&ops), [birth.0]);
+    }
+
+    #[test]
+    fn a_record_comes_with_its_source_and_proves_facts() {
+        let mut project = project();
+        let link = project.birth_parents(id("P3"))[0].1;
+        let before = Claim {
+            note: crate::text::FROM_MEMORY.to_owned(),
+            ..project.claim(link).unwrap().clone()
+        };
+        let mut record = project.record(id("R1")).unwrap().clone();
+        record.title = "Baptism of Eva".to_owned();
+        let written = Written {
+            record,
+            source: Pick::New(" Births of Kunov ".to_owned()),
+            about: Source {
+                call_number: "12-7".to_owned(),
+                ..Source::default()
+            },
+        };
+        let mut ops = super::record(None, &written);
+        ops.push(prove(link, &before, Some(Certainty::Certain)));
+        run(&mut project, 100, &ops);
+        let source = project.source(id("S101")).unwrap();
+        assert_eq!(
+            (source.title.as_str(), source.call_number.as_str()),
+            ("Births of Kunov", "12-7")
+        );
+        assert_eq!(project.record(id("R101")).unwrap().source, id("S101"));
+        let proven = project.claim(link).unwrap();
+        assert_eq!(
+            (
+                proven.certainty,
+                proven.records.as_slice(),
+                proven.note.as_str()
+            ),
+            (Certainty::Certain, [id("R101")].as_slice(), "")
+        );
+
+        // Another source is a change of the record alone.
+        let before = project.record(id("R101")).unwrap().clone();
+        let moved = Written {
+            record: before.clone(),
+            source: Pick::Known(id("S1")),
+            about: Source::default(),
+        };
+        assert_eq!(
+            serde_json::to_value(super::record(Some((id("R101"), &before)), &moved)).unwrap(),
+            json!([{"op": "update", "id": "R101", "set": {"source": "S1"}}])
+        );
     }
 
     #[test]

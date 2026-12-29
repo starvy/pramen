@@ -36,6 +36,11 @@
 .is-possible { color: var(--possible); }
 .is-refuted { color: var(--refuted); }
 
+button.unproven { position: relative; background: none; font-family: inherit; }
+button.unproven:enabled { cursor: pointer; }
+button.unproven:enabled:hover { color: var(--ink); border-style: solid; }
+/* as large as a finger, as small as a remark */
+button.unproven::after { content: ''; position: absolute; inset: -0.6rem -0.3rem; }
 .unproven { margin-left: 0.25rem; padding: 0 0.5em; font-size: 0.875rem; color: var(--soft); border: 1px dashed #a3967f; border-radius: 0.25rem; white-space: nowrap; }
 .relatives { display: grid; gap: 0.35rem; }
 .linked { display: flex; align-items: center; gap: 0.5rem; }

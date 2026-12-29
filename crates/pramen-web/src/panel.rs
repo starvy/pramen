@@ -16,6 +16,7 @@ use crate::{
         Audience, Badge, Citation, Files, Links, Lookups, PersonLink, Picture, PlaceName,
         RecordBody, RecordList, prose,
     },
+    research::{RecordForm, SourceForm},
     route::{Page, Route, href},
     text,
 };
@@ -65,12 +66,12 @@ fn entry(state: State, id: Id) -> AnyView {
                 let users = model::people_of(p, lines, id);
                 model::record(p, lines, id).map(|r| (r, users))
             },
-            |(record, users)| record_view(record, users).into_any(),
+            move |(record, users)| record_view(state, record, users).into_any(),
         ),
         Kind::Source => follow(
             state,
             move |p, lines| model::source(p, lines, id),
-            |s| source_view(s).into_any(),
+            move |s| source_view(state, s).into_any(),
         ),
         Kind::Place => {
             let at = move || state.with(|p| p.place(id).and_then(|p| p.at));
@@ -242,6 +243,9 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
             {claims(text::WORK_AND_PLACES, p.work, claim)}
             <div class="add-fact">
                 {adding(state, id, What::NewFact, text::ADD_FACT, move || view! { <FactForm person=id /> }.into_any())}
+                {adding(state, id, What::NewRecord(None), text::RECORD, move || view! {
+                    <RecordForm record=None person=Some(id) fact=None />
+                }.into_any())}
             </div>
             <section>
                 <h2>{text::FAMILY}</h2>
@@ -326,24 +330,35 @@ fn statement(c: &ClaimView) -> impl IntoView + use<> {
 fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
     let id = c.id;
     let refuted = c.certainty == Certainty::Refuted;
+    let shown = move || {
+        let c = c.clone();
+        let form = move || view! { <RecordForm record=None person=Some(on) fact=Some(id) /> };
+        let said = move || said(state, on, c.clone()).into_any();
+        or_form(state, on, What::NewRecord(Some(id)), said, move || {
+            form().into_any()
+        })
+        .into_any()
+    };
     view! {
         <li class="claim" class:refuted=refuted>
             {or_form(
                 state,
                 on,
                 What::Fact(id),
-                move || said(on, c.clone()).into_any(),
+                shown,
                 move || view! { <FactForm person=on claim=id /> }.into_any(),
             )}
         </li>
     }
 }
 
-fn said(on: Id, c: ClaimView) -> impl IntoView {
+fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
     let refuted = c.certainty == Certainty::Refuted;
     let is_parent = c.kind == pramen_core::model::ClaimKind::Parent;
     let bare = c.records.is_empty();
     let edit = format!("{}: {}", text::EDIT, text::claim(c.kind));
+    let prove = text::add_record_for(text::claim(c.kind));
+    let id = c.id;
     view! {
             {(!is_parent).then(|| view! { <span class="what">{text::claim(c.kind)}</span> })}
             <div>
@@ -352,7 +367,17 @@ fn said(on: Id, c: ClaimView) -> impl IntoView {
                     " "
                     <Badge certainty=c.certainty />
                     " "
-                    {(bare && !refuted).then(|| view! { <span class="unproven" title=text::NO_RECORD_HELP>{text::NO_RECORD}</span> })}
+                    {(bare && !refuted).then(|| view! {
+                        <button
+                            class="unproven"
+                            title=text::NO_RECORD_HELP
+                            aria-label=prove
+                            disabled=move || state.open.with(Option::is_some)
+                            on:click=move |_| state.open_form(on, What::NewRecord(Some(id)))
+                        >
+                            {text::NO_RECORD}
+                        </button>
+                    })}
                     " "
                     <Audience of=c.audience />
                 </p>
@@ -435,8 +460,22 @@ fn children(state: State, on: Id, list: Vec<ChildView>) -> Option<impl IntoView>
     })
 }
 
-fn record_view(record: model::RecordView, users: Vec<Relative>) -> impl IntoView {
-    let over = view! { <p class="over">{text::record(record.kind)}</p> };
+fn record_view(state: State, record: model::RecordView, users: Vec<Relative>) -> impl IntoView {
+    let id = record.id;
+    let form = move || view! { <RecordForm record=Some(id) person=None fact=None /> }.into_any();
+    let shown = move || record_entry(record.clone(), users.clone()).into_any();
+    view! {
+        <article class=format!("entry {}", Line::Outside.class())>
+            {or_form(state, id, What::Entry, shown, form)}
+        </article>
+    }
+}
+
+fn record_entry(record: model::RecordView, users: Vec<Relative>) -> impl IntoView {
+    let over = view! {
+        <EditButton on=record.id what=What::Entry label=text::edit(&record.title) />
+        <p class="over">{text::record(record.kind)}</p>
+    };
     let written = (!record.date_text.is_empty()).then(|| text::as_written(&record.date_text));
     let date: Vec<String> = record
         .date
@@ -449,21 +488,37 @@ fn record_view(record: model::RecordView, users: Vec<Relative>) -> impl IntoView
         <Audience of=record.audience.clone() />
     };
     view! {
+        {heading(over, record.title.clone(), under)}
+        <RecordBody record />
+        {relatives(text::CONCERNS, users)}
+    }
+}
+
+fn source_view(state: State, s: SourceView) -> impl IntoView {
+    let id = s.source.id;
+    let head = s.clone();
+    let form = move || view! { <SourceForm id /> }.into_any();
+    view! {
         <article class=format!("entry {}", Line::Outside.class())>
-            {heading(over, record.title.clone(), under)}
-            <RecordBody record />
-            {relatives(text::CONCERNS, users)}
+            {or_form(state, id, What::Entry, move || source_heading(head.clone()).into_any(), form)}
+            {(!s.records.is_empty()).then(|| view! {
+                <section><h2>{text::RECORDS}</h2><RecordList records=s.records /></section>
+            })}
+            <Lookups lookups=s.lookups />
         </article>
     }
 }
 
-fn source_view(s: SourceView) -> impl IntoView {
+fn source_heading(s: SourceView) -> impl IntoView {
     let place = [s.source.repository, s.source.call_number]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(", ");
-    let over = view! { <p class="over">{text::quality(s.source.quality)}</p> };
+    let over = view! {
+        <EditButton on=s.source.id what=What::Entry label=text::edit(&s.source.title) />
+        <p class="over">{text::quality(s.source.quality)}</p>
+    };
     let under = view! {
         {line("lifespan", s.date.map(text::date).unwrap_or_default())}
         {line("relation", place)}
@@ -474,15 +529,7 @@ fn source_view(s: SourceView) -> impl IntoView {
             <p class="act"><a href=s.source.url target="_blank" rel="noreferrer noopener">{text::OPEN_SOURCE}</a></p>
         })}
     };
-    view! {
-        <article class=format!("entry {}", Line::Outside.class())>
-            {heading(over, s.source.title, under)}
-            {(!s.records.is_empty()).then(|| view! {
-                <section><h2>{text::RECORDS}</h2><RecordList records=s.records /></section>
-            })}
-            <Lookups lookups=s.lookups />
-        </article>
-    }
+    heading(over, s.source.title, under)
 }
 
 /// Places in one line.

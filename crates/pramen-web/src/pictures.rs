@@ -12,7 +12,7 @@ use crate::{
     app::State,
     edit::{self, Pick},
     editor::What,
-    form::{DateText, Form, Frame, Picker, Text, date_of},
+    form::{Chip, DateText, Form, Frame, Picker, Text, date_of},
     model::{self, find_people, find_places},
     record::Picture,
     text,
@@ -45,7 +45,7 @@ pub fn Uploader(person: Id) -> impl IntoView {
                     let name = state.with_untracked(|p| model::person_name(p, person));
                     text::photo_of(&name)
                 });
-                match api::upload(file, &title, person).await {
+                match api::upload(file, &title, Some(person)).await {
                     Ok(stored) => {
                         numbers.extend(stored.number);
                         last = Some(stored.id);
@@ -114,7 +114,7 @@ const MADE_UP: [&str; 9] = [
 ];
 
 /// A title from the name of a file, unless a camera made it up.
-fn title_of(file: &str) -> Option<String> {
+pub fn title_of(file: &str) -> Option<String> {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let words: Vec<&str> = stem
         .split(|c: char| c == '_' || c == '-' || c.is_whitespace())
@@ -238,19 +238,8 @@ pub fn MarksForm(id: Id) -> impl IntoView {
             <ul class="chosen">
                 {move || people.get().into_iter().map(|d| {
                     let label = name(d.person);
-                    let drop = text::take_out(&label);
-                    let take_out = move |_| {
-                        people.update(|all| all.retain(|other| other.person != d.person));
-                        state.typed.set(true);
-                    };
-                    view! {
-                        <li class="chip">
-                            {label}
-                            <button type="button" aria-label=drop.clone() title=drop on:click=take_out>
-                                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
-                            </button>
-                        </li>
-                    }
+                    let take_out = move |()| people.update(|all| all.retain(|other| other.person != d.person));
+                    view! { <li><Chip label drop=take_out /></li> }
                 }).collect_view()}
             </ul>
         </Frame>

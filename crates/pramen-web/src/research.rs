@@ -1,0 +1,517 @@
+//! Entering what one has read: a record with its source, and what it proves.
+
+use leptos::prelude::*;
+use pramen_core::{
+    Entity, Id, Kind,
+    model::{Certainty, ClaimKind, Mention, Part, Quality, Record, RecordKind, Source},
+};
+use web_sys::{DragEvent, FileList, HtmlInputElement};
+
+use crate::{
+    app::State,
+    edit::{self, Pick, Written},
+    form::{Checks, Chip, DateText, Form, Frame, Options, Picker, Select, Several, Text, date_of},
+    model::{self, find_people, find_places, find_sources},
+    pictures::title_of,
+    record::Picture,
+    text,
+};
+
+const KINDS: [RecordKind; 18] = [
+    RecordKind::Birth,
+    RecordKind::Marriage,
+    RecordKind::Death,
+    RecordKind::Census,
+    RecordKind::Land,
+    RecordKind::Military,
+    RecordKind::Tax,
+    RecordKind::Court,
+    RecordKind::Probate,
+    RecordKind::Migration,
+    RecordKind::Directory,
+    RecordKind::Newspaper,
+    RecordKind::Index,
+    RecordKind::Photo,
+    RecordKind::Letter,
+    RecordKind::Testimony,
+    RecordKind::Report,
+    RecordKind::Other,
+];
+
+/// Languages offered for a transcription, by their codes.
+const LANGUAGES: [&str; 21] = [
+    "cs", "da", "de", "en", "es", "fr", "he", "hr", "hu", "it", "la", "nl", "no", "pl", "pt", "ru",
+    "sk", "sl", "sv", "uk", "yi",
+];
+
+/// The record that most often proves a fact of this kind.
+const fn usual(kind: ClaimKind) -> RecordKind {
+    match kind {
+        ClaimKind::Birth | ClaimKind::Baptism | ClaimKind::Parent => RecordKind::Birth,
+        ClaimKind::Marriage | ClaimKind::Divorce | ClaimKind::Partner => RecordKind::Marriage,
+        ClaimKind::Death | ClaimKind::Burial => RecordKind::Death,
+        ClaimKind::Residence => RecordKind::Census,
+        ClaimKind::Military => RecordKind::Military,
+        _ => RecordKind::Other,
+    }
+}
+
+/// Somebody a record names, as they are being filled in.
+#[derive(Debug, Clone, Copy)]
+struct Row {
+    key: usize,
+    name: RwSignal<String>,
+    role: RwSignal<String>,
+    person: RwSignal<Option<Pick>>,
+    detail: RwSignal<String>,
+}
+
+impl Row {
+    fn new(key: usize, mention: Mention) -> Self {
+        Self {
+            key,
+            name: RwSignal::new(mention.name),
+            role: RwSignal::new(mention.role),
+            person: RwSignal::new(mention.person.map(Pick::Known)),
+            detail: RwSignal::new(mention.detail),
+        }
+    }
+
+    /// Whoever is chosen from the tree and has no name of their own in the record gets that of the tree.
+    fn mention(self, state: State) -> Mention {
+        let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
+        let person = match self.person.get_untracked() {
+            Some(Pick::Known(id)) => Some(id),
+            _ => None,
+        };
+        let mut name = trimmed(self.name);
+        if let (true, Some(id)) = (name.is_empty(), person) {
+            name = state.with_untracked(|p| model::person_name(p, id));
+        }
+        Mention {
+            name,
+            role: trimmed(self.role),
+            person,
+            detail: trimmed(self.detail),
+        }
+    }
+}
+
+/// A new record about `person`, which may prove `fact`; or `record` to correct.
+#[component]
+#[allow(clippy::too_many_lines)] // one form, read from top to bottom
+pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> impl IntoView {
+    let state = expect_context::<State>();
+    let form = Form::new(state);
+    let base = form.base();
+    let before = record.and_then(|id| Some((id, base.record(id)?.clone())));
+    let known = before.as_ref().map(|(_, r)| r.clone());
+    let from = fact.and_then(|id| base.claim(id)).map(|c| usual(c.kind));
+    let known = known.unwrap_or_else(|| Record {
+        source: Id::new(Kind::Source, 0),
+        kind: from.unwrap_or(RecordKind::Birth),
+        title: String::new(),
+        date: None,
+        date_text: String::new(),
+        page: String::new(),
+        parts: Vec::new(),
+        url: String::new(),
+        language: String::new(),
+        transcription: String::new(),
+        readings: Vec::new(),
+        translations: std::collections::BTreeMap::default(),
+        summary: String::new(),
+        people: person
+            .iter()
+            .map(|id| Mention {
+                name: model::person_name(&base, *id),
+                person: Some(*id),
+                ..Mention::default()
+            })
+            .collect(),
+        doubts: String::new(),
+        visible_to: None,
+    });
+
+    let source = RwSignal::new(before.as_ref().map(|(_, r)| Pick::Known(r.source)));
+    let archive = RwSignal::new(String::new());
+    let shelf_mark = RwSignal::new(String::new());
+    let quality = RwSignal::new(Quality::Original);
+    let kind = RwSignal::new(known.kind);
+    let title = RwSignal::new(known.title.clone());
+    let date = RwSignal::new(known.date.map(text::date).unwrap_or_default());
+    let date_text = RwSignal::new(known.date_text.clone());
+    let page = RwSignal::new(known.page.clone());
+    let url = RwSignal::new(known.url.clone());
+    let words = RwSignal::new(known.transcription.clone());
+    let language = RwSignal::new(known.language.clone());
+    let summary = RwSignal::new(known.summary.clone());
+    let doubts = RwSignal::new(known.doubts.clone());
+    let parts: Vec<(usize, Part)> = known.parts.iter().cloned().enumerate().collect();
+    let parts = RwSignal::new(parts);
+    let files = RwSignal::new_local(Vec::<web_sys::File>::new());
+    let rows = known.people.iter().cloned().enumerate();
+    let rows = RwSignal::new(rows.map(|(n, m)| Row::new(n, m)).collect::<Vec<_>>());
+
+    let open = person.map(|id| model::unproven(&base, id));
+    let open = open.unwrap_or_default();
+    let proves = RwSignal::new(fact.into_iter().collect::<Vec<Id>>());
+    let certainty = RwSignal::new(None::<Certainty>);
+    let sure = [
+        None,
+        Some(Certainty::Certain),
+        Some(Certainty::Probable),
+        Some(Certainty::Possible),
+    ];
+    let sure = sure.map(|c| (c, c.map_or(text::LEAVE_AS_IS, text::certainty).to_owned()));
+
+    let heading = match &before {
+        Some((_, r)) => text::edit(&r.title),
+        None => text::RECORD.to_owned(),
+    };
+    let name = person.map(|id| model::person_name(&base, id));
+    let given = Signal::derive(move || {
+        let name = name.as_ref()?;
+        Some(text::record_about(kind.get(), name))
+    });
+    let languages: Vec<(String, String)> = std::iter::once("")
+        .chain(LANGUAGES)
+        .chain(Some(known.language.as_str()).filter(|l| !LANGUAGES.contains(l) && !l.is_empty()))
+        .map(|l| {
+            let name = if l.is_empty() {
+                text::NOT_KNOWN
+            } else {
+                text::language(l)
+            };
+            (l.to_owned(), name.to_owned())
+        })
+        .collect();
+
+    let edited = before.clone();
+    let save = move |()| {
+        let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
+        let Some(source) = source.get_untracked() else {
+            return form.refuse(text::NEEDS_SOURCE);
+        };
+        let Ok(date) = date_of(date) else {
+            return form.refuse(text::DATE_UNREADABLE);
+        };
+        let people: Vec<Mention> = rows
+            .get_untracked()
+            .into_iter()
+            .map(|row| row.mention(state))
+            .filter(|m| *m != Mention::default())
+            .collect();
+        if people.iter().any(|m| m.name.is_empty()) {
+            return form.refuse(text::NEEDS_WRITTEN_NAME);
+        }
+        let title = Some(trimmed(title)).filter(|t| !t.is_empty());
+        let Some(title) = title.or_else(|| given.get_untracked()) else {
+            return form.refuse(text::NEEDS_TITLE);
+        };
+        let mut written = Written {
+            record: Record {
+                kind: kind.get_untracked(),
+                date,
+                date_text: trimmed(date_text),
+                page: trimmed(page),
+                parts: parts.get_untracked().into_iter().map(|(_, p)| p).collect(),
+                url: trimmed(url),
+                language: language.get_untracked(),
+                transcription: trimmed(words),
+                summary: trimmed(summary),
+                people,
+                doubts: trimmed(doubts),
+                title,
+                ..known.clone()
+            },
+            source,
+            about: Source {
+                repository: trimmed(archive),
+                call_number: trimmed(shelf_mark),
+                quality: quality.get_untracked(),
+                ..Source::default()
+            },
+        };
+        let title = written.record.title.clone();
+        let reason = if edited.is_some() {
+            text::corrected(&title)
+        } else {
+            text::added(&title)
+        };
+        let files = files.get_untracked().into_iter();
+        let files = files.map(|file| {
+            let name = title_of(&file.name()).unwrap_or_else(|| title.clone());
+            (file, name)
+        });
+        let (edited, proves) = (edited.clone(), proves.get_untracked());
+        let ops = move |files: &[Id]| {
+            let new = files.iter().map(|id| Part {
+                file: Some(*id),
+                ..Part::default()
+            });
+            written.record.parts.extend(new);
+            let mut ops = edit::record(edited.as_ref().map(|(id, r)| (*id, r)), &written);
+            let base = form.base();
+            let facts = proves.into_iter();
+            let facts = facts.filter_map(|id| Some((id, base.claim(id)?)));
+            ops.extend(facts.map(|(id, c)| edit::prove(id, c, certainty.get_untracked())));
+            ops
+        };
+        form.save_with(files.collect(), ops, reason, |_| ());
+    };
+    let unused = record.filter(|id| base.referrers(*id).next().is_none());
+    let remove = unused.zip(before).map(|(id, (_, r))| {
+        let reason = text::removed_fact(&r.title);
+        let remove = move |()| form.save(vec![edit::delete(id)], reason.clone(), |_| ());
+        (text::REMOVE, Callback::new(remove))
+    });
+    let is_new = move || matches!(source.get(), Some(Pick::New(_)));
+    view! {
+        <Frame form title=heading save remove>
+            <Picker label=text::WHERE_WRITTEN value=source find=find_sources new=text::new_source unique=true />
+            <Show when=move || source.with(Option::is_none)>
+                <p class="hint">{text::WHERE_WRITTEN_HELP}</p>
+            </Show>
+            <Show when=is_new>
+                <div class="side-by-side">
+                    <Text label=text::ARCHIVE value=archive />
+                    <Text label=text::SHELF_MARK value=shelf_mark />
+                </div>
+                <QualityOptions value=quality />
+            </Show>
+            <div class="side-by-side">
+                <Select label=text::KIND_OF_RECORD options=KINDS.map(|k| (k, text::record(k).to_owned())).to_vec() value=kind />
+                <Text label=text::PAGE value=page />
+            </div>
+            <div class="side-by-side">
+                <DateText label=text::DATE value=date />
+                <Text label=text::DATE_WRITTEN value=date_text />
+            </div>
+            <Pictures record parts files />
+            <Text label=text::WORD_FOR_WORD value=words help=text::WORD_FOR_WORD_HELP rows=5 />
+            <details class="more">
+                <summary>{text::MORE_FIELDS}</summary>
+                <Select label=text::LANGUAGE options=languages value=language />
+                <Text label=text::SUMMARY value=summary rows=2 />
+                <Text label=text::DOUBTS value=doubts rows=2 />
+                <Text label=text::ADDRESS value=url />
+            </details>
+            <People rows />
+            <div class="field">
+                <Text label=text::TITLE value=title />
+                {move || given.get().filter(|_| title.with(|t| t.trim().is_empty())).map(|given| view! {
+                    <small>{text::title_left_empty(&given)}</small>
+                })}
+            </div>
+            {(!open.is_empty()).then(|| view! {
+                <Checks legend=text::PROVES options=open value=proves toggle=move |id| proves.update(|p| toggle(p, id)) />
+                <Show when=move || !proves.with(Vec::is_empty)>
+                    <Options legend=text::HOW_SURE_NOW options=sure.to_vec() value=certainty />
+                </Show>
+            })}
+        </Frame>
+    }
+}
+
+fn toggle(chosen: &mut Vec<Id>, id: Id) {
+    let count = chosen.len();
+    chosen.retain(|c| *c != id);
+    if chosen.len() == count {
+        chosen.push(id);
+    }
+}
+
+#[component]
+fn QualityOptions(value: RwSignal<Quality>) -> impl IntoView {
+    let options = [Quality::Original, Quality::Secondary, Quality::Oral];
+    let options = options.map(|q| (q, text::quality(q).to_owned()));
+    view! { <Options legend=text::QUALITY options=options.to_vec() value /> }
+}
+
+/// Everybody a record names.
+#[component]
+fn People(rows: RwSignal<Vec<Row>>) -> impl IntoView {
+    let state = expect_context::<State>();
+    // What a row holds lives as long as the form, not as long as the click that adds it.
+    let owner = Owner::current();
+    let add = move |_| {
+        let key = rows.with_untracked(|r| r.last().map_or(0, |r| r.key + 1));
+        let new = || Row::new(key, Mention::default());
+        let row = owner.as_ref().map_or_else(new, |owner| owner.with(new));
+        rows.update(|r| r.push(row));
+    };
+    view! {
+        <fieldset class="field named-rows">
+            <legend>{text::NAMED}</legend>
+            <small>{text::NAMED_HELP}</small>
+            <For each=move || rows.get() key=|row| row.key let:row>
+                <div class="named-row">
+                    <Text label=text::NAME_WRITTEN value=row.name />
+                    <Text label=text::ROLE_WRITTEN value=row.role />
+                    <Picker label=text::WHO_IN_TREE value=row.person find=find_people />
+                    <Text label=text::DETAIL_WRITTEN value=row.detail />
+                    <button
+                        class="quiet-button"
+                        type="button"
+                        aria-label=move || text::take_out(&row.name.get())
+                        on:click=move |_| {
+                            state.typed.set(true);
+                            rows.update(|r| r.retain(|other| other.key != row.key));
+                        }
+                    >
+                        {text::TAKE_OUT}
+                    </button>
+                </div>
+            </For>
+            <button class="quiet-button" type="button" on:click=add>{text::NAME_ANOTHER}</button>
+        </fieldset>
+    }
+}
+
+/// Where the entry can be seen: what is there already, and files that come in when the form is saved.
+#[component]
+fn Pictures(
+    record: Option<Id>,
+    parts: RwSignal<Vec<(usize, Part)>>,
+    files: RwSignal<Vec<web_sys::File>, LocalStorage>,
+) -> impl IntoView {
+    let state = expect_context::<State>();
+    let over = RwSignal::new(false);
+    let take = move |list: Option<FileList>| {
+        let Some(list) = list else {
+            return;
+        };
+        state.typed.set(true);
+        files.update(|files| files.extend((0..list.length()).filter_map(|n| list.get(n))));
+    };
+    let on_drop = move |e: DragEvent| {
+        e.prevent_default();
+        over.set(false);
+        take(e.data_transfer().and_then(|d| d.files()));
+    };
+    let there = move || {
+        parts
+            .get()
+            .into_iter()
+            .map(|(n, part)| {
+                let label = part.scan.map_or_else(
+                    || {
+                        let file = part
+                            .file
+                            .and_then(|id| state.with_untracked(|p| model::mention(p, id)));
+                        file.map(|l| l.label).unwrap_or_default()
+                    },
+                    |scan| text::scans(&[[scan, scan]]),
+                );
+                let picture = record.map(|id| {
+                    view! { <Picture src=model::part_url(id, n) alt=label.clone() /> }
+                });
+                let take_out = move |()| parts.update(|p| p.retain(|(m, _)| *m != n));
+                view! { <li>{picture}<Chip label drop=take_out /></li> }
+            })
+            .collect_view()
+    };
+    let coming = move || {
+        files
+            .get()
+            .into_iter()
+            .enumerate()
+            .map(|(n, file)| {
+                let take_out = move |()| {
+                    files.update(|f| {
+                        f.remove(n);
+                    });
+                };
+                view! { <li><Chip label=file.name() drop=take_out /></li> }
+            })
+            .collect_view()
+    };
+    view! {
+        <div class="field">
+            <span>{text::ENTRY_PICTURE}</span>
+            <ul class="entry-pictures">{there}{coming}</ul>
+            <label
+                class="uploader"
+                class:over=over
+                on:dragover=move |e| { e.prevent_default(); over.set(true); }
+                on:dragleave=move |_| over.set(false)
+                on:drop=on_drop
+            >
+                <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    on:change=move |e| {
+                        let input: HtmlInputElement = event_target(&e);
+                        take(input.files());
+                        input.set_value("");
+                    }
+                />
+                <span>{text::ADD_PICTURE}</span>
+            </label>
+        </div>
+    }
+}
+
+/// Corrects what is known about a source.
+#[component]
+pub fn SourceForm(id: Id) -> impl IntoView {
+    let form = Form::new(expect_context::<State>());
+    let base = form.base();
+    let before = base.source(id).cloned().unwrap_or_default();
+    let title = RwSignal::new(before.title.clone());
+    let archive = RwSignal::new(before.repository.clone());
+    let shelf_mark = RwSignal::new(before.call_number.clone());
+    let url = RwSignal::new(before.url.clone());
+    let quality = RwSignal::new(before.quality);
+    let date = RwSignal::new(before.date.map(text::date).unwrap_or_default());
+    let places = RwSignal::new(before.places.clone());
+    let rights = RwSignal::new(before.rights.clone());
+    let note = RwSignal::new(before.note.clone());
+    let heading = text::edit(&before.title);
+    let unused = base.referrers(id).next().is_none();
+    let removed = text::removed_fact(&before.title);
+    let remove = move |()| form.save(vec![edit::delete(id)], removed.clone(), |_| ());
+    let remove = unused.then(|| (text::REMOVE, Callback::new(remove)));
+    let save = move |()| {
+        let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
+        let Ok(date) = date_of(date) else {
+            return form.refuse(text::DATE_UNREADABLE);
+        };
+        let after = Source {
+            title: trimmed(title),
+            repository: trimmed(archive),
+            call_number: trimmed(shelf_mark),
+            url: trimmed(url),
+            quality: quality.get_untracked(),
+            date,
+            places: places.get_untracked(),
+            rights: trimmed(rights),
+            note: trimmed(note),
+            ..before.clone()
+        };
+        if after.title.is_empty() {
+            return form.refuse(text::NEEDS_TITLE);
+        }
+        let reason = text::corrected(&after.title);
+        let json = |s: Source| Entity::Source(s).to_json();
+        let op = edit::update(id, &json(before.clone()), &json(after));
+        form.save(op.into_iter().collect(), reason, |_| ());
+    };
+    view! {
+        <Frame form title=heading save remove>
+            <Text label=text::TITLE value=title />
+            <div class="side-by-side">
+                <Text label=text::ARCHIVE value=archive />
+                <Text label=text::SHELF_MARK value=shelf_mark />
+            </div>
+            <QualityOptions value=quality />
+            <DateText label=text::YEARS_COVERED value=date />
+            <Several label=text::PLACES_COVERED value=places find=find_places />
+            <Text label=text::ADDRESS value=url />
+            <Text label=text::WHO_MAY_USE value=rights />
+            <Text label=text::NOTE value=note rows=3 />
+        </Frame>
+    }
+}

@@ -23,6 +23,7 @@ mod pictures;
 mod presence;
 mod questions;
 mod record;
+mod research;
 mod route;
 mod search;
 mod stories;

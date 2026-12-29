@@ -11,8 +11,8 @@ use crate::{
     app::State,
     edit::{self, Kin, Pick, Role},
     form::{
-        Basis, BasisFields, DateText, Form, Frame, Options, ParentageOptions, Picker, SexOptions,
-        Text, date_of,
+        Basis, BasisFields, Checks, DateText, Form, Frame, Options, ParentageOptions, Picker,
+        Select, SexOptions, Text, date_of,
     },
     model::{self, find_people, find_places},
     text,
@@ -29,6 +29,8 @@ pub struct Open {
 pub enum What {
     /// The entry itself: name and note, or title and date.
     Entry,
+    /// A record that somebody types in, for this fact if it is known already.
+    NewRecord(Option<Id>),
     Fact(Id),
     NewFact,
     Relative(Role),
@@ -189,7 +191,12 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
         None => text::ADD_FACT.to_owned(),
     };
     let is_link = known.as_ref().is_some_and(|c| c.kind.is_link());
-    let kinds = move |kind: ClaimKind| known.is_none() || !kind.is_link();
+    let kinds = FACTS.into_iter();
+    let kinds = kinds.filter(|kind| known.is_none() || !kind.is_link());
+    let kinds = kinds.map(|k| (k, text::claim(k).to_owned())).collect();
+    let name_types: Vec<_> = std::iter::once((None, text::NOT_KNOWN.to_owned()))
+        .chain(NAME_TYPES.map(|t| (Some(t), text::name_type(t).to_owned())))
+        .collect();
 
     let edited = before.clone();
     let of = name.clone();
@@ -250,19 +257,7 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
     view! {
         <Frame form title save remove=remove>
             {(!is_link).then(|| view! {
-                <label class="field">
-                    <span>{text::WHAT}</span>
-                    <select on:change=move |e| {
-                        let chosen = event_target_value(&e);
-                        if let Some(chosen) = FACTS.into_iter().find(|k| k.as_str() == chosen) {
-                            kind.set(chosen);
-                        }
-                    }>
-                        {FACTS.into_iter().filter(|k| kinds(*k)).map(|k| view! {
-                            <option value=k.as_str() selected=kind.get_untracked() == k>{text::claim(k)}</option>
-                        }).collect_view()}
-                    </select>
-                </label>
+                <Select label=text::WHAT options=kinds value=kind />
             })}
             <Show when=move || claim.is_none() && kind.get().is_link()>
                 <Picker label=text::WITH value=other find=find_people />
@@ -271,18 +266,7 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
                 <Text label value />
             })}
             <Show when=move || is(ClaimKind::Name)>
-                <label class="field">
-                    <span>{text::NAME_KIND}</span>
-                    <select on:change=move |e| {
-                        let chosen = event_target_value(&e);
-                        name_type.set(NAME_TYPES.into_iter().find(|t| t.as_str() == chosen));
-                    }>
-                        <option value="">{text::NOT_KNOWN}</option>
-                        {NAME_TYPES.into_iter().map(|t| view! {
-                            <option value=t.as_str() selected=name_type.get_untracked() == Some(t)>{text::name_type(t)}</option>
-                        }).collect_view()}
-                    </select>
-                </label>
+                <Select label=text::NAME_KIND options=name_types.clone() value=name_type />
             </Show>
             <Show when=move || is(ClaimKind::Parent)>
                 <ParentageOptions value=parentage />
@@ -393,21 +377,12 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
                 <DateText label=text::DIED value=died />
             </Show>
             {(!around.is_empty()).then(|| view! {
-                <fieldset class="field options">
-                    <legend>{if role == Role::Child { text::OTHER_PARENT } else { text::SHARED_PARENTS }}</legend>
-                    <div>
-                        {around.into_iter().map(|(id, name)| view! {
-                            <label>
-                                <input
-                                    type="checkbox"
-                                    prop:checked=move || with.with(|w| w.contains(&id))
-                                    on:change=move |_| with.update(|w| toggle(w, id, role))
-                                />
-                                <span>{name}</span>
-                            </label>
-                        }).collect_view()}
-                    </div>
-                </fieldset>
+                <Checks
+                    legend=if role == Role::Child { text::OTHER_PARENT } else { text::SHARED_PARENTS }
+                    options=around
+                    value=with
+                    toggle=move |id| with.update(|w| toggle(w, id, role))
+                />
             })}
             {(role == Role::Partner).then(|| view! {
                 <Options legend=text::TOGETHER options=married_options.to_vec() value=married />

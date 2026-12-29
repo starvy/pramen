@@ -63,42 +63,46 @@ impl Form {
 
     /// Stores `ops`, offers to take them back, and closes the form. Whatever goes wrong, it stays open.
     pub fn save(self, ops: Vec<Op>, reason: String, then: impl FnOnce(Applied) + 'static) {
-        let state = self.state();
+        self.save_with(Vec::new(), move |_| ops, reason, then);
+    }
+
+    /// Like [`Self::save`] for operations about `files`, given with their titles, that come in first.
+    pub fn save_with(
+        self,
+        files: Vec<(web_sys::File, String)>,
+        ops: impl FnOnce(&[Id]) -> Vec<Op> + 'static,
+        reason: String,
+        then: impl FnOnce(Applied) + 'static,
+    ) {
         if self.busy.get_untracked() {
             return;
         }
-        if ops.is_empty() {
-            state.close_form();
-            return;
-        }
-        let base = self.base();
-        let seen = edit::touched(&ops)
-            .into_iter()
-            .map(|id| (id, base.revision(id)))
-            .collect();
+        let (state, base) = (self.state(), self.base());
         self.busy.set(true);
         self.problem.set(None);
         spawn_local(async move {
-            let result = api::apply(&ops, &reason, &seen).await;
+            let mut numbers = Vec::new();
+            let result = store(&files, ops, &reason, &base, &mut numbers).await;
             // The form may be gone by now.
             let _ = self.busy.try_set(false);
-            match result {
+            let failure = match result {
                 Ok(applied) => {
                     state.close_form();
-                    if let Some(number) = applied.number {
-                        state.saved(reason, vec![number]);
+                    if !numbers.is_empty() {
+                        state.saved(reason, numbers);
                     }
-                    then(applied);
+                    return applied.map_or((), then);
                 }
-                Err(Failure::Conflict { by, .. }) => {
-                    let _ = self.problem.try_set(Some(Problem::Conflict(by)));
-                }
-                Err(failure) => {
-                    let _ = self
-                        .problem
-                        .try_set(Some(Problem::Refused(failure.to_string())));
-                }
+                Err(failure) => failure,
+            };
+            // Without the rest nobody would find these files again.
+            for number in numbers.into_iter().rev() {
+                let _ = api::undo(number).await;
             }
+            let _ = self.problem.try_set(Some(match failure {
+                Failure::Conflict { by, .. } => Problem::Conflict(by),
+                failure => Problem::Refused(failure.to_string()),
+            }));
         });
     }
 
@@ -109,6 +113,36 @@ impl Form {
         }
         self.problem.set(None);
     }
+}
+
+/// Stores files, then the operations made from their ids. `numbers` gets every change set, also if a later
+/// step fails.
+async fn store(
+    files: &[(web_sys::File, String)],
+    ops: impl FnOnce(&[Id]) -> Vec<Op>,
+    reason: &str,
+    base: &Project,
+    numbers: &mut Vec<u32>,
+) -> Result<Option<Applied>, Failure> {
+    let mut ids = Vec::new();
+    for (file, title) in files {
+        let stored = api::upload(file, title, None).await;
+        let stored = stored.map_err(|failure| match failure {
+            Failure::Refused(why) => Failure::Refused(format!("{}: {why}", file.name())),
+            failure => failure,
+        })?;
+        numbers.extend(stored.number);
+        ids.push(stored.id);
+    }
+    let ops = ops(&ids);
+    if ops.is_empty() {
+        return Ok(None);
+    }
+    let seen = edit::touched(&ops).into_iter();
+    let seen = seen.map(|id| (id, base.revision(id))).collect();
+    let applied = api::apply(&ops, reason, &seen).await?;
+    numbers.extend(applied.number);
+    Ok(Some(applied))
 }
 
 /// The frame of a form: Enter saves, Escape leaves it unless something was typed.
@@ -276,10 +310,64 @@ fn next_id() -> usize {
     LAST.fetch_add(1, Ordering::Relaxed)
 }
 
+/// One of many answers.
+#[component]
+pub fn Select<T: Clone + PartialEq + Send + Sync + 'static>(
+    label: &'static str,
+    options: Vec<(T, String)>,
+    value: RwSignal<T>,
+) -> impl IntoView {
+    let now = value.get_untracked();
+    let listed = options.iter().map(|(option, label)| {
+        view! { <option selected=*option == now>{label.clone()}</option> }
+    });
+    let listed = listed.collect_view();
+    let choose = move |e| {
+        let select: web_sys::HtmlSelectElement = event_target(&e);
+        let chosen = usize::try_from(select.selected_index()).ok();
+        if let Some((option, _)) = chosen.and_then(|n| options.get(n)) {
+            value.set(option.clone());
+        }
+    };
+    view! {
+        <label class="field">
+            <span>{label}</span>
+            <select on:change=choose>{listed}</select>
+        </label>
+    }
+}
+
+/// Any of a few entities, all of them in sight.
+#[component]
+pub fn Checks(
+    legend: &'static str,
+    options: Vec<(Id, String)>,
+    value: RwSignal<Vec<Id>>,
+    #[prop(into)] toggle: Callback<Id>,
+) -> impl IntoView {
+    view! {
+        <fieldset class="field options">
+            <legend>{legend}</legend>
+            <div>
+                {options.into_iter().map(|(id, label)| view! {
+                    <label>
+                        <input
+                            type="checkbox"
+                            prop:checked=move || value.with(|v| v.contains(&id))
+                            on:change=move |_| toggle.run(id)
+                        />
+                        <span>{label}</span>
+                    </label>
+                }).collect_view()}
+            </div>
+        </fieldset>
+    }
+}
+
 /// One of a few answers, all of them in sight.
 #[component]
 pub fn Options<T: Copy + PartialEq + Send + Sync + 'static>(
-    legend: &'static str,
+    #[prop(into)] legend: String,
     options: Vec<(T, String)>,
     value: RwSignal<T>,
     /// Answers that cannot be chosen now.
@@ -402,14 +490,30 @@ pub fn Basis(
         <p class="hint">
             {move || if records.with(Vec::is_empty) { text::CERTAIN_NEEDS_RECORD } else { text::certainty_help(certainty.get()) }}
         </p>
-        <Records value=records />
+        <Records label=text::ADD_RECORD value=records />
         <Text label=text::HOW_KNOWN value=note rows=2 />
     }
 }
 
-/// Records something rests on, as a list that can be added to.
+/// Records, as long as there are any to choose.
 #[component]
-fn Records(value: RwSignal<Vec<Id>>) -> impl IntoView {
+pub fn Records(label: &'static str, value: RwSignal<Vec<Id>>) -> impl IntoView {
+    let state = expect_context::<State>();
+    let any = Memo::new(move |_| state.with(|p| p.records().next().is_some()));
+    view! {
+        <Show when=move || any.get()>
+            <Several label value find=model::find_records />
+        </Show>
+    }
+}
+
+/// Entities as a list that can be added to.
+#[component]
+pub fn Several(
+    label: &'static str,
+    value: RwSignal<Vec<Id>>,
+    find: fn(&Project, &str) -> Vec<Choice>,
+) -> impl IntoView {
     let state = expect_context::<State>();
     let picked = RwSignal::new(None::<Pick>);
     Effect::new(move |_| {
@@ -422,25 +526,35 @@ fn Records(value: RwSignal<Vec<Id>>) -> impl IntoView {
             picked.set(None);
         }
     });
-    let any = Memo::new(move |_| state.with(|p| p.records().next().is_some()));
     view! {
-        <Show when=move || any.get()>
+        <div class="field">
             <div class="chosen">
                 {move || value.get().into_iter().map(|id| {
                     let label = state.with(|p| model::mention(p, id)).map(|l| l.label).unwrap_or_default();
-                    let drop = text::take_out(&label);
-                    view! {
-                        <span class="chip">
-                            {label}
-                            <button type="button" aria-label=drop.clone() title=drop on:click=move |_| value.update(|v| v.retain(|r| *r != id))>
-                                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
-                            </button>
-                        </span>
-                    }
+                    view! { <Chip label drop=move |()| value.update(|v| v.retain(|r| *r != id)) /> }
                 }).collect_view()}
             </div>
-            <Picker label=text::ADD_RECORD value=picked find=model::find_records />
-        </Show>
+            <Picker label value=picked find />
+        </div>
+    }
+}
+
+/// Something chosen that can be taken out again.
+#[component]
+pub fn Chip(label: String, #[prop(into)] drop: Callback<()>) -> impl IntoView {
+    let state = expect_context::<State>();
+    let take_out = text::take_out(&label);
+    let take = move |_| {
+        state.typed.set(true);
+        drop.run(());
+    };
+    view! {
+        <span class="chip">
+            {label}
+            <button type="button" aria-label=take_out.clone() title=take_out on:click=take>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+            </button>
+        </span>
     }
 }
 

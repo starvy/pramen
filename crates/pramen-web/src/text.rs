@@ -174,7 +174,7 @@ pub const NEEDS_PARTNER: &str =
     "Choose whom. Somebody who is not in the tree yet can be added as a partner.";
 
 pub const TITLE: &str = "Title";
-pub const NEEDS_TITLE: &str = "Say what it shows first.";
+pub const NEEDS_TITLE: &str = "Give it a title first.";
 pub const RIGHTS_FROM: &str = "Where it comes from and who may use it";
 pub const ADD_PHOTOS: &str = "Drop photographs or documents here, or choose them";
 pub const WHO_IS_ON_IT: &str = "Who is on it?";
@@ -233,6 +233,41 @@ pub const NEEDS_REASON: &str =
     "Say how you know it, even if it is only “from memory”, or choose a record.";
 pub const ADD_RECORD: &str = "Records it rests on";
 pub const ALREADY_HERE: &str = "Already in the project";
+
+pub const RECORD: &str = "Add a record";
+pub const WHERE_WRITTEN: &str = "Where is it written?";
+pub const WHERE_WRITTEN_HELP: &str = "The register, book, newspaper or box of letters it comes from, such as “Births in Lhota 1890–1910”. Somebody who tells you something is a source too.";
+pub const NEEDS_SOURCE: &str = "Say where it is written first.";
+pub const ARCHIVE: &str = "Archive or owner";
+pub const SHELF_MARK: &str = "Shelf mark";
+pub const QUALITY: &str = "How close is it?";
+pub const YEARS_COVERED: &str = "Years it covers";
+pub const PLACES_COVERED: &str = "Places it covers";
+pub const ADDRESS: &str = "Address on the web";
+pub const WHO_MAY_USE: &str = "Who may use its pictures";
+pub const KIND_OF_RECORD: &str = "Kind of record";
+pub const DATE_WRITTEN: &str = "Date as written there";
+pub const PAGE: &str = "Page";
+pub const ENTRY_PICTURE: &str = "Picture of the entry";
+pub const ADD_PICTURE: &str = "Drop a picture or document here, or choose it";
+pub const WORD_FOR_WORD: &str = "Text, word for word";
+pub const WORD_FOR_WORD_HELP: &str =
+    "In its own spelling. (?) after a doubtful word, […] for what cannot be read.";
+pub const LANGUAGE: &str = "Language";
+pub const NAMED_HELP: &str =
+    "Also witnesses, godparents and neighbours, even if you do not know them yet.";
+pub const NAME_WRITTEN: &str = "Name as written";
+pub const ROLE_WRITTEN: &str = "Role, such as father";
+pub const WHO_IN_TREE: &str = "Who that is in the tree";
+pub const DETAIL_WRITTEN: &str = "Age, work, home";
+pub const TAKE_OUT: &str = "Take out";
+pub const NAME_ANOTHER: &str = "Name somebody else";
+pub const NEEDS_WRITTEN_NAME: &str =
+    "Somebody named in it has no name yet. Write it, or take them out.";
+pub const PROVES: &str = "What does it prove?";
+pub const HOW_SURE_NOW: &str = "How sure is that now?";
+pub const LEAVE_AS_IS: &str = "as before";
+pub const MORE_FIELDS: &str = "Language, plain words, doubts, address";
 
 pub const BORN: &str = "Born";
 pub const BORN_IN: &str = "Born in";
@@ -1008,6 +1043,29 @@ pub fn sibling_needs_parent(name: &str) -> String {
 
 pub fn new_place(name: &str) -> String {
     format!("{name} will be added as a new place.")
+}
+
+pub fn new_source(title: &str) -> String {
+    format!("“{title}” will be added as a new source.")
+}
+
+/// `Birth of Jan Novák`, for a record nobody gave a title.
+pub fn record_about(kind: RecordKind, name: &str) -> String {
+    let what = match kind {
+        RecordKind::Birth => "Birth of",
+        RecordKind::Marriage => "Marriage of",
+        RecordKind::Death => "Death of",
+        kind => return format!("{}: {name}", record(kind)),
+    };
+    format!("{what} {name}")
+}
+
+pub fn title_left_empty(title: &str) -> String {
+    format!("Left empty, it will be called “{title}”.")
+}
+
+pub fn add_record_for(fact: &str) -> String {
+    format!("{fact}: {NO_RECORD}. Add one")
 }
 
 pub fn new_person(name: &str) -> String {
