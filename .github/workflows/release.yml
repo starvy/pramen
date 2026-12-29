@@ -30,6 +30,7 @@ jobs:
     name: Package for ${{ matrix.runner }}
     needs: version
     strategy:
+      fail-fast: false
       matrix:
         # The oldest runners there are: programs built with a newer glibc do not start on Debian 12.
         runner: [ubuntu-22.04, ubuntu-22.04-arm]

@@ -4,10 +4,6 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
-### Changed
-
-- Whoever left no picture is a small stop on their line, filled when proven, instead of a circle with initials.
-
 ## [0.1.0] - 2026-12-29
 
 The first release.
