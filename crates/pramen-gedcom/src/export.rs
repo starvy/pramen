@@ -6,7 +6,7 @@ use std::{
 };
 
 use pramen_core::{
-    HistoricalDate, Id, Kind, Project, cite,
+    HistoricalDate, Id, Kind, PUBLIC, Project, cite,
     date::PartialDate,
     model::{
         Certainty, Claim, ClaimKind, NameType, Parentage, Person, Quality, Record, RecordKind, Sex,
@@ -32,8 +32,16 @@ pub struct Export {
     pub files: Vec<(String, Id)>,
 }
 
+/// Name of whoever has none because they may be alive.
+const LIVING: &str = "Living";
+
+/// Whether only some may see something, rather than everybody.
+fn is_limited(visible_to: Option<&Vec<String>>) -> bool {
+    visible_to.is_some_and(|groups| !groups.iter().any(|group| group == PUBLIC))
+}
+
 /// Writes everything in `project` that GEDCOM has a place for. What strangers should not see has to be gone
-/// from it before, see [`crate::without_living`].
+/// from it before, see [`Project::seen_by`]. People who are left without a name are called `Living`.
 pub fn export(project: &Project, options: Options) -> Export {
     let mut writer = Writer {
         project,
@@ -354,7 +362,7 @@ impl Writer<'_> {
             return;
         };
         self.line(0, &format!("@{id}@ INDI"), "");
-        if person.visible_to.is_some() {
+        if is_limited(person.visible_to.as_ref()) {
             self.keyword(1, "RESN", "CONFIDENTIAL");
         }
         self.names(id, person);
@@ -419,7 +427,11 @@ impl Writer<'_> {
         if person.name.contains('/') {
             self.changed("`/` in a name", "marks the surname in GEDCOM", id);
         }
-        let name = marked_name(&person.name, &person.surname);
+        let name = if person.name.is_empty() {
+            LIVING.to_owned()
+        } else {
+            marked_name(&person.name, &person.surname)
+        };
         self.line(1, "NAME", &name);
         self.text(2, "GIVN", &person.given);
         self.text(2, "SURN", &person.surname);
@@ -570,7 +582,7 @@ impl Writer<'_> {
         for (id, claim) in &claims {
             self.certainty(*id, claim);
             notes.push(self.readable(&claim.note));
-            if claim.visible_to.is_some() {
+            if is_limited(claim.visible_to.as_ref()) {
                 self.lost("who may see a link to a parent", "", *id);
             }
             if parentage == Parentage::Foster {
@@ -667,7 +679,7 @@ impl Writer<'_> {
         if let Some((family, _)) = family {
             self.line(2, "FAMC", &format!("@FAM{}@", family + 1));
         }
-        if claim.visible_to.is_some() {
+        if is_limited(claim.visible_to.as_ref()) {
             self.keyword(2, "RESN", "CONFIDENTIAL");
         }
         self.judgement(2, id, claim);
@@ -687,7 +699,7 @@ impl Writer<'_> {
     }
 
     fn certainty(&mut self, id: Id, claim: &Claim) {
-        // Claims about somebody living come without anything that could be judged.
+        // Links to somebody living come without anything that could be judged.
         if claim.certainty == Certainty::Probable
             && !(claim.records.is_empty() && claim.note.is_empty())
         {
@@ -894,7 +906,7 @@ impl Writer<'_> {
         for (id, file) in self.project.files() {
             let path = media_path(file);
             self.line(0, &format!("@{id}@ OBJE"), "");
-            if file.visible_to.is_some() {
+            if is_limited(file.visible_to.as_ref()) {
                 if self.version == Version::V7 {
                     self.line(1, "RESN", "CONFIDENTIAL");
                 } else {
@@ -943,7 +955,7 @@ impl Writer<'_> {
                 pramen_core::Entity::Record(_) if !self.cited.contains(&id) => {
                     ("record", "no claim or person refers to it")
                 }
-                pramen_core::Entity::Record(r) if r.visible_to.is_some() => {
+                pramen_core::Entity::Record(r) if is_limited(r.visible_to.as_ref()) => {
                     ("who may see a record", "it is written wherever it is cited")
                 }
                 pramen_core::Entity::Record(r) if r.parts.iter().any(|p| p.region.is_some()) => {

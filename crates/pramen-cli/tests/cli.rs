@@ -115,10 +115,17 @@ fn gedcom_in_and_out() {
     let (_, out, _) = run(&["history"]);
     assert!(out.contains("import"), "{out}");
 
+    let publish = r#"[{"op": "update", "id": "F1", "set": {"visible_to": ["public"]}}]"#;
+    let (ok, _, error) = pramen(
+        &project,
+        &["apply", "-", "--reason", "Our own photo"],
+        publish,
+    );
+    assert!(ok, "{error}");
     let (ok, out, error) = run(&["export", "--gedcom", &archive]);
     assert!(
         ok && out.contains("1 people who may be living")
-            && out.contains("reason: 1 claim\n")
+            && out.contains("reason: 1 person, 1 claim\n")
             && out.contains("1 file"),
         "{out}{error}"
     );

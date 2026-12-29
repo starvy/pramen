@@ -15,7 +15,6 @@ mod export;
 mod gedzip;
 mod import;
 mod labels;
-mod living;
 mod report;
 mod text;
 mod tree;
@@ -23,7 +22,6 @@ mod tree;
 pub use export::{Export, Options, export};
 pub use gedzip::{Gedzip, is_gedzip, media_path, paths, write_gedzip};
 pub use import::{Import, StoredFile, import};
-pub use living::without_living;
 pub use report::{Fate, Report};
 
 /// Longest text that is read, in bytes. Files of half a million people stay below it.

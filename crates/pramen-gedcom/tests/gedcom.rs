@@ -8,15 +8,13 @@ use std::{
 };
 
 use pramen_core::{
-    HistoricalDate, Id, Op, Project,
+    HistoricalDate, Id, Op, Project, Viewer,
     change::apply,
     date::PartialDate,
     model::{Certainty, ClaimKind, Parentage, Quality},
     project::Export as Plain,
 };
-use pramen_gedcom::{
-    Import, Options, ReadError, StoredFile, Version, export, import, without_living,
-};
+use pramen_gedcom::{Import, Options, ReadError, StoredFile, Version, export, import};
 
 const TODAY: PartialDate = PartialDate {
     year: 2026,
@@ -561,7 +559,7 @@ fn the_same_file_is_refused() {
 }
 
 #[test]
-fn the_living_are_only_called_living() {
+fn an_export_tells_no_more_than_the_public_may_know() {
     let mut project = project(
         r#"[
      {"op":"create","kind":"source","data":{"title":"Register"}},
@@ -582,33 +580,26 @@ fn the_living_are_only_called_living() {
     ]"#,
     );
     let year = |project: &Project| {
-        let (shown, hidden) = without_living(project, 2026);
-        (
-            export(
-                &shown,
-                Options {
-                    version: Version::V7,
-                    today: TODAY,
-                },
-            )
-            .text,
-            hidden,
-        )
+        let options = Options {
+            version: Version::V7,
+            today: TODAY,
+        };
+        export(&project.seen_by(&Viewer::Public { year: 2026 }), options).text
     };
-    let (text, hidden) = year(&project);
-    // Karel, his wife and his father without dates; the uncle has no date anybody may know.
-    assert_eq!(hidden, 3, "{text}");
+    project.root = Some(person(&project, "Karel Novák"));
+    let text = year(&project);
     for secret in ["Karel", "Petr", "Eva", "1980", "2005", "123"] {
         assert!(!text.contains(secret), "{secret}: {text}");
     }
-    // Josef was born too long ago, and his father before him; the shape of the tree stays.
+    // Josef was born too long ago, and his father before him; Karel and Petr hold the tree together.
     assert!(text.contains("Josef") && text.contains("Václav"));
-    assert_eq!(text.matches("1 NAME Living\n").count(), 3);
+    assert_eq!(text.matches("1 NAME Living\n").count(), 2);
     assert_eq!(text.matches("1 FAMC").count(), 3);
 
     let ops = r#"[{"op":"create","kind":"claim","data":{"person":"P1","kind":"death","date":"2020","certainty":"possible","note":"?"}}]"#;
     applied(&mut project, &serde_json::from_str::<Vec<Op>>(ops).unwrap());
-    assert!(year(&project).0.contains("Karel"));
+    // Perhaps dead is perhaps alive.
+    assert!(!year(&project).contains("Karel"));
 }
 
 /// Bits that mean something in some place.
@@ -697,7 +688,7 @@ fn no_input_panics() {
                 && encoding.is_none()
             {
                 applied(&mut project, &import.ops);
-                let (shown, _) = without_living(&project, 2026);
+                let shown = project.seen_by(&Viewer::Public { year: 2026 });
                 let version = if round % 2 == 0 {
                     Version::V7
                 } else {

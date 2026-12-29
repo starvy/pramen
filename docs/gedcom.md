@@ -31,7 +31,7 @@ The bytes decide about the encoding before the header does. "ANSI" is Windows-12
 
 ## Export
 
-Whoever may be living is only called `Living`, and what is limited to some readers is left out, unless the owner asks for `--everything`. `without_living` in `pramen-gedcom` is the only place that decides this.
+An export contains what a published website would ([ADR 9](adr/0009-what-the-public-sees.md)): whoever may be living is left out, or called `Living` where the tree needs them, and pictures need the owner's permission. With `--everything` it contains all there is.
 
 | pramen | GEDCOM |
 |---|---|

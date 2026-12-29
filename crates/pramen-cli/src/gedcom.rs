@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use clap::Args;
-use pramen_core::{Actor, ActorKind, Kind, date::PartialDate};
+use pramen_core::{Actor, ActorKind, Kind, Viewer, date::PartialDate};
 use pramen_engine::Engine;
 use pramen_gedcom::{Gedzip, MAX_TEXT, Options, Report, StoredFile, Version};
 use pramen_media::Media;
@@ -211,7 +211,8 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
     let (shown, hidden) = if args.everything {
         (project.into_owned(), 0)
     } else {
-        pramen_gedcom::without_living(&project, year)
+        let public = Viewer::Public { year };
+        (project.seen_by(&public), project.private(&public).len())
     };
     let export = pramen_gedcom::export(&shown, options);
     let archive = file
@@ -250,7 +251,7 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
     } else {
         let _ = writeln!(
             out,
-            "{hidden} people who may be living are only called `Living`; what only some may see is left out. --everything includes both"
+            "{hidden} people who may be living are left out or only called `Living`, and so are pictures and whatever else is not meant for the public, as on a website. --everything includes it all"
         );
         let gone = before.map(|(kind, n)| (kind, n.saturating_sub(shown.count(kind))));
         let gone = gone.into_iter().filter(|(_, n)| *n > 0);
