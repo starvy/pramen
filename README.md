@@ -10,7 +10,11 @@ An evidence-first genealogy engine for people who research together with AI agen
 - **People have the last word.** Agents write freely, but only suggest changes to what a person wrote or corrected.
 - **Local first.** A project is a folder with one SQLite file, its images and automatic backups.
 
-![The ancestors of an invented family in the browser, with one person open beside the tree](docs/tree.png)
+![The ancestors of an invented family in the browser, with one person and the record of his baptism open beside the tree](docs/tree.png)
+
+![The same family on the map in 1935, after one branch crossed the ocean](docs/map.jpg)
+
+To look around in this family yourself: `python3 examples/novak/make.py /tmp/novak`, then `pramen -C /tmp/novak serve`. It needs Pillow, draws its own old registers, and nobody in it ever lived. `pramen -C /tmp/novak map` adds the land to its map.
 
 ## Install
 
@@ -46,6 +50,12 @@ Give an agent access, from inside the project folder:
 
 ```sh
 claude mcp add pramen -- pramen mcp
+```
+
+In Claude Code, a plugin adds a skill that knows when to use pramen and how to start a project. Install pramen first, the plugin does not bring it along:
+
+```
+/plugin install pramen --marketplace starvy/pramen
 ```
 
 Several agents can research side by side, under one that hands out the work or each on its own. They reserve a question or some scans so that nobody does the same twice, every change says which of them made it, and nobody overwrites what another changed in the meantime if they send its revision along. The instructions they get from pramen say how.
