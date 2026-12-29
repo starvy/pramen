@@ -122,6 +122,7 @@ pub const UNDO: &str = "Undo";
 pub const UNDONE: &str = "Taken back.";
 pub const NOT_SENT: &str =
     "Not saved, because there is no connection. What you typed is still here.";
+pub const SIGNED_OUT: &str = "This browser is no longer signed in. Open the link that `pramen serve` printed; what you typed is still here.";
 pub const CONFLICT: &str = "Somebody else changed this while you were editing it.";
 pub const CONFLICT_HELP: &str =
     "Nothing of yours is lost. You can still save it; the other change stays in the history.";

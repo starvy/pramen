@@ -4,7 +4,7 @@ use pramen_core::{Finding, Id, Kind, Project, check};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{Engine, EngineError, Result, find, render};
+use crate::{Act, Engine, EngineError, Result, find, render};
 
 /// An entity with what somebody needs to change it.
 #[derive(Debug, Clone, PartialEq, Serialize)]

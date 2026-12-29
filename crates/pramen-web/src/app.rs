@@ -259,7 +259,7 @@ impl State {
                         }),
                         // Alone, a change can only be refused for what refers to it by now.
                         Failure::Refused(_) => text::cannot_undo(None),
-                        Failure::Offline => text::NOT_SENT.to_owned(),
+                        Failure::Offline | Failure::SignedOut => failure.to_string(),
                     };
                     self.notify(text, Then::Look);
                     return;

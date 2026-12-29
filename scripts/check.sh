@@ -13,7 +13,8 @@ step cargo fmt --all --check
 step cargo clippy --all-targets -- -D warnings
 step cargo test
 
-# pramen-web targets wasm32, so the commands above leave it out.
+# pramen-web targets wasm32, so the commands above leave it out. Its logic is tested without a browser.
+step cargo test -p pramen-web
 step cargo clippy -p pramen-web --target wasm32-unknown-unknown -- -D warnings
 if command -v trunk >/dev/null; then
     (cd crates/pramen-web && step trunk build --release)

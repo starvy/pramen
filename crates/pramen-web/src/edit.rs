@@ -56,7 +56,10 @@ pub fn update(id: Id, before: &Value, after: &Value) -> Option<Op> {
 }
 
 pub fn delete(id: Id) -> Op {
-    Op::Delete { id: id.to_string() }
+    Op::Delete {
+        id: id.to_string(),
+        rev: None,
+    }
 }
 
 /// Every entity that exists and is changed by `ops`.
@@ -64,8 +67,8 @@ pub fn touched(ops: &[Op]) -> Vec<Id> {
     ops.iter()
         .flat_map(|op| match op {
             Op::Create { .. } => vec![],
-            Op::Update { id, .. } | Op::Delete { id } => vec![id],
-            Op::Merge { id, into } => vec![id, into],
+            Op::Update { id, .. } | Op::Delete { id, .. } => vec![id],
+            Op::Merge { id, into, .. } => vec![id, into],
         })
         .filter_map(|id| id.parse().ok())
         .collect()

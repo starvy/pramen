@@ -63,6 +63,8 @@ pub struct Applied {
 pub enum Failure {
     /// The server does not answer.
     Offline,
+    /// The key of this browser ran out or was taken back while the page was open.
+    SignedOut,
     /// Change set `by` touched `id` in the meantime.
     Conflict {
         id: Id,
@@ -75,6 +77,7 @@ impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Offline => f.write_str(text::NOT_SENT),
+            Self::SignedOut => f.write_str(text::SIGNED_OUT),
             Self::Conflict { .. } => f.write_str(text::CONFLICT),
             Self::Refused(why) => f.write_str(why),
         }
@@ -91,19 +94,22 @@ async fn answer(response: Result<Response, gloo_net::Error>) -> Answer<Response>
     }
     #[derive(Deserialize)]
     struct Problem {
-        error: String,
+        detail: String,
         conflict: Option<Conflict>,
     }
     let response = response.map_err(|_| Failure::Offline)?;
     if response.ok() {
         return Ok(response);
     }
+    if response.status() == 401 {
+        return Err(Failure::SignedOut);
+    }
     Err(match response.json::<Problem>().await {
         Ok(Problem {
             conflict: Some(Conflict { id, by }),
             ..
         }) => Failure::Conflict { id, by },
-        Ok(problem) => Failure::Refused(problem.error),
+        Ok(problem) => Failure::Refused(problem.detail),
         // Nobody but a proxy whose server is gone answers in another way.
         Err(_) => Failure::Offline,
     })
@@ -119,8 +125,12 @@ async fn get<T: for<'de> Deserialize<'de>>(url: &str) -> Answer<T> {
 }
 
 /// A write needs this header, which no other website can send.
+fn ours(request: RequestBuilder) -> RequestBuilder {
+    request.header("x-pramen", "1")
+}
+
 fn post(url: &str) -> RequestBuilder {
-    Request::post(url).header("x-pramen", "1")
+    ours(Request::post(url))
 }
 
 async fn send(url: &str, body: &impl Serialize) -> Answer<Response> {
@@ -135,37 +145,37 @@ async fn send(url: &str, body: &impl Serialize) -> Answer<Response> {
 }
 
 pub async fn project() -> Answer<Project> {
-    let export: Export = get("api/project").await?;
+    let export: Export = get("api/v1/project").await?;
     Project::try_from(export).map_err(|e| Failure::Refused(e.to_string()))
 }
 
 pub async fn changes() -> Answer<Vec<ChangeEntry>> {
-    get("api/changes?limit=200").await
+    get("api/v1/changes?limit=200").await
 }
 
 /// Everything one change set did.
 pub async fn change(number: u32) -> Answer<ChangeSet> {
-    get(&format!("api/changes/{number}")).await
+    get(&format!("api/v1/changes/{number}")).await
 }
 
 pub async fn suggestions() -> Answer<Vec<Suggestion>> {
-    get("api/suggestions").await
+    get("api/v1/suggestions").await
 }
 
 /// Carries out a suggestion on what the person saw; the number of the change set.
 pub async fn accept(number: u32, seen: &Seen) -> Answer<Option<u32>> {
-    let url = format!("api/suggestions/{number}/accept");
+    let url = format!("api/v1/suggestions/{number}/accept");
     let applied: Applied = read(send(&url, seen).await?).await?;
     Ok(applied.number)
 }
 
 pub async fn decline(number: u32) -> Answer<()> {
-    let url = format!("api/suggestions/{number}/decline");
+    let url = format!("api/v1/suggestions/{number}/decline");
     answer(post(&url).send().await).await.map(drop)
 }
 
 pub async fn review(numbers: &[u32]) -> Answer<()> {
-    send("api/review", &numbers).await.map(drop)
+    send("api/v1/changes/review", &numbers).await.map(drop)
 }
 
 /// Revisions of entities as they were on the screen when somebody decided to change them.
@@ -178,17 +188,18 @@ pub async fn apply(ops: &[Op], reason: &str, seen: &Seen) -> Answer<Applied> {
         reason: &'a str,
         seen: &'a Seen,
     }
-    read(send("api/apply", &Edit { ops, reason, seen }).await?).await
+    read(send("api/v1/changes", &Edit { ops, reason, seen }).await?).await
 }
 
 pub async fn undo(number: u32) -> Answer<()> {
-    let url = format!("api/changes/{number}/undo");
+    let url = format!("api/v1/changes/{number}/undo");
     answer(post(&url).send().await).await.map(drop)
 }
 
 pub async fn set_root(person: Id) -> Answer<()> {
-    let url = format!("api/root/{person}");
-    answer(post(&url).send().await).await.map(drop)
+    let request = ours(Request::put("api/v1/root")).json(&serde_json::json!({ "person": person }));
+    let request = request.map_err(|e| Failure::Refused(e.to_string()))?;
+    answer(request.send().await).await.map(drop)
 }
 
 /// Listens for the whole life of the page. The browser reconnects by itself.
@@ -197,7 +208,7 @@ pub fn listen(
     on_agents: impl Fn(Vec<Presence>) + 'static,
     on_connection: impl Fn(bool) + Clone + 'static,
 ) {
-    let Ok(events) = EventSource::new("api/events") else {
+    let Ok(events) = EventSource::new("api/v1/events") else {
         return;
     };
     let change = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| {

@@ -204,14 +204,12 @@ pub fn suggested(project: &Project, suggestion: &Suggestion) -> Option<Vec<Told>
         .ops
         .iter()
         .cloned()
-        .map(|op| match op {
-            Op::Update { id, set, add, .. } => Op::Update {
-                id,
-                set,
-                add,
-                rev: None,
-            },
-            other => other,
+        .map(|mut op| {
+            if let Op::Update { rev, .. } | Op::Delete { rev, .. } | Op::Merge { rev, .. } = &mut op
+            {
+                *rev = None;
+            }
+            op
         })
         .collect();
     let mut last = u32::MAX / 2;
@@ -289,6 +287,7 @@ mod tests {
                 id: id("C90"),
                 before: Some(json!({"person": "P5", "kind": "parent", "other": "P77"})),
                 after: None,
+                merged_into: None,
             }],
         );
         assert_eq!(told[0].what, Happened::Removed);

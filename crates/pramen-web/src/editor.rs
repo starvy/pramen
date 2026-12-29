@@ -469,6 +469,7 @@ pub fn SameForm(person: Id) -> impl IntoView {
             let op = Op::Merge {
                 id: id.to_string(),
                 into: person.to_string(),
+                rev: None,
             };
             form.save(vec![op], text::joined(&name_of(form, id), &of), |_| ());
         }
