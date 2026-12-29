@@ -344,6 +344,7 @@ pub const DELETE: &str = "Delete";
 pub const DELETE_PERSON: &str = "Delete this person";
 pub const DELETE_HELP: &str = "Undo brings everything back.";
 pub const ERASE_HELP: &str = "What is deleted stays in the history. To erase somebody for good, use `pramen erase` in a terminal.";
+pub const CHOOSE_OR_CLEAR: &str = "Something was typed into a search field but not chosen from its list. Choose it, or clear the field.";
 pub const START_HERE: &str = "Always start the tree here";
 
 /// Fields that say something to a reader, in the order they are read.

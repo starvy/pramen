@@ -1,5 +1,7 @@
 //! Writing a story: Markdown on one side, how it will read on the other, and citing by name.
 
+use std::sync::Arc;
+
 use leptos::{html, prelude::*, wasm_bindgen::JsCast};
 use pramen_core::{Entity, Id, Kind, Project, model::Story};
 use web_sys::{HtmlElement, HtmlTextAreaElement, KeyboardEvent};
@@ -18,9 +20,11 @@ use crate::{
 pub const NEW_STORY: Id = Id::new(Kind::Story, 0);
 
 /// What was typed and not saved yet. It outlives the form, because somebody may look something up.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Draft {
     pub on: Id,
+    /// The project when it was begun. A change of somebody else since then must not be overwritten unseen.
+    pub base: Arc<Project>,
     pub title: String,
     pub text: String,
 }
@@ -47,9 +51,12 @@ fn citation(project: &Project, id: Id) -> String {
 #[component]
 pub fn StoryForm(id: Id) -> impl IntoView {
     let state = expect_context::<State>();
-    let form = Form::new(state);
-    let before = form.base().story(id).cloned();
     let draft = state.draft.get_untracked().filter(|d| d.on == id);
+    let form = match &draft {
+        Some(draft) => Form::on(state, Arc::clone(&draft.base)),
+        None => Form::new(state),
+    };
+    let before = form.base().story(id).cloned();
     let restored = draft.is_some();
     let (title, words) = match (draft, &before) {
         (Some(d), _) => (d.title, d.text),
@@ -64,6 +71,7 @@ pub fn StoryForm(id: Id) -> impl IntoView {
         if state.typed.get() {
             state.draft.set(Some(Draft {
                 on: id,
+                base: form.base(),
                 title,
                 text,
             }));

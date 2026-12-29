@@ -40,9 +40,14 @@ enum Problem {
 
 impl Form {
     pub fn new(state: State) -> Self {
+        Self::on(state, state.project.get_untracked().unwrap_or_default())
+    }
+
+    /// A form that goes on with what was begun when the project was as in `base`.
+    pub fn on(state: State, base: Arc<Project>) -> Self {
         Self {
             state: StoredValue::new(state),
-            base: RwSignal::new(state.project.get_untracked().unwrap_or_default()),
+            base: RwSignal::new(base),
             busy: RwSignal::new(false),
             problem: RwSignal::new(None),
         }
@@ -78,6 +83,7 @@ impl Form {
             return;
         }
         let (state, base) = (self.state(), self.base());
+        let open = state.open.get_untracked();
         self.busy.set(true);
         self.problem.set(None);
         spawn_local(async move {
@@ -87,11 +93,23 @@ impl Form {
             let _ = self.busy.try_set(false);
             let failure = match result {
                 Ok(applied) => {
-                    state.close_form();
+                    // Somebody may type in another form by now.
+                    let still_here = state.open.get_untracked() == open;
+                    if still_here {
+                        state.close_form();
+                    } else {
+                        let on = open.map(|open| open.on);
+                        state.draft.update(|d| {
+                            d.take_if(|d| Some(d.on) == on);
+                        });
+                    }
                     if !numbers.is_empty() {
                         state.saved(reason, numbers);
                     }
-                    return applied.map_or((), then);
+                    if let Some(applied) = applied.filter(|_| still_here) {
+                        then(applied);
+                    }
+                    return;
                 }
                 Err(failure) => failure,
             };
@@ -176,6 +194,15 @@ pub fn Frame(
             }
         }
     };
+    let submit = move || {
+        // What was typed to find something and not chosen would be lost without a word.
+        let form_element = element.get_untracked();
+        let unchosen = form_element.and_then(|f| f.query_selector("[data-unchosen]").ok()?);
+        if unchosen.is_some() {
+            return form.refuse(text::CHOOSE_OR_CLEAR);
+        }
+        save.run(());
+    };
     let label = title.clone();
     view! {
         <form
@@ -183,7 +210,7 @@ pub fn Frame(
             node_ref=element
             aria-label=label
             novalidate
-            on:submit=move |e| { e.prevent_default(); save.run(()); }
+            on:submit=move |e| { e.prevent_default(); submit(); }
             on:input=move |_| state.typed.set(true)
             on:keydown=on_key
         >
@@ -655,6 +682,10 @@ pub fn Picker(
                     aria-expanded=move || (!hits.with(Vec::is_empty)).to_string()
                     aria-activedescendant=move || marked.get().map(&active)
                     prop:value=written
+                    data-unchosen=move || {
+                        let open_end = new.is_none() && value.with(Option::is_none);
+                        (open_end && written.with(|w| !w.trim().is_empty())).then_some("")
+                    }
                     on:input=move |e| {
                         let name = event_target_value(&e);
                         open.set(true);
