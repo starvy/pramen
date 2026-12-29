@@ -602,6 +602,6 @@ fn an_agent_can_only_suggest_to_publish() {
         {"op": "update", "id": "P1", "set": {"visible_to": ["family"]}}
     ]))
     .unwrap();
-    let (direct, suggested) = split(&f.project, ops);
+    let [(_, direct), (_, suggested)] = split(&f.project, ops);
     assert_eq!((direct.len(), suggested.len()), (1, 2));
 }

@@ -118,7 +118,10 @@ pub fn import(
         let name = name.unwrap_or_else(|| source.text());
         short(&format!("{name} {}", source.get("VERS")))
     });
-    let about = [format!("GEDCOM {}", short(version)), program].join(" by ");
+    let mut about = format!("GEDCOM {}", short(version));
+    if !program.trim().is_empty() {
+        let _ = write!(about, " by {program}");
+    }
     all.header(head, name, &format!("{about}\n{fingerprint}"));
 
     let mut import = Families {

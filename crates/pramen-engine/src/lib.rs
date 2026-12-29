@@ -15,7 +15,8 @@ use std::{
 };
 
 use pramen_core::{
-    Actor, ActorKind, ChangeError, ChangeSet, Entity, Finding, Id, Kind, Op, PUBLIC, Project, Viewer,
+    Actor, ActorKind, ChangeError, ChangeSet, Entity, Finding, Id, Kind, Op, PUBLIC, Project,
+    Viewer,
     change::{self, Suggestion, SuggestionState},
     check,
     model::Source,
