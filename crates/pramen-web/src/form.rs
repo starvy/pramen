@@ -146,7 +146,7 @@ async fn store(
 ) -> Result<Option<Applied>, Failure> {
     let mut ids = Vec::new();
     for (file, title) in files {
-        let stored = api::upload(file, title, None).await;
+        let stored = api::upload(file, title, None, None).await;
         let stored = stored.map_err(|failure| match failure {
             Failure::Refused(why) => Failure::Refused(format!("{}: {why}", file.name())),
             failure => failure,
@@ -358,7 +358,7 @@ pub fn date_of(value: RwSignal<String>) -> Result<Option<pramen_core::Historical
     })
 }
 
-fn next_id() -> usize {
+pub fn next_id() -> usize {
     static LAST: AtomicUsize = AtomicUsize::new(0);
     LAST.fetch_add(1, Ordering::Relaxed)
 }

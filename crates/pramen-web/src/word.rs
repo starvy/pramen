@@ -299,4 +299,13 @@ words! {
     erase_help
     choose_or_clear
     start_here
+    on_website
+    not_shown
+    shown
+    text_only
+    text_and_picture
+    stays_in_family
+    picture_not_shown
+    upload_stays
+    picture_stays
 }

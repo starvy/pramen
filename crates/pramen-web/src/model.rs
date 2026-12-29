@@ -5,7 +5,7 @@ use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Project, Region,
     check::Finding,
     model::{
-        Certainty, Claim, ClaimKind, Lookup, Outcome, Parentage, Part, Quality, RecordKind,
+        Certainty, Claim, ClaimKind, Lookup, Outcome, Parentage, Part, Quality, Record, RecordKind,
         RequestStatus, Status,
     },
     name,
@@ -349,9 +349,18 @@ pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
                 person: m.person.map(|id| relative(project, lines, id)),
             })
             .collect(),
-        audience: text::audience(r.visible_to.as_deref()),
+        audience: text::audience(r.visible_to.as_deref().or_else(|| kept(project, r))),
         source: source_line(project, r.source),
     })
+}
+
+/// Who may see the document a record was read from, if it is kept from the public and the record with it.
+fn kept<'a>(project: &'a Project, record: &Record) -> Option<&'a [String]> {
+    let files = record.parts.iter().filter_map(|part| part.file);
+    let mut files = files.filter_map(|id| project.get(id));
+    files
+        .find(|file| !file.is_published() && file.visible_to().is_some())?
+        .visible_to()
 }
 
 fn records(project: &Project, lines: &Lines, ids: &[Id]) -> Vec<RecordView> {

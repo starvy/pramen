@@ -561,6 +561,7 @@ fn Pictures(
                 />
                 <span>{word::add_picture()}</span>
             </label>
+            <small>{word::picture_stays()}</small>
         </div>
     }
 }

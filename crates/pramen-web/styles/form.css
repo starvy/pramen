@@ -32,6 +32,13 @@
 .options input:disabled { cursor: default; }
 .options input:disabled + span { color: var(--mute); text-decoration: line-through; }
 
+/* The same strip on a sheet and not in a form: what a website shows */
+.publication { margin: 1.25rem 0; }
+.publication .hint { max-width: 32rem; }
+.publication .options + .hint { margin-top: 0.45rem; }
+.publication .hint a { font-weight: 500; color: var(--accent); }
+.uploader + .hint { margin-top: 0.4rem; }
+
 /* How sure and why, in a line until somebody wants to change it */
 .basis summary { display: flex; align-items: baseline; gap: 0.75rem; width: fit-content; max-width: 100%; min-height: 2rem; padding: 0.2rem 0; cursor: pointer; list-style: none; }
 .basis summary::-webkit-details-marker { display: none; }

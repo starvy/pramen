@@ -7,6 +7,8 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 ### Added
 
 - Follow a fact to its source: a light runs up the family's line to the person, the page of the old book rises where it stops, and the view goes down to the entry, with what it says beside it. A click or a key skips it, and whoever asked their computer for less movement gets to the entry at once.
+- A choice for each record and picture in the app: whether a website shows nothing of it, only the text, or text and picture. If something keeps it from the website all the same, that is said there.
+- A website says of a fact whose proof stays in the family that the family keeps the record of it, and nothing else about it.
 
 ### Changed
 
@@ -14,6 +16,8 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 - Pictures are kept by the browser and only drawn again when they changed, which makes the gallery and records faster.
 - The close look at a page has the paper colours of the rest of the app.
 - `pramen serve` opens in the browser at its plain address. The link with a key is there for shared computers, with `pramen serve --key`.
+- Whatever was read from a document that is limited with `visible_to` is left out of a website together with the document. Before, only its picture was.
+- Photographs and documents that a person adds in the browser start limited to the `family`.
 
 ## [0.1.0] - 2026-12-29
 

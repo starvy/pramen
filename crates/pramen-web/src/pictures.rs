@@ -2,7 +2,7 @@
 
 use leptos::{html, prelude::*, task::spawn_local, wasm_bindgen::JsCast};
 use pramen_core::{
-    Id, Region,
+    FAMILY, Id, Region,
     model::{Depicted, File},
 };
 use web_sys::{DragEvent, FileList, HtmlInputElement, PointerEvent};
@@ -45,7 +45,7 @@ pub fn Uploader(person: Id) -> impl IntoView {
                     let name = state.with_untracked(|p| model::person_name(p, person));
                     text::photo_of(&name)
                 });
-                match api::upload(file, &title, Some(person)).await {
+                match api::upload(file, &title, Some(person), Some(FAMILY)).await {
                     Ok(stored) => {
                         numbers.extend(stored.number);
                         last = Some(stored.id);
@@ -96,6 +96,7 @@ pub fn Uploader(person: Id) -> impl IntoView {
                 n => text::uploading(n),
             }}</span>
         </label>
+        <p class="hint">{word::upload_stays()}</p>
         {move || problems.get().into_iter().map(|p| view! { <p class="problem" role="alert">{p}</p> }).collect_view()}
     }
 }

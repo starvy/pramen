@@ -1,7 +1,7 @@
 //! Sentences of the interface that something is filled into. The words are in the files of `locales`.
 
 use pramen_core::{
-    Actor, ActorKind, HistoricalDate, Id, Kind,
+    Actor, ActorKind, FAMILY, HistoricalDate, Id, Kind, PUBLIC,
     date::PartialDate,
     model::{
         Certainty, ClaimKind, NameType, Outcome, Parentage, Quality, RecordKind, RequestStatus,
@@ -383,11 +383,26 @@ pub fn house(house: &str) -> String {
 pub fn audience(groups: Option<&[String]>) -> Option<String> {
     Some(match groups? {
         [] => phrase!("only_owner"),
+        [group] if group == FAMILY => phrase!("only_family"),
+        [group] if group == PUBLIC => phrase!("for_everybody"),
         groups => {
             let groups = groups.join(", ");
             phrase!("only_for", groups)
         }
     })
+}
+
+/// What was chosen for the website.
+pub fn published(title: &str, choice: &str) -> String {
+    phrase!("published", title, choice)
+}
+
+/// What stands before and after the name of whatever keeps something from the website.
+pub fn hidden_with() -> [String; 2] {
+    let what = '\0';
+    let text = phrase!("hidden_with", what);
+    let (before, after) = text.split_once(what).unwrap_or((&text, ""));
+    [before.to_owned(), after.to_owned()]
 }
 
 /// Name of a language by its code; the code itself if it is a rare one.

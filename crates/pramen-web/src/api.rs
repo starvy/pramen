@@ -233,10 +233,18 @@ pub struct Stored {
 }
 
 /// Brings in a file; `person` is on it.
-pub async fn upload(file: &web_sys::File, title: &str, person: Option<Id>) -> Answer<Stored> {
+/// `group` is the one that may see a new file.
+pub async fn upload(
+    file: &web_sys::File,
+    title: &str,
+    person: Option<Id>,
+    group: Option<&str>,
+) -> Answer<Stored> {
     let title = js_sys::encode_uri_component(title);
     let person = person.map(|id| format!("&person={id}")).unwrap_or_default();
-    let url = format!("api/v1/files?title={title}{person}");
+    let group = group.map(|group| format!("&visible_to={group}"));
+    let group = group.unwrap_or_default();
+    let url = format!("api/v1/files?title={title}{person}{group}");
     let request = post(&url).body(file.clone());
     let request = request.map_err(|e| Failure::Refused(e.to_string()))?;
     read(answer(request.send().await).await?).await

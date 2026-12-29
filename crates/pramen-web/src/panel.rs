@@ -22,6 +22,7 @@ use crate::{
         SourceView,
     },
     pictures::{FileForm, MarksForm, Uploader, place_of},
+    publication::Publication,
     questions::QuestionForm,
     record::{
         Audience, Badge, Citation, Files, Links, Lookups, Mark, PersonLink, PlaceName, RecordBody,
@@ -587,6 +588,7 @@ fn record_entry(record: model::RecordView, users: Vec<Relative>) -> impl IntoVie
     };
     view! {
         {heading(text::record(record.kind).to_owned(), record.title.clone(), under, edit)}
+        <Publication of=record.id />
         <RecordBody record whole=true />
         {relatives(word::concerns(), users)}
     }
@@ -756,6 +758,7 @@ fn file_view(state: State, f: FileView) -> impl IntoView {
         <article class=format!("entry {}", Line::Outside.class())>
             {or_form(state, id, What::Entry, move || file_heading(&head), form)}
             <Suggested on=id />
+            <Publication of=id />
             <div class="record-body">
                 {content}
                 {note(f.note)}

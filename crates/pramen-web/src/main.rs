@@ -31,6 +31,7 @@ mod model;
 mod panel;
 mod pictures;
 mod presence;
+mod publication;
 mod questions;
 mod record;
 mod research;

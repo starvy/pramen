@@ -286,7 +286,16 @@
     "delete_help": "Undo brings everything back.",
     "erase_help": "What is deleted stays in the history. To erase somebody for good, use `pramen erase` in a terminal.",
     "choose_or_clear": "Something was typed into a search field but not chosen from its list. Choose it, or clear the field.",
-    "start_here": "Always start the tree here"
+    "start_here": "Always start the tree here",
+    "on_website": "On the website",
+    "not_shown": "Not shown",
+    "shown": "Shown",
+    "text_only": "Text only",
+    "text_and_picture": "Text and picture",
+    "stays_in_family": "It stays in the family, with everything read from it. A fact that rests on it only says that the family keeps the record.",
+    "picture_not_shown": "What was read from it is shown, the picture is not.",
+    "upload_stays": "What you add here stays in the family, with everything read from it, until you choose otherwise.",
+    "picture_stays": "The picture is not shown on a website unless you allow it."
   },
   "me_and_mine": [
     "You",
@@ -737,6 +746,10 @@
     "house": "no. {house}",
     "only_owner": "only for the owner",
     "only_for": "only for {groups}",
+    "only_family": "only for the family",
+    "for_everybody": "for everybody",
+    "published": "{title} on the website: {choice}",
+    "hidden_with": "It is not on the website, because {what} is not.",
     "translation": "In {language}",
     "as_written": "written “{date}”",
     "scans": {

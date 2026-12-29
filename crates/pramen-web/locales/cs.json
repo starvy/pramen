@@ -286,7 +286,16 @@
     "delete_help": "Všechno se dá vrátit přes „Vzít zpět“.",
     "erase_help": "Smazané zůstává v historii. Natrvalo člověka odstraní `pramen erase` v terminálu.",
     "choose_or_clear": "Do vyhledávacího pole jste něco napsali, ale nevybrali ze seznamu. Vyberte to, nebo pole vymažte.",
-    "start_here": "Strom vždy začínat tady"
+    "start_here": "Strom vždy začínat tady",
+    "on_website": "Na webu",
+    "not_shown": "Nezobrazit",
+    "shown": "Zobrazit",
+    "text_only": "Jen text",
+    "text_and_picture": "Text i obrázek",
+    "stays_in_family": "Zůstane v rodině i s tím, co se z toho přečetlo. U údaje, který se o to opírá, bude jen stát, že doklad má rodina u sebe.",
+    "picture_not_shown": "Co se z toho přečetlo, se zobrazí, obrázek ne.",
+    "upload_stays": "Co sem přidáte, zůstane v rodině i s tím, co se z toho přečte, dokud nezvolíte jinak.",
+    "picture_stays": "Bez vašeho svolení se obrázek na webu nezobrazí."
   },
   "me_and_mine": [
     "Vy",
@@ -825,6 +834,10 @@
     "house": "č. {house}",
     "only_owner": "jen pro majitele",
     "only_for": "jen pro: {groups}",
+    "only_family": "jen pro rodinu",
+    "for_everybody": "pro všechny",
+    "published": "{title} na webu: {choice}",
+    "hidden_with": "Na webu chybí, protože na něm není {what}.",
     "translation": "Překlad: {language}",
     "as_written": "zapsáno „{date}“",
     "scans": {
