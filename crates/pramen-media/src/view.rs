@@ -86,6 +86,20 @@ pub fn view(path: &Path, options: &ViewOptions) -> Result<View, MediaError> {
     })
 }
 
+/// A photograph as JPEG without anything a camera or program wrote beside the picture, such as the place where
+/// it was taken.
+pub fn redrawn(path: &Path) -> Result<Vec<u8>, MediaError> {
+    let mut picture = open(path)?;
+    if !matches!(picture, DynamicImage::ImageLuma8(_)) {
+        picture = DynamicImage::ImageRgb8(picture.into_rgb8());
+    }
+    let mut jpeg = Vec::new();
+    picture
+        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, 92))
+        .map_err(MediaError::Encode)?;
+    Ok(jpeg)
+}
+
 fn open(path: &Path) -> Result<DynamicImage, MediaError> {
     let decode = |source: ImageError| match source {
         ImageError::IoError(e) if e.kind() == io::ErrorKind::NotFound => {

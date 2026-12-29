@@ -3,7 +3,7 @@
 use std::{
     fmt::Write as _,
     fs::{self, File},
-    io::{Read as _, Write as _},
+    io::{Cursor, Read, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -225,10 +225,20 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
     let (present, missing): (Vec<_>, Vec<_>) = files.partition(|(_, file)| file.is_file());
 
     let mut to = File::create_new(file).with_context(|| file.display().to_string())?;
+    let mut unreadable = Vec::new();
     let written = if archive {
-        let files = present
-            .iter()
-            .map(|(path, file)| ((*path).clone(), File::open(file)));
+        let files = present.iter().filter_map(|(path, file)| {
+            let content: std::io::Result<Box<dyn Read>> = if args.everything || !is_jpeg(path) {
+                File::open(file).map(|file| Box::new(file) as Box<dyn Read>)
+            } else if let Ok(jpeg) = pramen_media::redrawn(file) {
+                // Cameras write into photographs where they were taken, and with which device.
+                Ok(Box::new(Cursor::new(jpeg)))
+            } else {
+                unreadable.push(path.as_str());
+                return None;
+            };
+            Some(((*path).clone(), content))
+        });
         pramen_gedcom::write_gedzip(&mut to, &export.text, files).map_err(anyhow::Error::from)
     } else {
         to.write_all(export.text.as_bytes())
@@ -244,7 +254,7 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
         "wrote {}: {}, {}\n",
         file.display(),
         plural(Kind::Person, shown.count(Kind::Person)),
-        plural(Kind::File, present.len()),
+        plural(Kind::File, present.len() - unreadable.len()),
     );
     if args.everything {
         out.push_str("WARNING: this file tells everything about living people and what only some may see. Do not publish it or send it to a website\n");
@@ -263,6 +273,32 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
     if !archive && !present.is_empty() {
         out.push_str("pictures are not in the file, which looks for them in media/files; a name ending in .gdz takes them along\n");
     }
+    let as_they_are = present.iter().filter(|(path, _)| !is_jpeg(path)).count();
+    if archive && !args.everything && as_they_are > 0 {
+        let _ = writeln!(
+            out,
+            "{} that are not JPEG went as they are, with whatever programs wrote into them, such as an author",
+            plural(Kind::File, as_they_are)
+        );
+    }
+    not_taken_along(&mut out, &unreadable, &missing);
+    list(&mut out, &export.report, args.all);
+    Ok(out)
+}
+
+fn is_jpeg(path: &str) -> bool {
+    let extension = Path::new(path).extension();
+    extension.is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+}
+
+fn not_taken_along(out: &mut String, unreadable: &[&str], missing: &[(&String, PathBuf)]) {
+    if !unreadable.is_empty() {
+        let _ = writeln!(
+            out,
+            "left out, because they cannot be read as pictures: {}",
+            unreadable.join(", ")
+        );
+    }
     if !missing.is_empty() {
         let _ = writeln!(
             out,
@@ -271,8 +307,6 @@ pub fn export(engine: &mut Engine, file: &Path, args: &ExportArgs) -> Result<Str
             missing[0].0
         );
     }
-    list(&mut out, &export.report, args.all);
-    Ok(out)
 }
 
 fn list(out: &mut String, report: &Report, all: bool) {

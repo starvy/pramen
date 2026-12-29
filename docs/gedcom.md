@@ -31,7 +31,7 @@ The bytes decide about the encoding before the header does. "ANSI" is Windows-12
 
 ## Export
 
-An export contains what a published website would ([ADR 9](adr/0009-what-the-public-sees.md)): whoever may be living is left out, or called `Living` where the tree needs them, and pictures need the owner's permission. With `--everything` it contains all there is.
+An export contains what a published website would ([ADR 9](adr/0009-what-the-public-sees.md)): whoever may be living is left out, or called `Living` where the tree needs them, and pictures need the owner's permission. JPEG photographs in an archive are drawn anew, so that they do not tell where they were taken. With `--everything` it contains all there is.
 
 | pramen | GEDCOM |
 |---|---|

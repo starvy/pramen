@@ -1931,6 +1931,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
+ "image",
  "jiff",
  "pramen-archive",
  "pramen-core",

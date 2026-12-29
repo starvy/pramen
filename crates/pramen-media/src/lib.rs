@@ -10,7 +10,7 @@ mod view;
 use std::{io, path::PathBuf};
 
 pub use library::{Media, Stored, extension_of};
-pub use view::{View, ViewOptions, view};
+pub use view::{View, ViewOptions, redrawn, view};
 
 #[derive(Debug, thiserror::Error)]
 pub enum MediaError {

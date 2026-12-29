@@ -84,10 +84,16 @@ fn gedcom_in_and_out() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().join("project");
     let file = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
-    std::fs::write(file("mill.jpg"), "picture").unwrap();
     std::fs::write(file("secret.txt"), "x").unwrap();
     std::fs::create_dir(file("tree")).unwrap();
-    std::fs::write(file("tree/mill.jpg"), "picture").unwrap();
+    // A photograph as a camera writes it, with a comment behind the first marker.
+    let mut photo = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(20, 10)
+        .write_to(&mut photo, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut photo = photo.into_inner();
+    photo.splice(2..2, *b"\xff\xfe\x00\x0ctaken here");
+    std::fs::write(file("tree/mill.jpg"), &photo).unwrap();
     let text = "0 HEAD\n1 SOUR Trees\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Jan /Novák/\n1 DEAT\n2 DATE 1850\n\
                 1 OBJE\n2 FILE C:\\Trees\\mill.jpg\n1 OBJE\n2 FILE ../secret.txt\n\
                 0 @I2@ INDI\n1 NAME Karel /Novák/\n1 BIRT\n2 DATE 1990\n0 TRLR\n";
@@ -129,6 +135,13 @@ fn gedcom_in_and_out() {
             && out.contains("1 file"),
         "{out}{error}"
     );
+    let told = |archive: &str| {
+        let bytes = std::fs::read(archive).unwrap();
+        bytes.windows(10).any(|part| part == b"taken here")
+    };
+    assert!(!told(&archive));
+    let full = file("all.gdz");
+    assert!(run(&["export", "--gedcom", &full, "--everything"]).0 && told(&full));
     let (ok, _, error) = run(&["export", "--gedcom", &archive]);
     assert!(!ok && error.contains("exists"), "{error}");
     let copy = dir.path().join("copy");
