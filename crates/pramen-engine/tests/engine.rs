@@ -521,6 +521,7 @@ fn a_member_sees_no_more_than_allowed() {
     ]
     .concat();
     assert!(text.contains("P1") && !text.contains("Václav"), "{text}");
+    assert_eq!(engine.history(Some(id("P2")), 10).unwrap(), []);
     assert!(matches!(engine.undo(1), Err(EngineError::ReadOnly)));
 }
 

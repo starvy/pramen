@@ -452,6 +452,10 @@ impl Engine {
         let mut sets = self.store.history(about, limit)?;
         if self.viewer != Viewer::Owner {
             let project = self.project()?;
+            // What changed together with something hidden would say something about it.
+            if about.is_some_and(|id| project.get(id).is_none()) {
+                return Ok(Vec::new());
+            }
             for set in &mut sets {
                 set.reason = String::new();
                 set.changes.retain(|c| project.get(c.id).is_some());
