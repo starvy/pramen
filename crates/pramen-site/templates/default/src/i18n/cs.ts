@@ -1,8 +1,7 @@
 import type { Sex } from '../types.ts';
 import type { Strings } from './en.ts';
 
-const months = ['ledna', 'února', 'března', 'dubna', 'května', 'června', 'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'];
-const monthsAlone = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
+const months = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const by = (sex: Sex | undefined, male: string, female: string, unknown: string) => ({ male, female, unknown })[sex ?? 'unknown'];
 /** 1 záznam, 2 záznamy, 5 záznamů */
 const count = (n: number, one: string, few: string, many: string) => `${n}\u00a0${n === 1 ? one : n > 1 && n < 5 ? few : many}`;
@@ -26,7 +25,7 @@ export const cs: Strings = {
   living: 'žijící osoba',
   born: '*',
   died: '†',
-  day: (year, month, day) => (day && month ? `${day}.\u00a0${months[month - 1]} ${year}` : month ? `${monthsAlone[month - 1]} ${year}` : `${year}`),
+  day: (year, month, day) => (day && month ? `${day}.\u00a0${month}.\u00a0${year}` : month ? `${months[month - 1]} ${year}` : `${year}`),
   date: (kind, from, to) =>
     ({ on: from, about: `asi ${from}`, before: `před ${from}`, after: `po ${from}`, between: `mezi ${from} a ${to}` })[kind],
 
@@ -43,7 +42,6 @@ export const cs: Strings = {
   zoomIn: 'Přiblížit',
   zoomOut: 'Oddálit',
   reset: 'Zpět na začátek',
-  uncertainLink: 'nejistá vazba',
   unfold: (open, n, name) => (open ? `Skrýt příbuzné: ${name}` : `Zobrazit příbuzné (${n}): ${name}`),
   generation: (n) => (n === 1 ? 'Rodiče' : n === 2 ? 'Prarodiče' : n === 3 ? 'Praprarodiče' : `${n}. generace`),
   ancestor: (n, sex) => {
@@ -90,6 +88,7 @@ export const cs: Strings = {
   },
   house: (house) => (/^\d/.test(house) ? `č.\u00a0${house}` : house),
   certainty: { certain: 'jisté', probable: 'pravděpodobné', possible: 'možné', refuted: 'vyvráceno' },
+  uncertainLink: (how: string) => `Nejistá vazba: ${how}`,
   certaintyHelp: {
     certain: 'Stojí v záznamu, u kterého není rozumná pochybnost, koho se týká.',
     probable: 'Nejspíš to tak je, ale žádný původní záznam to nedokládá.',

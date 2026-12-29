@@ -1,24 +1,24 @@
 /* Four inks on paper. Strong colour always means a family line; certainty is a small mark with a word. */
 :root {
-  color-scheme: light dark;
-  --paper: light-dark(#f5eee0, #1a1611);
-  --card: light-dark(#fffcf5, #251f18);
-  --ink: light-dark(#231c14, #efe6d6);
-  --soft: light-dark(#665a48, #b8aa92);
-  --rule: light-dark(#d9ccb3, #453b2e);
-  --faint: light-dark(#ece2ce, #2d261d);
-  --edge: light-dark(#a3967f, #7d705b);
-  --focus: light-dark(#0b5bd3, #8ab8ff);
+  color-scheme: light;
+  --paper: #f5eee0;
+  --card: #fffcf5;
+  --ink: #231c14;
+  --soft: #665a48;
+  --rule: #d9ccb3;
+  --faint: #ece2ce;
+  --edge: #a3967f;
+  --focus: #0b5bd3;
 
-  --ink-0: light-dark(#17507f, #8dbbe4);
-  --ink-1: light-dark(#ab5f08, #e3a75a);
-  --ink-2: light-dark(#87285f, #e095c0);
-  --ink-3: light-dark(#42702c, #9fcb85);
+  --ink-0: #17507f;
+  --ink-1: #ab5f08;
+  --ink-2: #87285f;
+  --ink-3: #42702c;
 
-  --certain: light-dark(#1f7a63, #74cbb0);
-  --probable: light-dark(#8a6000, #dfb75f);
-  --possible: light-dark(#b03f14, #f09a70);
-  --refuted: light-dark(#6f655c, #a99e8f);
+  --certain: #1f7a63;
+  --probable: #8a6000;
+  --possible: #b03f14;
+  --refuted: #6f655c;
 
   --c: var(--soft);
   --serif: 'Literata Variable', Georgia, serif;

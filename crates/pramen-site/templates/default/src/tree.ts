@@ -115,8 +115,8 @@ export function layout(root: string, parents: (id: string) => Couple, size: (key
 
 // ---- relatives beside the line of ancestors
 
-interface Kin { id: string; relation: string; certain: boolean; children: Kin[]; partner?: boolean }
-interface Row { id: string; relation: string; certain: boolean; ink: Ink; depth: number; parent?: number; inside: number; open: boolean }
+interface Kin { id: string; relation: string; certainty?: Certainty; children: Kin[]; partner?: boolean }
+interface Row { id: string; relation: string; certainty?: Certainty; ink: Ink; depth: number; parent?: number; inside: number; open: boolean }
 interface Card { rows: Row[]; inside: number; open: boolean; proven: boolean }
 
 const sure = (certainty?: Certainty) => !certainty || certainty === 'certain';
@@ -131,13 +131,13 @@ const birthParents = (people: Members, id: string) =>
 function family(people: Members, id: string, shown: string | undefined, onChart: boolean): Kin[] {
   const partners: Kin[] = (people[id].partners ?? [])
     .filter((partner) => partner !== shown && people[partner])
-    .map((partner) => ({ id: partner, relation: t.partner(people[partner].sex), certain: true, children: [], partner: true }));
+    .map((partner) => ({ id: partner, relation: t.partner(people[partner].sex), children: [], partner: true }));
   const alone: Kin[] = [];
   for (const child of people[id].children ?? []) {
     const link = people[child]?.parents?.find((p) => p.person === id);
     // Whoever may be alive is on the chart only where it needs them.
     if (!link || !people[child].name) continue;
-    const kin: Kin = { id: child, relation: t.child(people[child].sex, link.parentage), certain: sure(link.certainty), children: [] };
+    const kin: Kin = { id: child, relation: t.child(people[child].sex, link.parentage), certainty: link.certainty, children: [] };
     if (link.parentage) { alone.push(kin); continue; }
     const others = birthParents(people, child).filter((p) => p !== id);
     if ((shown && others.includes(shown)) || (onChart && !others.length)) continue;
@@ -156,7 +156,7 @@ function besideCard(people: Members, at: Map<string, string>, key: string): Kin[
       const link = people[child]?.parents?.find((p) => p.person === parent);
       const half = birthParents(people, child).some((p) => !own.includes(p));
       if (child === id || !link || link.parentage || half || !people[child].name) continue;
-      siblings.set(child, { id: child, relation: t.sibling(people[child].sex), certain: sure(link.certainty), children: [] });
+      siblings.set(child, { id: child, relation: t.sibling(people[child].sex), certainty: link.certainty, children: [] });
     }
   }
   const other = key && at.get(key.slice(0, -1) + (key.endsWith('f') ? 'm' : 'f'));
@@ -169,7 +169,7 @@ function rows(people: Members, kin: Kin[], ink: Ink, unfolded: Set<string>, path
     const more = path.includes(k.id) || !people[k.id].name ? [] : family(people, k.id, k.partner ? path.at(-1) : undefined, false);
     const inside = count(more);
     const open = inside > 0 && unfolded.has(k.id);
-    const index = all.push({ id: k.id, relation: k.relation, certain: k.certain, ink: k.partner ? 'none' : ink, depth, parent, inside, open }) - 1;
+    const index = all.push({ id: k.id, relation: k.relation, certainty: k.certainty, ink: k.partner ? 'none' : ink, depth, parent, inside, open }) - 1;
     rows(people, k.children, ink, unfolded, path, depth + 1, index, all);
     if (open) rows(people, more, ink, unfolded, [...path, k.id], depth + 1, index, all);
   }
@@ -214,8 +214,12 @@ export interface Chart {
   height: number;
   /** Middle of the line of everybody on the chart, by position. */
   places: Map<string, { id: string; x: number; y: number }>;
-  legend: { ink: Ink; id: string; name: string }[];
-  uncertain: boolean;
+}
+
+/** A line, and if it is not certain a wider one that the pointer finds, to explain it. */
+function line(cls: string, d: string, certainty?: Certainty, width = ''): string {
+  if (sure(certainty)) return `<path class="${cls}"${width} d="${d}"/>`;
+  return `<path class="${cls} dashed"${width} d="${d}"/><path class="hit" data-certainty="${certainty}" d="${d}"/>`;
 }
 
 /** `href` leads to a person. */
@@ -277,12 +281,12 @@ export function chart(people: Members, root: string, unfolded: Set<string>, href
       const x = node.x + rowLeft(row.depth);
       html += `<div class="row ink-${row.ink}"${anchor(row.id)} style="left:${x}px;top:${top + rowTop(n)}px"><span class="relation">${escape(row.relation)}</span>${words(row.id, people[row.id].years)}${fold(row.id, row)}</div>`;
       const from = row.parent === undefined ? rowTop(0) - 6 : rowTop(row.parent) + ROW - 5;
-      twigs += `<path class="twig ink-${row.ink}${row.certain ? '' : ' dashed'}" d="M${x - 14} ${top + from}V${top + rowTop(n) + ROW / 2}h10"/>`;
+      twigs += line(`twig ink-${row.ink}`, `M${x - 14} ${top + from}V${top + rowTop(n) + ROW / 2}h10`, row.certainty);
     });
   }
   const links = plan.links.map((link) => {
-    const dashed = sure(certainty.get(link.parent)) ? '' : ' dashed';
-    return `<path class="ink-${inkOf(link.parent)}${doubtful(!proven(link.parent.slice(0, -1)))}${dashed}" stroke-width="${pen(link.parent.length)}" d="${connector(link)}"/>`;
+    const cls = `ink-${inkOf(link.parent)}${doubtful(!proven(link.parent.slice(0, -1)))}`;
+    return line(cls, connector(link), certainty.get(link.parent), ` stroke-width="${pen(link.parent.length)}"`);
   });
   const stems = nodes.map((n) => `<path class="ink-${inkOf(n.key)}${doubtful(!cards.get(n.key)!.proven)}" stroke-width="${pen(n.generation)}" d="M${n.x} ${n.axis}H${n.end}"/>`);
   const headings = plan.columns.slice(1).map(({ x, width }, n) => `<span style="--x:${x}px;--w:${width + 60}px">${escape(t.generation(n + 1))}</span>`);
@@ -291,7 +295,5 @@ export function chart(people: Members, root: string, unfolded: Set<string>, href
     width: plan.width,
     height: plan.height,
     places: new Map(nodes.map((n) => [n.key, { id: n.id, x: n.x, y: n.axis }])),
-    legend: ['ff', 'fm', 'mf', 'mm'].filter((key) => at.has(key)).map((key) => ({ ink: inkOf(key), id: at.get(key)!, name: name(at.get(key)!) })),
-    uncertain: [...certainty.values()].some((c) => !sure(c)) || [...cards.values()].some((c) => c.rows.some((r) => !r.certain)),
   };
 }

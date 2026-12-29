@@ -1,6 +1,5 @@
 ---
 import '../styles/tree.css';
-import PersonLink from '../components/PersonLink.astro';
 import { link, members, root, url } from '../data.ts';
 import { t } from '../i18n/index.ts';
 import Page from '../layouts/Page.astro';
@@ -13,6 +12,7 @@ const drawn = chart(members, root, new Set(), (id) => link(id)!);
   <div class="chart" id="chart" tabindex="0" role="group" aria-label={t.treeLabel} data-root={root} data-people={url('people/')} data-tree={url('tree.json')}>
     <div class="canvas" style={`--width:${drawn.width}px;--height:${drawn.height}px`} set:html={drawn.html} />
   </div>
+  <p class="tip" hidden></p>
   <div class="bar">
     <div class="tools">
       <button data-do="in" title={t.zoomIn} aria-label={t.zoomIn}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
@@ -20,10 +20,6 @@ const drawn = chart(members, root, new Set(), (id) => link(id)!);
       <button data-do="home" title={t.reset} aria-label={t.reset}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h5c4 0 3-5 9-5M8 10c4 0 3 5 9 5" /><circle class="dot" cx="4" cy="10" r="2" /></svg></button>
     </div>
     <p class="elsewhere" hidden><span></span> <a href={url('tree/')}>{t.home}</a></p>
-    <ul class="legend">
-      {drawn.legend.map((l) => <li><PersonLink id={l.id} dates={false} /></li>)}
-      {drawn.uncertain && <li class="uncertain"><svg viewBox="0 0 34 6" aria-hidden="true"><path d="M2 3h30" /></svg>{t.uncertainLink}</li>}
-    </ul>
   </div>
   <script>import '../scripts/tree.ts';</script>
 </Page>

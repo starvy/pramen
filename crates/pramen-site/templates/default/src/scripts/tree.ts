@@ -1,11 +1,11 @@
 /** Unfolding, zooming and dragging. Moving by touch, wheel and keyboard is left to the browser. */
 import { t } from '../i18n/index.ts';
 import { chart, type Chart, type Members } from '../tree.ts';
+import type { Certainty } from '../types.ts';
 
 const frame = document.getElementById('chart')!;
 const canvas = frame.querySelector<HTMLElement>('.canvas')!;
 const elsewhere = document.querySelector<HTMLElement>('.elsewhere')!;
-const legend = document.querySelector<HTMLElement>('.legend')!;
 const asked = new URLSearchParams(location.search).get('from')?.toUpperCase();
 const unfolded = new Set<string>();
 let root = frame.dataset.root!;
@@ -67,6 +67,21 @@ async function toggle(id: string): Promise<void> {
   frame.scrollBy(after.left - before.left, after.top - before.top);
   again.focus({ preventScroll: true });
 }
+
+// What a line that is not certain means, where the pointer comes upon it.
+const tip = document.querySelector<HTMLElement>('.tip')!;
+frame.addEventListener('pointerover', (e) => {
+  const certainty = (e.target as Element).getAttribute('data-certainty') as Certainty | null;
+  tip.hidden = !certainty;
+  if (!certainty) return;
+  tip.innerHTML = '<b></b><span></span>';
+  tip.firstElementChild!.textContent = t.uncertainLink(t.certainty[certainty]);
+  tip.lastElementChild!.textContent = t.certaintyHelp[certainty];
+  const box = tip.parentElement!.getBoundingClientRect();
+  tip.style.left = `${e.clientX - box.left}px`;
+  tip.style.top = `${e.clientY - box.top}px`;
+});
+frame.addEventListener('pointerleave', () => { tip.hidden = true; });
 
 let dragged = false;
 frame.addEventListener('click', (e) => {
@@ -130,20 +145,9 @@ async function centre(id: string): Promise<void> {
   const people = await load();
   if (!people[id]?.name) return;
   root = id;
-  const drawn = draw(people);
+  draw(people);
   elsewhere.hidden = false;
   elsewhere.querySelector('span')!.textContent = t.treeOf(people[id].name!);
-  legend.querySelectorAll('li:not(.uncertain)').forEach((li) => li.remove());
-  legend.prepend(...drawn.legend.map(({ ink, id, name }) => {
-    const item = document.createElement('li');
-    const link = document.createElement(people[id].name ? 'a' : 'span');
-    link.className = `person ink-${ink}`;
-    if (people[id].name) link.setAttribute('href', href(id));
-    link.innerHTML = '<span class="name"></span>';
-    link.firstElementChild!.textContent = name;
-    item.append(link);
-    return item;
-  }));
   home();
 }
 

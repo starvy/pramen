@@ -36,7 +36,7 @@ What is on the web can be copied and cannot be taken back.
 
 | | |
 |---|---|
-| `src/styles/base.css` | Colours and fonts are at the top, light and dark together. `tree.css` is for the tree. |
+| `src/styles/base.css` | Colours and fonts are at the top. `tree.css` is for the tree. |
 | `src/i18n` | Every word, one file for each language. To add one, translate `en.ts` and name it in `index.ts`. |
 | `src/pages` | One file for each kind of page. |
 | `src/tree.ts`, `src/map.ts` | Where everything stands in the tree and on the map. |

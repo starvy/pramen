@@ -43,7 +43,6 @@ export const en = {
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   reset: 'Back to the start',
-  uncertainLink: 'link not certain',
   unfold: (open: boolean, count: number, name: string) => open ? `Hide the relatives of ${name}` : `Show ${count} relatives of ${name}`,
   generation: (n: number) => n === 1 ? 'Parents' : n === 2 ? 'Grandparents' : n === 3 ? 'Great-grandparents' : `${n - 2}× great-grandparents`,
   ancestor: (n: number, sex?: Sex) => {
@@ -87,6 +86,7 @@ export const en = {
   } as Record<NonNullable<Claim['name_type']>, string>,
   house: (house: string) => (/^\d/.test(house) ? `no.\u00a0${house}` : house),
   certainty: { certain: 'certain', probable: 'probable', possible: 'possible', refuted: 'ruled out' } as Record<Certainty, string>,
+  uncertainLink: (how: string) => `Link not certain: ${how}`,
   certaintyHelp: {
     certain: 'Read in a record that leaves no reasonable doubt about whom it concerns.',
     probable: 'Likely, but no original record proves it.',
