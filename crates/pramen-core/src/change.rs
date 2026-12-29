@@ -489,6 +489,13 @@ impl Batch<'_> {
     /// Rules between entities. Only what the batch touched can have broken one.
     fn check(&self) -> Result<(), ChangeError> {
         let project = &*self.project;
+        let own_ancestor = |id| {
+            Err(ChangeError::Entity {
+                id,
+                message: "would be their own ancestor".to_owned(),
+            })
+        };
+        let mut children = Vec::new();
         for (id, before) in &self.before {
             let id = *id;
             let error = |message| Err(ChangeError::Entity { id, message });
@@ -529,18 +536,17 @@ impl Batch<'_> {
                 let believed =
                     c.kind == ClaimKind::Parent && c.certainty != crate::model::Certainty::Refuted;
                 let parent = c.other.filter(|_| believed);
-                if parent.is_some_and(|p| project.ancestors(p).contains_key(&c.person)) {
-                    return Err(ChangeError::Entity {
-                        id: c.person,
-                        message: "would be their own ancestor".to_owned(),
-                    });
+                if parent.is_some() && c.parentage.is_birth() {
+                    children.push(c.person);
+                } else if parent.is_some_and(|p| project.ancestors(p).contains_key(&c.person)) {
+                    return own_ancestor(c.person);
                 }
             }
             if id.kind == Kind::Place && project.place_contains_itself(id) {
                 return error("would lie within itself".to_owned());
             }
         }
-        Ok(())
+        project.own_ancestor(children).map_or(Ok(()), own_ancestor)
     }
 }
 

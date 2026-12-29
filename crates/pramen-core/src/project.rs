@@ -343,6 +343,41 @@ impl Project {
         found
     }
 
+    /// Somebody at or above one of `people` who is their own ancestor by birth. Looks at everybody once,
+    /// however many descend from them.
+    pub(crate) fn own_ancestor(&self, people: impl IntoIterator<Item = Id>) -> Option<Id> {
+        let parents = |id| {
+            self.birth_parents(id)
+                .into_iter()
+                .map(|(parent, _, _)| parent)
+        };
+        // Whether somebody is on the way from where the search started, or done with.
+        let mut on_the_way: BTreeMap<Id, bool> = BTreeMap::new();
+        for start in people {
+            if on_the_way.contains_key(&start) {
+                continue;
+            }
+            on_the_way.insert(start, true);
+            let mut way = vec![(start, parents(start))];
+            while let Some((id, above)) = way.last_mut() {
+                let Some(parent) = above.next() else {
+                    on_the_way.insert(*id, false);
+                    way.pop();
+                    continue;
+                };
+                match on_the_way.get(&parent) {
+                    Some(true) => return Some(parent),
+                    Some(false) => {}
+                    None => {
+                        on_the_way.insert(parent, true);
+                        way.push((parent, parents(parent)));
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// Whether following `place` upwards leads back to it.
     pub(crate) fn place_contains_itself(&self, place: Id) -> bool {
         let mut seen = BTreeSet::new();

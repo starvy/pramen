@@ -145,6 +145,16 @@ fn broken_input_is_refused_with_a_usable_message() {
             json!([{"op": "create", "kind": "claim", "data": {"person": "P4", "kind": "parent", "other": "P1", "certainty": "possible", "note": "x"}}]),
             "their own ancestor",
         ),
+        (
+            json!([
+                {"op": "create", "kind": "person", "ref": "$a", "data": {"name": "Jan"}},
+                {"op": "create", "kind": "person", "ref": "$b", "data": {"name": "Josef"}},
+                {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "parent", "other": "$a", "certainty": "possible", "note": "x"}},
+                {"op": "create", "kind": "claim", "data": {"person": "$a", "kind": "parent", "other": "$b", "certainty": "possible", "note": "x"}},
+                {"op": "create", "kind": "claim", "data": {"person": "$b", "kind": "parent", "other": "$a", "certainty": "possible", "note": "x"}}
+            ]),
+            "their own ancestor",
+        ),
     ] {
         let error = f.error(ops);
         assert!(error.contains(expected), "{error}");
