@@ -55,7 +55,43 @@ pub const TO_CHECK: &str = "Worth checking";
 pub const TRANSCRIPTION: &str = "As written";
 pub const SUMMARY: &str = "In plain words";
 pub const DOUBTS: &str = "Doubts";
-pub const READ_DIFFERENTLY: &str = "Read differently by a second reader";
+pub const READ_DIFFERENTLY: &str = "Two readings differ";
+pub const DECIDE: &str = "Look again and decide";
+pub const WHICH_IS_RIGHT: &str = "Which reading is right?";
+pub const KEEP_ALL: &str = "Keep the first everywhere";
+pub const TAKE_ALL: &str = "Take the other everywhere";
+pub const DECIDE_ALL: &str = "There is still a place to decide.";
+pub const WILL_READ: &str = "Then it reads";
+pub const WRITE_IT: &str = "Neither: correct the text";
+pub const LOOKED_AGAIN: &str = "I looked again: the text is right as it stands here";
+
+pub fn read_differently(by: &str) -> String {
+    match by {
+        "" => "Read differently by a second reader".to_owned(),
+        by => format!("Read differently by {by}"),
+    }
+}
+
+/// Where two readings differ, as a question.
+pub fn after_word(word: &str) -> String {
+    match word {
+        "" => "At the beginning".to_owned(),
+        word => format!("After “{word}”"),
+    }
+}
+
+/// The two answers: what the text says, and what the other reader saw.
+pub fn readings(d: &Difference) -> [String; 2] {
+    let choice = |what: &str, words: &str| match words {
+        "" => "Leave it out".to_owned(),
+        words => format!("{what} “{words}”"),
+    };
+    [choice("Keep", &d.first), choice("Take", &d.second)]
+}
+
+pub fn settled(title: &str) -> String {
+    format!("Readings of “{title}” compared")
+}
 
 /// One place where two readings of an entry differ.
 pub fn difference(d: &Difference) -> String {

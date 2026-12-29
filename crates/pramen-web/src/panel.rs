@@ -7,7 +7,9 @@ use crate::{
     app::State,
     chart::Line,
     edit::Role,
-    editor::{AddButton, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm, What},
+    editor::{
+        AddButton, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm, What, or_form,
+    },
     model::{
         self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView,
     },
@@ -133,18 +135,6 @@ fn line(class: &'static str, body: String) -> Option<impl IntoView> {
 
 fn note(body: Prose) -> Option<impl IntoView> {
     (!body.is_empty()).then(|| view! { <p class="note">{prose(body)}</p> })
-}
-
-/// Shows `form` in place of `view` while it is open.
-fn or_form(
-    state: State,
-    on: Id,
-    what: What,
-    view: impl Fn() -> AnyView + Send + 'static,
-    form: impl Fn() -> AnyView + Send + 'static,
-) -> impl IntoView {
-    let open = Memo::new(move |_| state.open.get() == Some(Open { on, what }));
-    move || if open.get() { form() } else { view() }
 }
 
 /// A button that adds something, and the form it opens in its place.
@@ -489,7 +479,7 @@ fn record_entry(record: model::RecordView, users: Vec<Relative>) -> impl IntoVie
     };
     view! {
         {heading(over, record.title.clone(), under)}
-        <RecordBody record />
+        <RecordBody record whole=true />
         {relatives(text::CONCERNS, users)}
     }
 }

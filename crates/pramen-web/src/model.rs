@@ -9,6 +9,7 @@ use pramen_core::{
         RequestStatus, Status,
     },
     name,
+    reading::{Difference, compare},
 };
 
 use crate::{
@@ -157,8 +158,7 @@ pub struct RecordView {
     pub url: String,
     pub language: String,
     pub transcription: String,
-    /// Where a second reader read something else, one place per line.
-    pub unsettled: Vec<String>,
+    pub unsettled: Vec<Unsettled>,
     /// Language and text.
     pub translations: Vec<(String, String)>,
     pub summary: Prose,
@@ -166,6 +166,15 @@ pub struct RecordView {
     pub people: Vec<Named>,
     pub audience: Option<String>,
     pub source: Option<SourceLine>,
+}
+
+/// A second reading that nobody has compared with the original yet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unsettled {
+    /// Its number in the record.
+    pub reading: usize,
+    pub by: String,
+    pub places: Vec<Difference>,
 }
 
 /// One image of a record.
@@ -254,7 +263,18 @@ pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
         url: r.url.clone(),
         language: r.language.clone(),
         transcription: r.transcription.clone(),
-        unsettled: r.unsettled().iter().map(text::difference).collect(),
+        unsettled: r
+            .readings
+            .iter()
+            .enumerate()
+            .filter(|(_, reading)| !reading.settled)
+            .map(|(n, reading)| Unsettled {
+                reading: n,
+                by: reading.by.clone(),
+                places: compare(&r.transcription, &reading.text),
+            })
+            .filter(|u| !u.places.is_empty())
+            .collect(),
         translations: r.translations.clone().into_iter().collect(),
         summary: prose(project, &r.summary),
         doubts: prose(project, &r.doubts),

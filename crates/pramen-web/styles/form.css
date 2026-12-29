@@ -41,7 +41,7 @@
 
 .named-rows { gap: 0.75rem; }
 .named-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 1rem; align-items: start; padding: 0.9rem 1rem 0.4rem; background: var(--card); border: 1px solid var(--rule); border-radius: 0.4rem; }
-.named-row .quiet-button, .named-rows > .quiet-button { justify-self: start; margin-left: -0.8rem; }
+.form > .quiet-button, .named-row .quiet-button, .named-rows > .quiet-button { justify-self: start; margin-left: -0.8rem; }
 .entry-pictures { display: grid; justify-items: start; gap: 0.5rem; }
 .entry-pictures:empty { display: none; }
 .entry-pictures img { display: block; max-width: 100%; max-height: 60vh; margin-bottom: 0.4rem; border-radius: 3px; }

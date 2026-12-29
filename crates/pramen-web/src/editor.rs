@@ -36,8 +36,22 @@ pub enum What {
     Relative(Role),
     /// Joining two entries for one person.
     Same,
+    /// Deciding between the text of a record and its second reading with this number.
+    Settle(usize),
     /// Marking who is on a picture.
     Marks,
+}
+
+/// Shows `form` in place of `view` while it is open.
+pub fn or_form(
+    state: State,
+    on: Id,
+    what: What,
+    view: impl Fn() -> AnyView + Send + 'static,
+    form: impl Fn() -> AnyView + Send + 'static,
+) -> impl IntoView {
+    let open = Memo::new(move |_| state.open.get() == Some(Open { on, what }));
+    move || if open.get() { form() } else { view() }
 }
 
 /// Opens a form. Gone while one is open, so there is one thing to do at a time.

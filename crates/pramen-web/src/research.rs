@@ -4,12 +4,14 @@ use leptos::prelude::*;
 use pramen_core::{
     Entity, Id, Kind,
     model::{Certainty, ClaimKind, Mention, Part, Quality, Record, RecordKind, Source},
+    reading::compare,
 };
 use web_sys::{DragEvent, FileList, HtmlInputElement};
 
 use crate::{
     app::State,
     edit::{self, Pick, Written},
+    editor::What,
     form::{Checks, Chip, DateText, Form, Frame, Options, Picker, Select, Several, Text, date_of},
     model::{self, find_people, find_places, find_sources},
     pictures::title_of,
@@ -187,6 +189,9 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
         })
         .collect();
 
+    let unsettled = !known.unsettled().is_empty();
+    let looked_again = RwSignal::new(false);
+
     let edited = before.clone();
     let save = move |()| {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
@@ -233,6 +238,10 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
                 ..Source::default()
             },
         };
+        if looked_again.get_untracked() {
+            let readings = written.record.readings.iter_mut();
+            readings.for_each(|reading| reading.settled = true);
+        }
         let title = written.record.title.clone();
         let reason = if edited.is_some() {
             text::corrected(&title)
@@ -290,6 +299,17 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
             </div>
             <Pictures record parts files />
             <Text label=text::WORD_FOR_WORD value=words help=text::WORD_FOR_WORD_HELP rows=5 />
+            {unsettled.then(|| view! {
+                <fieldset class="field options">
+                    <legend>{text::READ_DIFFERENTLY}</legend>
+                    <div>
+                        <label>
+                            <input type="checkbox" bind:checked=looked_again />
+                            <span>{text::LOOKED_AGAIN}</span>
+                        </label>
+                    </div>
+                </fieldset>
+            })}
             <details class="more">
                 <summary>{text::MORE_FIELDS}</summary>
                 <Select label=text::LANGUAGE options=languages value=language />
@@ -452,6 +472,70 @@ fn Pictures(
             </label>
         </div>
     }
+}
+
+/// Decides, place by place, between the text of a record and what a second reader read.
+#[component]
+pub fn SettleForm(record: Id, reading: usize) -> impl IntoView {
+    let state = expect_context::<State>();
+    let form = Form::new(state);
+    let base = form.base();
+    // The view offers this only for a reading that is there.
+    let Some(before) = base.record(record).cloned() else {
+        return ().into_any();
+    };
+    let second = before.readings.get(reading).map(|r| r.text.clone());
+    let second = second.unwrap_or_default();
+    let places = compare(&before.transcription, &second);
+    let choices: Vec<_> = places.iter().map(|_| RwSignal::new(None::<bool>)).collect();
+    let choices = StoredValue::new(choices);
+    let all = move |theirs| {
+        state.typed.set(true);
+        choices.with_value(|all| all.iter().for_each(|c| c.set(Some(theirs))));
+    };
+    let first = before.transcription.clone();
+    let preview = move || {
+        let theirs = choices.with_value(|all| {
+            let each = all.iter().map(|c| c.get().unwrap_or_default());
+            each.collect::<Vec<_>>()
+        });
+        edit::decided(&first, &second, &theirs)
+    };
+    let many = places.len() > 2;
+    let language = Some(before.language.clone()).filter(|l| !l.is_empty());
+    let reason = text::settled(&before.title);
+    let save = move |()| {
+        let theirs: Option<Vec<bool>> =
+            choices.with_value(|all| all.iter().map(|c| c.get_untracked()).collect());
+        let Some(theirs) = theirs else {
+            return form.refuse(text::DECIDE_ALL);
+        };
+        let op = edit::settle(record, &before, reading, &theirs);
+        form.save(op.into_iter().collect(), reason.clone(), |_| ());
+    };
+    view! {
+        <Frame form title=text::WHICH_IS_RIGHT.to_owned() save>
+            {many.then(|| view! {
+                <div class="form-end">
+                    <button class="plain-button" type="button" on:click=move |_| all(false)>{text::KEEP_ALL}</button>
+                    <button class="plain-button" type="button" on:click=move |_| all(true)>{text::TAKE_ALL}</button>
+                </div>
+            })}
+            {places.into_iter().zip(choices.get_value()).map(|(place, value)| {
+                let [keep, take] = text::readings(&place);
+                let options = vec![(Some(false), keep), (Some(true), take)];
+                view! { <Options legend=text::after_word(&place.after) options value /> }
+            }).collect_view()}
+            <div class="passage original">
+                <h4>{text::WILL_READ}</h4>
+                <p lang=language aria-live="polite">{preview}</p>
+            </div>
+            <button class="quiet-button" type="button" on:click=move |_| state.open_form(record, What::Entry)>
+                {text::WRITE_IT}
+            </button>
+        </Frame>
+    }
+    .into_any()
 }
 
 /// Corrects what is known about a source.

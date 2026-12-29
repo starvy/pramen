@@ -2,14 +2,20 @@
 
 use leptos::prelude::*;
 
-use pramen_core::model::{Certainty, Quality};
+use pramen_core::{
+    Id,
+    model::{Certainty, Quality},
+};
 
 use crate::{
+    app::State,
+    editor::{What, or_form},
     markdown::is_web,
     model::{
         FileCard, Link, LookupView, Named, PartView, PlaceLink, Prose, RecordView, Relative,
-        SourceLine, Span, picture_url,
+        SourceLine, Span, Unsettled, picture_url,
     },
+    research::SettleForm,
     route::href,
     text,
 };
@@ -211,9 +217,48 @@ fn named(people: Vec<Named>) -> Option<impl IntoView> {
     })
 }
 
+/// Where a second reader read something else, and the way to decide it. That stands on the page of the
+/// record, next to its image.
+fn differently(record: Id, unsettled: Unsettled, whole: bool) -> impl IntoView {
+    let state = expect_context::<State>();
+    let Unsettled {
+        reading,
+        by,
+        places,
+    } = unsettled;
+    let what = What::Settle(reading);
+    let shown = move || {
+        view! {
+            <div class="passage doubts">
+                <h4>{text::read_differently(&by)}</h4>
+                {places.iter().map(|place| view! { <p>{text::difference(place)}</p> }).collect_view()}
+                <button
+                    class="plain-button"
+                    hidden=move || state.open.with(Option::is_some)
+                    on:click=move |_| state.open_form(record, what)
+                >
+                    {text::DECIDE}
+                </button>
+            </div>
+        }
+        .into_any()
+    };
+    if whole {
+        let form = move || view! { <SettleForm record reading /> }.into_any();
+        or_form(state, record, what, shown, form).into_any()
+    } else {
+        shown()
+    }
+}
+
 /// Everything known about a record, without its title: the image first, then what it says.
 #[component]
-pub fn RecordBody(record: RecordView) -> impl IntoView {
+pub fn RecordBody(
+    record: RecordView,
+    /// Whether this is its own page and not a list.
+    #[prop(optional)]
+    whole: bool,
+) -> impl IntoView {
     let r = record;
     let scans: Vec<String> = r.parts.iter().map(|p| p.label.clone()).collect();
     let at = std::iter::once(r.page)
@@ -243,12 +288,7 @@ pub fn RecordBody(record: RecordView) -> impl IntoView {
                 r.language,
                 as_written(&r.transcription),
             )}
-            {(!r.unsettled.is_empty()).then(|| view! {
-                <div class="passage doubts">
-                    <h4>{text::READ_DIFFERENTLY}</h4>
-                    {r.unsettled.into_iter().map(|place| view! { <p>{place}</p> }).collect_view()}
-                </div>
-            })}
+            {r.unsettled.into_iter().map(|u| differently(r.id, u, whole)).collect_view()}
             {translations}
             {passage(text::DOUBTS.into(), "doubts", String::new(), r.doubts)}
             {named(r.people)}
