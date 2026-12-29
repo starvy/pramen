@@ -11,7 +11,7 @@ use web_sys::{ScrollBehavior, ScrollIntoViewOptions};
 use crate::{
     app::State,
     model::{self, LetterView, QuestionView, RecordView},
-    record::{Files, Lookups, PersonLink, RecordList},
+    record::{Files, Lookups, PersonLink, RecordList, prose},
     route::{Route, href},
     text,
 };
@@ -127,9 +127,9 @@ fn question(q: QuestionView) -> impl IntoView {
                 </ul>
             })}
             {(!q.answer.is_empty()).then(|| view! {
-                <div class="answer"><h3>{text::ANSWER}</h3><p>{q.answer}</p></div>
+                <div class="answer"><h3>{text::ANSWER}</h3><p>{prose(q.answer)}</p></div>
             })}
-            {(!q.text.is_empty()).then(|| view! { <p class="text">{q.text}</p> })}
+            {(!q.text.is_empty()).then(|| view! { <p class="text">{prose(q.text)}</p> })}
             {evidence.then(|| view! {
                 <div class="evidence">
                     {side(text::FOR, "for", q.supporting)}
@@ -139,7 +139,7 @@ fn question(q: QuestionView) -> impl IntoView {
             {(!q.next.is_empty()).then(|| view! {
                 <section class="next">
                     <h3>{text::NEXT}</h3>
-                    <ol>{q.next.into_iter().map(|n| view! { <li>{n}</li> }).collect_view()}</ol>
+                    <ol>{q.next.into_iter().map(|n| view! { <li>{prose(n)}</li> }).collect_view()}</ol>
                 </section>
             })}
             {(!q.letters.is_empty()).then(|| view! {

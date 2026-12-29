@@ -69,6 +69,60 @@ pub fn mention(project: &Project, id: Id) -> Option<Link> {
     Some(Link { to, label })
 }
 
+/// Text in which the ids of entities became links to them, called by their names.
+pub type Prose = Vec<Span>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Span {
+    Text(String),
+    Link(Link),
+}
+
+/// Notes name entities by their ids, because agents write them. Nobody else has to know what R16 is.
+/// Whatever only looks like an id stays as it is.
+pub fn prose(project: &Project, text: &str) -> Prose {
+    let mut spans = Vec::new();
+    let mut plain = String::new();
+    for word in text.split_inclusive(|c: char| !c.is_alphanumeric()) {
+        let id = word.trim_end_matches(|c: char| !c.is_alphanumeric());
+        let link = id.parse().ok().and_then(|id| short(project, id));
+        let Some(link) = link else {
+            plain.push_str(word);
+            continue;
+        };
+        if !plain.is_empty() {
+            spans.push(Span::Text(std::mem::take(&mut plain)));
+        }
+        spans.push(Span::Link(link));
+        plain.push_str(&word[id.len()..]);
+    }
+    if !plain.is_empty() {
+        spans.push(Span::Text(plain));
+    }
+    spans
+}
+
+/// Like [`mention`], short enough for the middle of a sentence; a record with its year.
+fn short(project: &Project, id: Id) -> Option<Link> {
+    const LONGEST: usize = 48;
+    let mut link = mention(project, id)?;
+    if link.label.chars().count() > LONGEST {
+        let cut: String = link.label.chars().take(LONGEST).collect();
+        let cut = cut
+            .rsplit_once(' ')
+            .map_or(cut.as_str(), |(words, _)| words);
+        link.label = format!("{}…", cut.trim_end_matches([',', '.', ':', ';']));
+    }
+    let year = project
+        .record(id)
+        .and_then(|r| r.date)
+        .map(|d| d.year().to_string());
+    if let Some(year) = year.filter(|year| !link.label.contains(year)) {
+        link.label = format!("{}, {year}", link.label);
+    }
+    Some(link)
+}
+
 fn links(project: &Project, ids: impl IntoIterator<Item = Id>) -> Vec<Link> {
     ids.into_iter()
         .filter_map(|id| mention(project, id))
@@ -105,8 +159,8 @@ pub struct RecordView {
     pub transcription: String,
     /// Language and text.
     pub translations: Vec<(String, String)>,
-    pub summary: String,
-    pub doubts: String,
+    pub summary: Prose,
+    pub doubts: Prose,
     pub people: Vec<Named>,
     pub audience: Option<String>,
     pub source: Option<SourceLine>,
@@ -194,8 +248,8 @@ pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
         language: r.language.clone(),
         transcription: r.transcription.clone(),
         translations: r.translations.clone().into_iter().collect(),
-        summary: r.summary.clone(),
-        doubts: r.doubts.clone(),
+        summary: prose(project, &r.summary),
+        doubts: prose(project, &r.doubts),
         people: r
             .people
             .iter()
@@ -229,7 +283,7 @@ pub struct ClaimView {
     pub other: Option<Relative>,
     pub parentage: Parentage,
     pub certainty: Certainty,
-    pub note: String,
+    pub note: Prose,
     pub audience: Option<String>,
     pub records: Vec<RecordView>,
 }
@@ -251,7 +305,7 @@ fn claim(project: &Project, lines: &Lines, about: Id, id: Id, c: &Claim) -> Clai
         other: other.map(|id| relative(project, lines, id)),
         parentage: c.parentage,
         certainty: c.certainty,
-        note: c.note.clone(),
+        note: prose(project, &c.note),
         audience: text::audience(c.visible_to.as_deref()),
         records: records(project, lines, &c.records),
     }
@@ -286,7 +340,7 @@ pub struct PersonView {
     pub person: Relative,
     pub relation: String,
     pub variants: Vec<String>,
-    pub note: String,
+    pub note: Prose,
     pub audience: Option<String>,
     pub photos: Vec<FileCard>,
     pub life: Vec<ClaimView>,
@@ -328,7 +382,7 @@ pub fn person(
         person: relative(project, lines, id),
         relation: relation.unwrap_or_default(),
         variants: p.variants.clone(),
-        note: p.note.clone(),
+        note: prose(project, &p.note),
         audience: text::audience(p.visible_to.as_deref()),
         photos: of_kind(Kind::File)
             .filter_map(|id| file_card(project, id))
@@ -373,11 +427,11 @@ pub fn person(
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LookupView {
-    pub sought: String,
+    pub sought: Prose,
     pub outcome: Outcome,
     /// Where, as text: the source if it is known, and the scans read.
     pub place: String,
-    pub note: String,
+    pub note: Prose,
 }
 
 fn lookups(project: &Project, about: Id) -> Vec<LookupView> {
@@ -386,14 +440,14 @@ fn lookups(project: &Project, about: Id) -> Vec<LookupView> {
         let source = source.map(|s| s.title.clone());
         let scans = (!l.scans.is_empty()).then(|| text::scans(&l.scans));
         LookupView {
-            sought: l.sought.clone(),
+            sought: prose(project, &l.sought),
             outcome: l.outcome,
             place: source
                 .into_iter()
                 .chain(scans)
                 .collect::<Vec<_>>()
                 .join(", "),
-            note: l.note.clone(),
+            note: prose(project, &l.note),
         }
     };
     project
@@ -425,7 +479,7 @@ pub struct SourceView {
     pub date: Option<HistoricalDate>,
     pub places: Vec<PlaceLink>,
     pub rights: String,
-    pub note: String,
+    pub note: Prose,
     pub records: Vec<RecordView>,
     pub lookups: Vec<LookupView>,
 }
@@ -445,7 +499,7 @@ pub fn source(project: &Project, lines: &Lines, id: Id) -> Option<SourceView> {
             .filter_map(|id| place_link(project, *id))
             .collect(),
         rights: s.rights.clone(),
-        note: s.note.clone(),
+        note: prose(project, &s.note),
         records: records(project, lines, &ids),
         lookups: lookups(project, id),
     })
@@ -459,7 +513,7 @@ pub struct PlaceView {
     pub around: Vec<PlaceLink>,
     pub inside: Vec<PlaceLink>,
     pub variants: Vec<String>,
-    pub note: String,
+    pub note: Prose,
     pub people: Vec<Relative>,
     pub sources: Vec<Link>,
     pub photos: Vec<FileCard>,
@@ -478,7 +532,7 @@ pub fn place(project: &Project, lines: &Lines, id: Id) -> Option<PlaceView> {
             .filter_map(|id| place_link(project, id))
             .collect(),
         variants: p.variants.clone(),
-        note: p.note.clone(),
+        note: prose(project, &p.note),
         people: people_of(project, lines, id),
         sources: links(project, of_kind(Kind::Source)),
         photos: of_kind(Kind::File)
@@ -494,7 +548,7 @@ pub struct FileView {
     pub people: Vec<Relative>,
     pub source: Option<SourceLine>,
     pub rights: String,
-    pub note: String,
+    pub note: Prose,
     pub audience: Option<String>,
 }
 
@@ -510,7 +564,7 @@ pub fn file(project: &Project, lines: &Lines, id: Id) -> Option<FileView> {
             .collect(),
         source: f.source.and_then(|id| source_line(project, id)),
         rights: f.rights.clone(),
-        note: f.note.clone(),
+        note: prose(project, &f.note),
         audience: text::audience(f.visible_to.as_deref()),
     })
 }
@@ -520,12 +574,12 @@ pub struct QuestionView {
     pub id: Id,
     pub title: String,
     pub status: Status,
-    pub text: String,
+    pub text: Prose,
     pub persons: Vec<Relative>,
     pub supporting: Vec<RecordView>,
     pub opposing: Vec<RecordView>,
-    pub next: Vec<String>,
-    pub answer: String,
+    pub next: Vec<Prose>,
+    pub answer: Prose,
     pub lookups: Vec<LookupView>,
     pub letters: Vec<Link>,
 }
@@ -537,7 +591,7 @@ pub fn questions(project: &Project, lines: &Lines) -> Vec<QuestionView> {
             id,
             title: q.title.clone(),
             status: q.status,
-            text: q.text.clone(),
+            text: prose(project, &q.text),
             persons: q
                 .persons
                 .iter()
@@ -545,8 +599,8 @@ pub fn questions(project: &Project, lines: &Lines) -> Vec<QuestionView> {
                 .collect(),
             supporting: records(project, lines, &q.supporting),
             opposing: records(project, lines, &q.opposing),
-            next: q.next.clone(),
-            answer: q.answer.clone(),
+            next: q.next.iter().map(|n| prose(project, n)).collect(),
+            answer: prose(project, &q.answer),
             lookups: lookups(project, id),
             letters: links(
                 project,
@@ -713,6 +767,26 @@ mod tests {
         let eva = person(&project, &lines, &[], id("P3")).unwrap();
         assert_eq!(eva.relation, "mother of Jan Novák");
         assert_eq!(eva.partners[0].name, "Petr Novák");
+    }
+
+    #[test]
+    fn ids_in_prose_become_names() {
+        let project = project();
+        let shown = |text: &str| {
+            let name = |span| match span {
+                Span::Text(text) => text,
+                Span::Link(link) => format!("<{} {}>", link.to, link.label),
+            };
+            prose(&project, text)
+                .into_iter()
+                .map(name)
+                .collect::<String>()
+        };
+        assert_eq!(
+            shown("Not P2 (R1), R99, XP1 or P1a; see C1."),
+            "Not <P2 Petr Novák> (<R1 Baptism of Jan>), R99, XP1 or P1a; see <P1 Jan Novák: parent>."
+        );
+        assert_eq!(shown("Žádný, ani ř."), "Žádný, ani ř.");
     }
 
     #[test]

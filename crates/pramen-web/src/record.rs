@@ -7,8 +7,8 @@ use pramen_core::model::{Certainty, Quality};
 use crate::{
     markdown::is_web,
     model::{
-        FileCard, Link, LookupView, Named, PartView, PlaceLink, RecordView, Relative, SourceLine,
-        picture_url,
+        FileCard, Link, LookupView, Named, PartView, PlaceLink, Prose, RecordView, Relative,
+        SourceLine, Span, picture_url,
     },
     route::href,
     text,
@@ -105,21 +105,39 @@ pub fn Picture(src: String, alt: String) -> impl IntoView {
     }
 }
 
+/// Text with links to what it mentions.
+pub fn prose(text: Prose) -> impl IntoView {
+    text.into_iter()
+        .map(|span| match span {
+            Span::Text(text) => text.into_any(),
+            Span::Link(link) => view! { <a href=href(link.to)>{link.label}</a> }.into_any(),
+        })
+        .collect_view()
+}
+
 fn passage(
     heading: String,
     class: &'static str,
     language: String,
-    body: &str,
+    body: Prose,
 ) -> Option<impl IntoView + use<>> {
-    let body = body.trim().to_owned();
     (!body.is_empty()).then(|| {
         view! {
             <div class=format!("passage {class}")>
                 <h4>{heading}</h4>
-                <p lang=(!language.is_empty()).then_some(language)>{body}</p>
+                <p lang=(!language.is_empty()).then_some(language)>{prose(body)}</p>
             </div>
         }
     })
+}
+
+/// Words of a record, in which nothing is a link.
+fn as_written(text: &str) -> Prose {
+    let text = text.trim();
+    (!text.is_empty())
+        .then(|| Span::Text(text.to_owned()))
+        .into_iter()
+        .collect()
 }
 
 fn outside(url: String) -> Option<impl IntoView> {
@@ -206,20 +224,27 @@ pub fn RecordBody(record: RecordView) -> impl IntoView {
     let translations = r
         .translations
         .into_iter()
-        .map(|(code, body)| passage(text::translation(&code), "translated", code, &body))
+        .map(|(code, body)| {
+            passage(
+                text::translation(&code),
+                "translated",
+                code,
+                as_written(&body),
+            )
+        })
         .collect_view();
     view! {
         <div class="record-body">
             {r.parts.into_iter().map(|p| part(p, &r.title)).collect_view()}
-            {passage(text::SUMMARY.into(), "plain", String::new(), &r.summary)}
+            {passage(text::SUMMARY.into(), "plain", String::new(), r.summary)}
             {passage(
                 text::in_language(text::TRANSCRIPTION, &r.language),
                 "original",
                 r.language,
-                &r.transcription,
+                as_written(&r.transcription),
             )}
             {translations}
-            {passage(text::DOUBTS.into(), "doubts", String::new(), &r.doubts)}
+            {passage(text::DOUBTS.into(), "doubts", String::new(), r.doubts)}
             {named(r.people)}
             {r.source.map(|source| view! { <Citation source at url=r.url /> })}
         </div>
@@ -266,9 +291,9 @@ pub fn Lookups(lookups: Vec<LookupView>) -> impl IntoView {
                             <li>
                                 <span class="outcome">{text::outcome(l.outcome)}</span>
                                 <div>
-                                    <p>{l.sought}</p>
+                                    <p>{prose(l.sought)}</p>
                                     <p class="where">{l.place}</p>
-                                    {(!l.note.is_empty()).then(|| view! { <p class="where">{l.note}</p> })}
+                                    {(!l.note.is_empty()).then(|| view! { <p class="where">{prose(l.note)}</p> })}
                                 </div>
                             </li>
                         })

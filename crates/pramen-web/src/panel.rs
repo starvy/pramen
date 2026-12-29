@@ -9,10 +9,10 @@ use pramen_core::{
 use crate::{
     app::State,
     chart::Line,
-    model::{self, ClaimView, FileView, PersonView, PlaceView, Relative, SourceView},
+    model::{self, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView},
     record::{
         Audience, Badge, Citation, Files, Links, Lookups, PersonLink, Picture, PlaceName,
-        RecordBody, RecordList,
+        RecordBody, RecordList, prose,
     },
     route::{Page, Route, href},
     text,
@@ -116,6 +116,10 @@ fn line(class: &'static str, body: String) -> Option<impl IntoView> {
     (!body.is_empty()).then(|| view! { <p class=class>{body}</p> })
 }
 
+fn note(body: Prose) -> Option<impl IntoView> {
+    (!body.is_empty()).then(|| view! { <p class="note">{prose(body)}</p> })
+}
+
 fn person_view(state: State, p: PersonView) -> impl IntoView {
     let nothing = p.life.is_empty() && p.work.is_empty();
     let family = !(p.parents.is_empty() && p.partners.is_empty() && p.children.is_empty());
@@ -127,7 +131,7 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
         {(!p.variants.is_empty()).then(|| view! {
             <p class="variants">{text::ALSO_WRITTEN}" "<em>{p.variants.join(", ")}</em></p>
         })}
-        {line("note", p.note)}
+        {note(p.note)}
         {move || (state.chart.with(|c| c.as_ref().map(|c| c.centre)) != Some(id)).then(|| view! {
             <p class="act"><a href=Page::Tree(Some(id)).href()>{text::CENTRE}</a></p>
         })}
@@ -232,7 +236,7 @@ fn claim(c: ClaimView) -> impl IntoView {
                     " "
                     <Audience of=c.audience />
                 </p>
-                {(!c.note.is_empty()).then(|| view! { <p class="reasoning">{c.note}</p> })}
+                {(!c.note.is_empty()).then(|| view! { <p class="reasoning">{prose(c.note)}</p> })}
                 {bare.then(|| view! { <p class="reasoning soft">{text::NO_RECORD}</p> })}
                 <RecordList records=c.records />
             </div>
@@ -303,7 +307,7 @@ fn source_view(s: SourceView) -> impl IntoView {
         {line("lifespan", s.date.map(text::date).unwrap_or_default())}
         {line("relation", place)}
         {places(s.places)}
-        {line("note", s.note)}
+        {note(s.note)}
         {(!s.rights.is_empty()).then(|| view! { <p class="note">{text::RIGHTS}": "{s.rights}</p> })}
         {crate::markdown::is_web(&s.source.url).then(|| view! {
             <p class="act"><a href=s.source.url target="_blank" rel="noreferrer noopener">{text::OPEN_SOURCE}</a></p>
@@ -344,7 +348,7 @@ fn place_view(p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
         {(!p.variants.is_empty()).then(|| view! {
             <p class="variants">{text::ALSO_WRITTEN}" "<em>{p.variants.join(", ")}</em></p>
         })}
-        {line("note", p.note)}
+        {note(p.note)}
         {at.map(|[latitude, longitude]| {
             let url = format!("https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}#map=13/{latitude}/{longitude}");
             view! {
@@ -405,7 +409,7 @@ fn file_view(f: FileView) -> impl IntoView {
             {heading((), f.card.title, under)}
             <div class="record-body">
                 {content}
-                {line("note", f.note)}
+                {note(f.note)}
                 {(!f.rights.is_empty()).then(|| view! { <p class="citation">{text::RIGHTS}": "{f.rights}</p> })}
                 {f.source.map(|source| view! { <Citation source /> })}
             </div>
