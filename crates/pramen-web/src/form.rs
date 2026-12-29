@@ -18,7 +18,9 @@ use crate::{
     app::State,
     dates,
     edit::{self, Pick},
+    icon::{Icon, icon},
     model::{self, Choice},
+    record::Badge,
     text,
 };
 
@@ -173,6 +175,9 @@ pub fn Frame(
     /// Without it there is nothing to go back to.
     #[prop(default = true)]
     cancel: bool,
+    /// Whether the title is in sight. It is always read aloud.
+    #[prop(default = true)]
+    heading: bool,
     /// Deletes what is edited.
     #[prop(default = None)]
     remove: Option<(&'static str, Callback<()>)>,
@@ -214,7 +219,7 @@ pub fn Frame(
             on:input=move |_| state.typed.set(true)
             on:keydown=on_key
         >
-            <h3>{title}</h3>
+            {heading.then(|| view! { <h3>{title}</h3> })}
             {children()}
             {move || form.problem.get().map(|problem| match problem {
                 Problem::Refused(why) => Either::Left(view! { <p class="problem" role="alert">{why}</p> }),
@@ -226,7 +231,10 @@ pub fn Frame(
                     <button class="plain-button" type="button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
                 })}
                 {remove.map(|(label, remove)| view! {
-                    <button class="quiet-button remove" type="button" disabled=form.busy on:click=move |_| remove.run(())>{label}</button>
+                    <button class="quiet-button remove" type="button" disabled=form.busy on:click=move |_| remove.run(())>
+                        {icon(Icon::Bin)}
+                        {label}
+                    </button>
                 })}
             </div>
         </form>
@@ -235,7 +243,9 @@ pub fn Frame(
 
 fn focus_first(form: &web_sys::HtmlFormElement) {
     use leptos::wasm_bindgen::JsCast;
-    let first = form.query_selector("input:not([type=radio]), textarea, select, input:checked");
+    let first = form.query_selector(
+        "input:not([type=radio]), textarea, select:not([data-later]), input:checked",
+    );
     if let Some(field) = first
         .ok()
         .flatten()
@@ -280,10 +290,13 @@ pub fn Text(
     value: RwSignal<String>,
     #[prop(optional)] help: &'static str,
     #[prop(optional)] rows: u32,
+    /// Stands for the title of the form.
+    #[prop(optional)]
+    heading: bool,
 ) -> impl IntoView {
     view! {
-        <label class="field">
-            <span>{label}</span>
+        <label class="field" class:heading=heading>
+            <span class:hidden=heading>{label}</span>
             {if rows == 0 {
                 view! { <input type="text" autocomplete="off" bind:value=value /> }.into_any()
             } else {
@@ -319,7 +332,12 @@ pub fn DateText(
             />
             <small aria-live="polite">
                 {move || match (read.get(), empty()) {
-                    (Some(date), _) => view! { <span class="understood">{text::date(date)}</span> }.into_any(),
+                    // Only worth saying if it was written in another way.
+                    (Some(date), _) => {
+                        let understood = text::date(date);
+                        let new = value.with(|v| *v.trim() != understood);
+                        new.then(|| view! { <span class="understood">{understood}</span> }).into_any()
+                    }
                     (None, true) => ().into_any(),
                     (None, false) => view! {
                         <span class:not-understood=left>{text::DATE_FORMS}</span>
@@ -351,6 +369,12 @@ pub fn Select<T: Clone + PartialEq + Send + Sync + 'static>(
     label: &'static str,
     options: Vec<(T, String)>,
     value: RwSignal<T>,
+    /// Stands for the title of the form, without a label in sight.
+    #[prop(optional)]
+    heading: bool,
+    /// Whether the keyboard starts elsewhere.
+    #[prop(optional)]
+    later: bool,
 ) -> impl IntoView {
     let now = value.get_untracked();
     let listed = options.iter().map(|(option, label)| {
@@ -365,9 +389,9 @@ pub fn Select<T: Clone + PartialEq + Send + Sync + 'static>(
         }
     };
     view! {
-        <label class="field">
-            <span>{label}</span>
-            <select on:change=choose>{listed}</select>
+        <label class="field" class:heading=heading>
+            <span class:hidden=heading>{label}</span>
+            <select data-later=later.then_some("") on:change=choose>{listed}</select>
         </label>
     }
 }
@@ -456,6 +480,8 @@ pub struct BasisFields {
     pub certainty: RwSignal<Certainty>,
     pub records: RwSignal<Vec<Id>>,
     pub note: RwSignal<String>,
+    /// Whether they are in sight. Mostly the line that sums them up is enough.
+    open: RwSignal<bool>,
 }
 
 impl BasisFields {
@@ -464,6 +490,7 @@ impl BasisFields {
             certainty: RwSignal::new(certainty),
             records: RwSignal::new(records),
             note: RwSignal::new(note),
+            open: RwSignal::new(false),
         }
     }
 
@@ -484,6 +511,7 @@ impl BasisFields {
             note: self.note.get_untracked().trim().to_owned(),
         };
         if basis.records.is_empty() && basis.note.is_empty() {
+            self.open.set(true);
             return Err(text::NEEDS_REASON);
         }
         Ok(basis)
@@ -501,6 +529,7 @@ pub fn Basis(
         certainty,
         records,
         note,
+        open,
     } = fields;
     // Without a record nothing is certain.
     Effect::new(move |_| {
@@ -521,12 +550,24 @@ pub fn Basis(
         .collect();
     let bare = move |c| c == Certainty::Certain && records.with(Vec::is_empty);
     view! {
-        <Options legend=text::HOW_SURE options value=certainty disabled=Callback::new(bare) />
-        <p class="hint">
-            {move || if records.with(Vec::is_empty) { text::CERTAIN_NEEDS_RECORD } else { text::certainty_help(certainty.get()) }}
-        </p>
-        <Records label=text::ADD_RECORD value=records />
-        <Text label=text::HOW_KNOWN value=note rows=2 />
+        <details
+            class="basis"
+            prop:open=open
+            on:toggle=move |e| open.set(event_target::<web_sys::Element>(&e).has_attribute("open"))
+        >
+            <summary>
+                {move || view! { <Badge certainty=certainty.get() /> }}
+                <span class="why">
+                    {move || text::rests_on(records.with(Vec::len), &note.get())}
+                </span>
+            </summary>
+            <Options legend=text::HOW_SURE options value=certainty disabled=Callback::new(bare) />
+            <p class="hint">
+                {move || if records.with(Vec::is_empty) { text::CERTAIN_NEEDS_RECORD } else { text::certainty_help(certainty.get()) }}
+            </p>
+            <Records label=text::ADD_RECORD value=records />
+            <Text label=text::HOW_KNOWN value=note rows=2 />
+        </details>
     }
 }
 
@@ -728,7 +769,6 @@ pub fn Picker(
             <small aria-live="polite">
                 {move || match (value.get(), new) {
                     (Some(Pick::New(name)), Some(new)) => new(name.trim()),
-                    (Some(Pick::Known(_)), Some(_)) => text::ALREADY_HERE.to_owned(),
                     _ => String::new(),
                 }}
             </small>

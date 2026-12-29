@@ -229,8 +229,6 @@ pub const KEEP_MINE: &str = "Save mine";
 pub const TAKE_THEIRS: &str = "Keep theirs";
 
 pub const NAME: &str = "Name";
-pub const NAME_HELP: &str =
-    "The usual spelling. Other spellings found in records are kept beside it.";
 pub const GIVEN: &str = "First names";
 pub const SURNAME: &str = "Surname";
 pub const SEX: &str = "Sex";
@@ -307,6 +305,7 @@ pub const QUESTION_HELP: &str =
 pub const KEEP_QUESTION: &str = "Ask this";
 pub const SHOW_TREE: &str = "Not now, show the tree";
 
+pub const LIVING_AND_NOTE: &str = "Living, note";
 pub const HOW_SURE: &str = "How sure are you?";
 pub const CERTAIN_NEEDS_RECORD: &str =
     "“Certain” needs a record. Until there is one, this stays marked as unproven.";
@@ -315,7 +314,6 @@ pub const FROM_MEMORY: &str = "From memory";
 pub const NEEDS_REASON: &str =
     "Say how you know it, even if it is only “from memory”, or choose a record.";
 pub const ADD_RECORD: &str = "Records it rests on";
-pub const ALREADY_HERE: &str = "Already in the project";
 
 pub const RECORD: &str = "Add a record";
 pub const WHERE_WRITTEN: &str = "Where is it written?";
@@ -1250,14 +1248,12 @@ pub fn take_out(what: &str) -> String {
     format!("Take out {what}")
 }
 
-/// `probable · From memory`, on the fold that hides the rest.
-pub fn basis(sure: Certainty, note: &str) -> String {
-    let note = note.trim();
-    let sure = capital(certainty(sure));
-    if note.is_empty() {
-        sure
-    } else {
-        format!("{sure} · {note}")
+/// Beside how sure something is, on the fold that hides the rest.
+pub fn rests_on(records: usize, note: &str) -> String {
+    match records {
+        0 => note.trim().to_owned(),
+        1 => "1 record".to_owned(),
+        n => format!("{n} records"),
     }
 }
 

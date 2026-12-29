@@ -17,6 +17,7 @@ pub enum Icon {
     Undo,
     /// Lines of writing.
     Text,
+    Bin,
     Play,
     Pause,
     /// Everything there is.
@@ -37,6 +38,7 @@ impl Icon {
             }
             Self::Import => "M10 3v9M6 8.5l4 4 4-4M3.5 16.5h13",
             Self::Down => "M5 7.5l5 5 5-5",
+            Self::Bin => "M4 6h12M8 6V3.5h4V6M5.5 6l.8 10.5h7.4L14.5 6M8.5 9v5M11.5 9v5",
             Self::Play => "M6 3.5l10 6.5-10 6.5z",
             Self::Pause => "M7 4v12M13 4v12",
             Self::Whole => "M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4",

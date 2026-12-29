@@ -110,6 +110,7 @@ pub fn PersonForm(id: Id) -> impl IntoView {
     let note = RwSignal::new(before.note.clone());
     // Two more fields for a name are only worth it where they would contradict it.
     let in_parts = !(before.given.is_empty() && before.surname.is_empty());
+    let more = before.living.is_some() || !before.note.is_empty();
     let title = text::edit(&before.name);
     let save = move |()| {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
@@ -132,8 +133,8 @@ pub fn PersonForm(id: Id) -> impl IntoView {
     };
     let options = [None, Some(true), Some(false)].map(|l| (l, text::living(l).to_owned()));
     view! {
-        <Frame form title save>
-            <Text label=text::NAME value=name help=text::NAME_HELP />
+        <Frame form title save heading=false>
+            <Text label=text::NAME value=name heading=true />
             {in_parts.then(|| view! {
                 <div class="side-by-side">
                     <Text label=text::GIVEN value=given />
@@ -141,8 +142,11 @@ pub fn PersonForm(id: Id) -> impl IntoView {
                 </div>
             })}
             <SexOptions value=sex />
-            <Options legend=text::LIVING options=options.to_vec() value=living />
-            <Text label=text::NOTE value=note rows=3 />
+            <details class="more" open=more>
+                <summary>{text::LIVING_AND_NOTE}</summary>
+                <Options legend=text::LIVING options=options.to_vec() value=living />
+                <Text label=text::NOTE value=note rows=3 />
+            </details>
         </Frame>
     }
 }
@@ -276,9 +280,9 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
     // Links without a day or place of their own.
     let undated = move || matches!(kind.get(), ClaimKind::Parent | ClaimKind::Partner);
     view! {
-        <Frame form title save remove=remove>
+        <Frame form title save remove=remove heading=is_link>
             {(!is_link).then(|| view! {
-                <Select label=text::WHAT options=kinds value=kind />
+                <Select label=text::WHAT options=kinds value=kind heading=true later=claim.is_some() />
             })}
             <Show when=move || claim.is_none() && kind.get().is_link()>
                 <Picker label=text::WITH value=other find=find_people />
@@ -293,8 +297,8 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
                 <ParentageOptions value=parentage />
             </Show>
             <Show when=move || !undated()>
-                <DateText label=text::DATE value=date />
-                <div class="side-by-side">
+                <div class="when-where">
+                    <DateText label=text::DATE value=date />
                     <Picker label=text::PLACE value=place find=find_places new=text::new_place unique=true />
                     <Text label=text::HOUSE value=house />
                 </div>
@@ -394,8 +398,8 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
                 <div class="side-by-side">
                     <DateText label=text::BORN value=born />
                     <Picker label=text::BORN_IN value=born_in find=find_places new=text::new_place unique=true />
+                    <DateText label=text::DIED value=died />
                 </div>
-                <DateText label=text::DIED value=died />
             </Show>
             {(!around.is_empty()).then(|| view! {
                 <Checks
@@ -411,11 +415,8 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
                     <DateText label=text::WEDDING value=wedding />
                 </Show>
             })}
-            <details class="more">
-                <summary>{move || text::basis(basis.certainty.get(), &basis.note.get())}</summary>
-                {by_parents.then(|| view! { <ParentageOptions value=parentage /> })}
-                <Basis fields=basis />
-            </details>
+            {by_parents.then(|| view! { <ParentageOptions value=parentage /> })}
+            <Basis fields=basis />
         </Frame>
     }
     .into_any()
