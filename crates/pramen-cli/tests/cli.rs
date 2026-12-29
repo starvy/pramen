@@ -200,7 +200,7 @@ fn an_agent_does_not_get_the_link_that_signs_in_the_owner() {
     let told = |agent: &[&str]| {
         let mut server = Command::new(env!("CARGO_BIN_EXE_pramen"))
             .args(agent)
-            .args(["serve", "--port", "0"])
+            .args(["serve", "--key", "--port", "0"])
             .env_clear()
             .env("PRAMEN_PROJECT", dir.path())
             .stdout(Stdio::piped())

@@ -1,8 +1,7 @@
 //! Who sends a request, and requests that nobody may send.
 //!
-//! A program sends a token as `Authorization: Bearer …`. The owner's browser has a cookie, which it gets
-//! by opening the link that `pramen serve` prints; so neither another user of this computer nor an agent
-//! that finds the port can act as the owner.
+//! A program sends a token as `Authorization: Bearer …`. The owner's browser has a cookie, which it gets by
+//! opening the address of the server; on a computer that is shared, the owner locks this door with a key.
 
 use axum::{
     extract::{FromRequestParts, Request, State},
@@ -78,8 +77,8 @@ pub async fn authenticate(
     let Some(secret) = secret else {
         return Err(Problem::new(
             StatusCode::UNAUTHORIZED,
-            "send a token as `Authorization: Bearer …`, made with `pramen token add`; in a browser open \
-             the link that `pramen serve` printed",
+            "send a token as `Authorization: Bearer …`, made with `pramen token add`; a browser \
+             gets in through the start page",
         ));
     };
     let session = app.engine(move |engine| engine.session(&secret)).await?;
@@ -104,10 +103,11 @@ fn own_script(headers: &HeaderMap) -> Result<(), Problem> {
     Ok(())
 }
 
-/// The key in the link that signs in the owner. It is new with every start of the server.
+/// What a browser needs to come in as the owner.
 #[derive(Clone)]
 pub struct Key {
-    secret: String,
+    /// Part of the link that signs in, if the door is locked at all. It is new with every start.
+    secret: Option<String>,
     /// Name of the cookie. Browsers keep one of a name for all ports of a computer, so with the port in it
     /// two projects that are served at the same time do not sign each other out.
     cookie: String,
@@ -120,31 +120,57 @@ impl std::fmt::Debug for Key {
 }
 
 impl Key {
-    pub fn new(secret: String, port: u16) -> Self {
+    /// Without a `secret`, whoever opens the start page on this computer is the owner.
+    pub fn new(secret: Option<String>, port: u16) -> Self {
         let cookie = format!("pramen-{port}");
         Self { secret, cookie }
     }
 
     pub fn path(&self) -> String {
-        format!("/?key={}", self.secret)
+        let secret = self.secret.as_ref();
+        secret.map_or_else(|| "/".to_owned(), |secret| format!("/?key={secret}"))
     }
 
     fn opens(&self, query: &str) -> bool {
+        let Some(secret) = &self.secret else {
+            return false;
+        };
         // Comparing hashes takes the same time however much of the key is right.
         let hash = |text: &str| Sha256::digest(text);
         query
             .split('&')
             .filter_map(|pair| pair.strip_prefix("key="))
-            .any(|key| hash(key) == hash(&self.secret))
+            .any(|key| hash(key) == hash(secret))
     }
 }
 
-/// The front door: signs in who comes with the key, and explains to others how to get in.
+/// Whether somebody opens the page in a browser on this computer, as opposed to a picture or script that asks
+/// for it from another website, or a proxy that lets in others.
+fn is_visit(request: &Request) -> bool {
+    let headers = request.headers();
+    let forwarded = headers.keys().any(|name| {
+        let name = name.as_str();
+        name.starts_with("x-forwarded-") || matches!(name, "forwarded" | "via" | "x-real-ip")
+    });
+    // Older browsers do not say what they fetch a page for.
+    let mode = named(headers, HeaderName::from_static("sec-fetch-mode"));
+    *request.method() == Method::GET && !forwarded && mode.is_none_or(|mode| mode == "navigate")
+}
+
+/// The front door: signs in who may come in, and explains to others how to.
 pub async fn door(State(app): State<App>, request: Request, next: Next) -> Response {
     if request.uri().path() != "/" {
         return next.run(request).await;
     }
-    if app.key.opens(request.uri().query().unwrap_or_default()) {
+    let known = match cookie(request.headers(), &app.key.cookie).map(str::to_owned) {
+        Some(secret) => app
+            .engine(move |engine| engine.session(&secret))
+            .await
+            .is_ok(),
+        None => false,
+    };
+    let open = app.key.secret.is_none() && !known && is_visit(&request);
+    if open || app.key.opens(request.uri().query().unwrap_or_default()) {
         return match app.engine(|engine| engine.add_browser(DAYS)).await {
             Ok(secret) => {
                 let age = u32::from(DAYS) * 24 * 60 * 60;
@@ -157,13 +183,6 @@ pub async fn door(State(app): State<App>, request: Request, next: Next) -> Respo
             Err(problem) => problem.into_response(),
         };
     }
-    let known = match cookie(request.headers(), &app.key.cookie).map(str::to_owned) {
-        Some(secret) => app
-            .engine(move |engine| engine.session(&secret))
-            .await
-            .is_ok(),
-        None => false,
-    };
     if known {
         next.run(request).await
     } else {

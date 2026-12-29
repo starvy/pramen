@@ -62,7 +62,7 @@ The public is such a viewer: `pramen site` writes a website of a project, and wh
 
 MCP, CLI and HTTP are thin layers over `pramen-engine`. Agents get text made for reading, not JSON. The browser loads the whole project and computes with the same `pramen-core`, compiled to WebAssembly. It listens for changes, so research can be watched as it happens.
 
-The local server listens on 127.0.0.1 only and lets nobody in without a token or a browser in which the owner signed in, see [ADR 10](adr/0010-tokens-and-one-http-api.md). It also checks the `Host` header, and for writes a header and an origin that no other website can have, because any website could otherwise use that browser to send requests to it.
+The local server listens on 127.0.0.1 only and lets in programs with a token and browsers on this computer, on request only with a key, see [ADR 10](adr/0010-tokens-and-one-http-api.md). It also checks the `Host` header, and for writes a header and an origin that no other website can have, because any website could otherwise use that browser to send requests to it.
 
 A person edits a copy that may be minutes old, while agents go on. So an edit from the browser names the revision of everything it changes (`Engine::edit`), and is refused with who changed it since. The form keeps what was typed and asks.
 

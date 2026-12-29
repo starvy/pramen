@@ -49,7 +49,7 @@ async fn site() -> Site {
 
 async fn serve(dir: TempDir, engine: Engine) -> Site {
     let (stop, stopped) = watch::channel(false);
-    let key = Key::new("the-key".to_owned(), 4777);
+    let key = Key::new(Some("the-key".to_owned()), 4777);
     let mut site = Site {
         router: pramen_server::router(engine, key, stopped).unwrap(),
         dir,
@@ -402,6 +402,52 @@ async fn announces_changes_and_agents_of_another_process() {
     };
     let in_time = tokio::time::timeout(Duration::from_secs(5), both).await;
     assert!(in_time.is_ok(), "{text}");
+}
+
+#[tokio::test]
+async fn an_unlocked_door_opens_for_visits_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = Engine::create(dir.path(), "Novák", agent()).unwrap();
+    let (_stop, stopped) = watch::channel(false);
+    let router = pramen_server::router(engine, Key::new(None, 4777), stopped).unwrap();
+    let ask = async |method: &str, uri: &str, headers: &[(&str, &str)]| {
+        let mut request = Request::builder().method(method).uri(uri);
+        if !headers.iter().any(|(name, _)| *name == "host") {
+            request = request.header("host", "localhost:4777");
+        }
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        router.clone().oneshot(request).await.unwrap()
+    };
+    let visit = ask("GET", "/", &[("sec-fetch-mode", "navigate")]).await;
+    assert_eq!(visit.headers()["location"], "/");
+    let cookie = visit.headers()["set-cookie"].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap();
+    let project = ask("GET", "/api/v1/project", &[("cookie", cookie)]).await;
+    assert_eq!(project.status(), StatusCode::OK);
+    // Who is in already does not get another cookie.
+    let again = ask("GET", "/", &[("cookie", cookie)]).await;
+    assert!(!again.headers().contains_key("set-cookie"));
+
+    for headers in [
+        // A picture or script in a page from elsewhere.
+        [("sec-fetch-mode", "no-cors")],
+        [("sec-fetch-mode", "cors")],
+        // Somebody for whom a proxy asks.
+        [("x-forwarded-for", "203.0.113.7")],
+        [("forwarded", "for=203.0.113.7")],
+        [("via", "1.1 proxy")],
+        [("host", "tree.example")],
+    ] {
+        let answer = ask("GET", "/", &headers).await;
+        assert!(answer.status().is_client_error(), "{headers:?}");
+        assert!(!answer.headers().contains_key("set-cookie"), "{headers:?}");
+    }
+    // The key of another start does not matter, and nothing else opens by itself.
+    let bare = ask("GET", "/api/v1/project", &[]).await;
+    assert_eq!(bare.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

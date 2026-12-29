@@ -201,6 +201,9 @@ enum Command {
     Serve {
         #[arg(long, default_value_t = 4777)]
         port: u16,
+        /// Let browsers in only through a link with a key, for a computer that others use too.
+        #[arg(long)]
+        key: bool,
     },
     /// Write the man pages and shell completions into a folder laid out like `/usr/share`.
     #[command(hide = true)]
@@ -379,7 +382,7 @@ fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static s
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
         }
         Command::Token(command) => token::run(&mut engine, command)?,
-        Command::Serve { port } => return serve(engine, port, agent),
+        Command::Serve { port, key } => return serve(engine, port, key, agent),
     };
     print(&text)
 }
@@ -400,13 +403,15 @@ fn map(engine: &mut Engine) -> Result<String> {
     ))
 }
 
-fn serve(engine: Engine, port: u16, agent: bool) -> Result<()> {
+fn serve(engine: Engine, port: u16, locked: bool, agent: bool) -> Result<()> {
     let ready = |address, key: &pramen_server::Key| {
         // With the link an agent would pass for the person, whose edits no agent may touch.
-        let sign_in = if agent {
+        let sign_in = if !locked {
+            format!("Open http://{address} in a browser on this computer.")
+        } else if agent {
             format!(
                 "Project at http://{address} for browsers that are signed in already. To sign in another one, \
-                 a person runs `pramen serve` in their own terminal and opens the link it prints there."
+                 a person runs `pramen serve --key` in their own terminal and opens the link it prints there."
             )
         } else {
             format!(
@@ -425,7 +430,7 @@ fn serve(engine: Engine, port: u16, agent: bool) -> Result<()> {
         let _ = tokio::signal::ctrl_c().await;
     };
     runtime()?
-        .block_on(pramen_server::serve(engine, port, ready, stop))
+        .block_on(pramen_server::serve(engine, port, locked, ready, stop))
         .with_context(|| format!("port {port}"))
 }
 

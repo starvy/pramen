@@ -79,11 +79,12 @@ impl App {
     }
 }
 
-/// Serves the project until `shutdown` completes. Port 0 picks a free one; `ready` gets the address with the
-/// key that signs in the owner.
+/// Serves the project until `shutdown` completes. Port 0 picks a free one; `ready` gets the address and the
+/// way in for the owner. If it is `locked`, browsers need a key that nobody else knows.
 pub async fn serve(
     engine: Engine,
     port: u16,
+    locked: bool,
     ready: impl FnOnce(SocketAddr, &Key),
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
@@ -91,10 +92,8 @@ pub async fn serve(
     let address = listener.local_addr()?;
     // Open event streams would keep a graceful shutdown waiting forever, so they end with it.
     let (stop, stopped) = watch::channel(false);
-    let key = Key::new(
-        pramen_engine::secret().map_err(std::io::Error::other)?,
-        address.port(),
-    );
+    let secret = locked.then(pramen_engine::secret).transpose();
+    let key = Key::new(secret.map_err(std::io::Error::other)?, address.port());
     let router = router(engine, key.clone(), stopped).map_err(std::io::Error::other)?;
     ready(address, &key);
     axum::serve(listener, router)

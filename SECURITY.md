@@ -4,7 +4,7 @@ A family's research is private, and much of it is about people who are alive. Pl
 
 ## What pramen promises
 
-- `pramen serve` listens on 127.0.0.1 only. It refuses requests for other hosts and those without a session or a token. Making it reachable from elsewhere, for example through a proxy, is not supported yet.
+- `pramen serve` listens on 127.0.0.1 only. It refuses requests for other hosts, from other websites, and from programs without a token. A browser on the same computer is taken for the owner; where others have accounts too, `pramen serve --key` asks for a key. Making it reachable from elsewhere, for example through a proxy, is not supported yet.
 - pramen contacts a server only when somebody asks for a download: scans with `pramen fetch`, or the land under the map with `pramen map` or its button in the app. It does not look for updates, collect statistics or call AI models.
 - Agents are recorded as agents, and only suggest changes to what a person wrote.
 - What a website or a GEDCOM export leaves out about the living and the hidden is not in it anywhere.
