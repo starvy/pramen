@@ -35,6 +35,10 @@ impl Answer {
         }
     }
 
+    pub fn with_status(self, status: u16) -> Self {
+        Self { status, ..self }
+    }
+
     pub fn moved(location: &str) -> Self {
         Self {
             location: location.to_owned(),

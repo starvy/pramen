@@ -5,8 +5,9 @@
 //! Archives give their scans away for free, on machines sized for people who read. Therefore:
 //!
 //! - **A refusal is final.** This crate never works around a refusal or a bot check: no other address, tool,
-//!   header or identity, and no early retry. After HTTP 401, 403, 429 or 503, or a web page in place of an
-//!   image, the host is left alone for a cool-down that all processes of the user share.
+//!   header or identity, and no early retry. After HTTP 401, 403, 429, 451 or 503, a web page in place of an
+//!   image, or three failures in a row, the host is left alone for a cool-down that all processes of the
+//!   user share.
 //! - Requests to one host are spaced out and few run at once, again counted over all processes. The owner
 //!   of the computer can set another [`Pace`] for a host, within limits; a refusal stops that one just the same.
 //! - Every request says it comes from `pramen` and carries nothing about the user.

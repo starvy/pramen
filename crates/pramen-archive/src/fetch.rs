@@ -1,6 +1,8 @@
 //! Downloading a list of scans.
 
 use std::{
+    fs::{self, File},
+    hash::{DefaultHasher, Hash as _, Hasher as _},
     path::{Path, PathBuf},
     sync::{
         Mutex, MutexGuard, PoisonError,
@@ -63,6 +65,7 @@ pub fn fetch(
     }
     let run = Run {
         client: Client::new(access.clone()),
+        locks: &access.state_dir,
         folder,
         scans,
         next: AtomicUsize::new(0),
@@ -84,6 +87,8 @@ pub fn fetch(
 
 struct Run<'a> {
     client: Client,
+    /// Folder shared by all processes of the user.
+    locks: &'a Path,
     folder: &'a Path,
     scans: &'a [Scan],
     next: AtomicUsize,
@@ -124,10 +129,27 @@ impl Run<'_> {
         self.report.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Lets one request at a time ask for an address. A few files serve all addresses, so sometimes two
+    /// different ones wait for each other.
+    fn lock(&self, address: &Address) -> Result<File> {
+        let mut hash = DefaultHasher::new();
+        address.to_string().hash(&mut hash);
+        let path = self.locks.join(format!("scan{}.lock", hash.finish() % 64));
+        fs::create_dir_all(self.locks).map_err(Error::file(self.locks))?;
+        let file = File::create(&path).map_err(Error::file(&path))?;
+        file.lock().map_err(Error::file(&path))?;
+        Ok(file)
+    }
+
     fn one(&self, scan: &Scan) -> Result<Outcome<'static>> {
         let file = |extension| self.folder.join(format!("{:04}.{extension}", scan.number));
-        // Checked only now, because another process may be fetching the same scans.
-        if let Some(present) = EXTENSIONS.map(file).into_iter().find(|f| f.exists()) {
+        let present = || EXTENSIONS.map(file).into_iter().find(|f| f.exists());
+        if let Some(present) = present() {
+            return Ok(Outcome::Present(present));
+        }
+        // Another process may be fetching the same scan. Then this waits and finds the file.
+        let _lock = self.lock(&scan.address)?;
+        if let Some(present) = present() {
             return Ok(Outcome::Present(present));
         }
         let bytes = self.client.get(&scan.address, MAX_BYTES)?;
@@ -148,7 +170,7 @@ impl Run<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, time::Duration};
+    use std::time::Duration;
 
     use super::*;
     use crate::mock::{Answer, Mock, jpeg};
@@ -225,6 +247,20 @@ mod tests {
         });
         assert_eq!(s.files().len(), 6);
         assert!(s.mock.most_parallel() <= 2);
+    }
+
+    #[test]
+    fn two_runs_of_one_list_ask_for_each_scan_once() {
+        let s = Setup::new(|_| {
+            thread::sleep(Duration::from_millis(30));
+            Answer::ok(&jpeg())
+        });
+        thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| s.fetch(&[1, 2, 3, 4]));
+            }
+        });
+        assert_eq!(s.mock.requests().len(), 4);
     }
 
     #[test]

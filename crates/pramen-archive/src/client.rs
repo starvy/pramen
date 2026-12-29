@@ -1,6 +1,9 @@
 //! Single requests, each of them paced and checked for a refusal.
 
-use std::time::{Duration, SystemTime};
+use std::{
+    io::Read as _,
+    time::{Duration, SystemTime},
+};
 
 use ureq::{
     Agent, AsSendBody,
@@ -12,6 +15,8 @@ use crate::{Access, Address, Error, Result, address::PublicOnly, image::is_marku
 
 const TIMEOUT: Duration = Duration::from_mins(5);
 const MAX_REDIRECTS: usize = 5;
+const WEB_PAGE: &str =
+    "a web page instead of the file, so a bot check, a login or the address of a viewer";
 
 /// Asks hosts for images and data, in turn with all other processes of the user.
 ///
@@ -124,7 +129,7 @@ impl Client {
                     .map(|to| Answer::Moved(to.to_owned()))
                     .ok_or_else(|| unexpected(address, "a redirect to nowhere"));
             }
-            401 | 403 | 429 | 503 => {
+            401 | 403 | 429 | 451 | 503 => {
                 let wait = header(response.headers(), "retry-after").and_then(retry_after);
                 return Err(pacer.refused(&format!("HTTP {status}"), wait));
             }
@@ -136,7 +141,13 @@ impl Client {
                 )));
             }
             _ => {
-                pacer.answered(status < 500)?;
+                // Bot checks come with all kinds of numbers.
+                let mut start = Vec::new();
+                let mut body = response.body_mut().as_reader().take(1000);
+                if body.read_to_end(&mut start).is_ok() && is_markup(&start) {
+                    return Err(pacer.refused(&format!("HTTP {status} with {WEB_PAGE}"), None));
+                }
+                pacer.answered(false)?;
                 return Err(unexpected(address, format!("HTTP {status}")));
             }
         }
@@ -151,10 +162,7 @@ impl Client {
             Err(e) => return Err(failed(&pacer, address, e)),
         };
         if is_markup(&bytes) {
-            return Err(pacer.refused(
-                "a web page instead of the file, so a bot check, a login or the address of a viewer",
-                None,
-            ));
+            return Err(pacer.refused(WEB_PAGE, None));
         }
         pacer.answered(true)?;
         Ok(Answer::Body(bytes))
@@ -219,7 +227,10 @@ mod tests {
         for (answer, refused) in [
             (Answer::status(403), true),
             (Answer::status(429), true),
+            (Answer::status(451), true),
             (Answer::status(503), true),
+            (Answer::ok(b"<html>").with_status(202), true),
+            (Answer::ok(b"<html>").with_status(404), false),
             (Answer::ok(b"\n<!DOCTYPE html>Are you a robot?"), true),
             (Answer::status(404), false),
             (Answer::status(500), false),
@@ -233,6 +244,16 @@ mod tests {
             let expected = if refused { 1 } else { 2 };
             assert_eq!(mock.requests().len(), expected, "{error}");
         }
+    }
+
+    #[test]
+    fn a_host_that_keeps_saying_no_is_left_alone() {
+        let mock = Mock::start(|_| Answer::status(400));
+        let (_dir, client) = client();
+        for _ in 0..5 {
+            client.get(&mock.address("/"), LIMIT).unwrap_err();
+        }
+        assert_eq!(mock.requests().len(), 3);
     }
 
     #[test]
