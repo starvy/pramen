@@ -6,6 +6,7 @@ default-members = [
     "crates/pramen-core",
     "crates/pramen-store",
     "crates/pramen-engine",
+    "crates/pramen-media",
 ]
 
 [workspace.package]

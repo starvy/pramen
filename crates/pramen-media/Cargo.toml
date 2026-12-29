@@ -1,0 +1,21 @@
+[package]
+name = "pramen-media"
+description = "Scans, photographs and documents: where they lie, and views that make a record cheap to read."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
+pramen-core.workspace = true
+sha2 = "0.11"
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,227 @@
+use std::{
+    fmt::Write as _,
+    fs,
+    io::{self, Read as _, Write as _},
+    path::{Path, PathBuf},
+};
+
+use pramen_core::{Id, Kind, Project, Region, model::File};
+use sha2::{Digest as _, Sha256};
+
+use crate::MediaError;
+
+/// The `media` folder of a project.
+///
+/// Scans of a source lie in `scans/S3/0012.jpg` and can be downloaded again. Files that belong to the
+/// research lie in `files/ab/abcd….jpg`, named by their SHA-256: each is kept once and never altered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Media {
+    /// The `media` folder itself.
+    pub root: PathBuf,
+}
+
+/// Name of a file in the library.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub hash: String,
+    pub extension: String,
+}
+
+impl Media {
+    pub fn of_project(folder: &Path) -> Self {
+        Self {
+            root: folder.join("media"),
+        }
+    }
+
+    /// Folder for the scans of a source, whether or not it is there.
+    pub fn scans(&self, source: Id) -> Result<PathBuf, MediaError> {
+        if source.kind != Kind::Source {
+            return Err(MediaError::WrongKind {
+                expected: Kind::Source,
+                actual: source,
+            });
+        }
+        Ok(self.root.join("scans").join(source.to_string()))
+    }
+
+    /// Scans of a source that are on disk, in order.
+    pub fn scans_present(&self, source: Id) -> Result<Vec<(u32, PathBuf)>, MediaError> {
+        let folder = self.scans(source)?;
+        let error = |source| MediaError::Folder {
+            path: folder.clone(),
+            source,
+        };
+        let entries = match fs::read_dir(&folder) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.map_err(error)?,
+        };
+        let mut scans = Vec::new();
+        for entry in entries {
+            let path = entry.map_err(error)?.path();
+            let number = path.file_stem().and_then(|n| n.to_str());
+            // Anything not named like a scan is a leftover or not ours.
+            let scan = number.and_then(|n| Some((n, n.parse::<u32>().ok()?)));
+            if let Some((_, n)) = scan.filter(|(text, n)| *text == format!("{n:04}")) {
+                scans.push((n, path));
+            }
+        }
+        scans.sort_unstable();
+        Ok(scans)
+    }
+
+    pub fn scan(&self, source: Id, scan: u32) -> Result<PathBuf, MediaError> {
+        self.scans_present(source)?
+            .into_iter()
+            .find(|(n, _)| *n == scan)
+            .map(|(_, path)| path)
+            .ok_or(MediaError::NoScan {
+                source_id: source,
+                scan,
+            })
+    }
+
+    /// Where the content of a file lies.
+    pub fn file(&self, file: &File) -> PathBuf {
+        self.path(&file.hash, &file.extension)
+    }
+
+    fn path(&self, hash: &str, extension: &str) -> PathBuf {
+        let folder = hash.get(..2).unwrap_or("00");
+        self.root
+            .join("files")
+            .join(folder)
+            .join(format!("{hash}.{extension}"))
+    }
+
+    /// Images of a record, each with the region that shows the entry.
+    pub fn images(
+        &self,
+        project: &Project,
+        record: Id,
+    ) -> Result<Vec<(PathBuf, Option<Region>)>, MediaError> {
+        let body = project.record(record).ok_or(MediaError::WrongKind {
+            expected: Kind::Record,
+            actual: record,
+        })?;
+        let mut images = Vec::new();
+        for part in &body.parts {
+            let path = match (part.scan, part.file.and_then(|id| project.file(id))) {
+                (Some(scan), _) => self.scan(body.source, scan)?,
+                (None, Some(file)) => self.file(file),
+                (None, None) => continue,
+            };
+            images.push((path, part.region));
+        }
+        if images.is_empty() {
+            return Err(MediaError::NoImage(record));
+        }
+        Ok(images)
+    }
+
+    /// Copies a file into the library, unless it is there already.
+    pub fn add(&self, from: &Path) -> Result<Stored, MediaError> {
+        let extension = from
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .filter(|e| (1..=5).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .ok_or_else(|| MediaError::NoExtension(from.to_owned()))?;
+        let read = |source| MediaError::Write {
+            path: from.to_owned(),
+            source,
+        };
+        let files = self.root.join("files");
+        let write = |source| MediaError::Write {
+            path: files.clone(),
+            source,
+        };
+        fs::create_dir_all(&files).map_err(write)?;
+        let mut copy = tempfile::Builder::new()
+            .prefix(".part-")
+            .tempfile_in(&files)
+            .map_err(write)?;
+        // In one pass, so the hash is that of the copy even if the file changes in the meantime.
+        let mut original = fs::File::open(from).map_err(read)?;
+        let mut digest = Sha256::new();
+        let mut buffer = vec![0; 1 << 16];
+        loop {
+            let n = original.read(&mut buffer).map_err(read)?;
+            if n == 0 {
+                break;
+            }
+            digest.update(&buffer[..n]);
+            copy.write_all(&buffer[..n]).map_err(write)?;
+        }
+        let hash = digest.finalize().iter().fold(String::new(), |mut hex, b| {
+            let _ = write!(hex, "{b:02x}");
+            hex
+        });
+        let target = self.path(&hash, &extension);
+        if !target.exists() {
+            if let Some(shelf) = target.parent() {
+                fs::create_dir_all(shelf).map_err(write)?;
+            }
+            copy.persist(&target).map_err(|e| write(e.error))?;
+        }
+        Ok(Stored { hash, extension })
+    }
+
+    /// Deletes a file from the library.
+    pub fn remove(&self, hash: &str, extension: &str) -> Result<(), MediaError> {
+        let path = self.path(hash, extension);
+        match fs::remove_file(&path) {
+            Err(source) if source.kind() != io::ErrorKind::NotFound => {
+                Err(MediaError::Write { path, source })
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+
+    #[test]
+    fn lists_scans_and_ignores_other_files() {
+        let dir = TempDir::new().unwrap();
+        let media = Media::of_project(dir.path());
+        let source = Id::new(Kind::Source, 1);
+        assert!(media.scans_present(source).unwrap().is_empty());
+        let folder = media.scans(source).unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        for name in ["0200.png", "0012.jpg", "12345.jpg", "12.jpg", ".part-1.jpg"] {
+            fs::write(folder.join(name), "").unwrap();
+        }
+        let scans = media.scans_present(source).unwrap();
+        assert_eq!(
+            scans.iter().map(|s| s.0).collect::<Vec<_>>(),
+            [12, 200, 12345]
+        );
+        assert!(media.scan(source, 200).unwrap().ends_with("0200.png"));
+        assert!(media.scan(source, 13).is_err());
+        assert!(media.scans(Id::new(Kind::Person, 1)).is_err());
+    }
+
+    #[test]
+    fn a_file_is_kept_once_under_its_hash() {
+        let dir = TempDir::new().unwrap();
+        let media = Media::of_project(dir.path());
+        for name in ["a.JPG", "b.jpg"] {
+            fs::write(dir.path().join(name), "abc").unwrap();
+        }
+        let stored = media.add(&dir.path().join("a.JPG")).unwrap();
+        assert_eq!(
+            stored.hash,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(media.add(&dir.path().join("b.jpg")).unwrap(), stored);
+        let path = media.path(&stored.hash, &stored.extension);
+        assert_eq!(fs::read(&path).unwrap(), b"abc");
+        media.remove(&stored.hash, &stored.extension).unwrap();
+        assert!(!path.exists());
+    }
+}
