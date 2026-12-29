@@ -28,7 +28,8 @@ pub const NO_MATCH: &str = "Nobody by that name or year.";
 
 pub const TREE_LABEL: &str = "Ancestors. Drag to move, scroll to zoom.";
 pub const NO_ROOT: &str = "No starting person yet";
-pub const NO_ROOT_HELP: &str = "Find somebody by name above and put them in the centre, or choose for good whose ancestors to show with `pramen root P1`.";
+pub const NO_ROOT_HELP: &str =
+    "Find somebody by name above, open them, and choose “Always start the tree here”.";
 pub const ZOOM_IN: &str = "Zoom in";
 pub const ZOOM_OUT: &str = "Zoom out";
 pub const SHOW_GAPS: &str = "Show where parents are missing";
@@ -176,6 +177,37 @@ pub const PREVIEW: &str = "How it will read";
 pub const DRAFT_BACK: &str = "This is what you wrote before and had not saved.";
 pub const STILL_RIGHT: &str = "The story is still right";
 pub const LEAVE: &str = "What you typed is not saved yet. Leave it?";
+
+pub const WELCOME: &str = "Start with what you know";
+pub const WELCOME_HELP: &str = "You, your parents and your grandparents. Names are enough, a year of birth helps, and whatever you do not know stays empty.";
+pub const FIRST_FAMILY: &str = "Your family";
+/// In the order of `edit::family`.
+pub const ME_AND_MINE: [&str; 7] = [
+    "You",
+    "Father",
+    "Mother",
+    "Father’s father",
+    "Father’s mother",
+    "Mother’s father",
+    "Mother’s mother",
+];
+pub const FIRST_ENTRY: &str = "The family I know by heart";
+pub const NAME_THE_DATE: &str = "There is a date without a name.";
+pub const FAMILY_HAS_GAP: &str =
+    "Start with yourself. For grandparents, write the parent between you and them as well.";
+pub const INTERVIEW: &str = "Or let your agent ask you";
+pub const INTERVIEW_HELP: &str = "An AI agent can ask you question by question and write down your answers. You see here what it enters, and can take back any of it.";
+pub const CONNECT: &str =
+    "Once, in a terminal opened in the folder of this project, for Claude Code:";
+pub const CONNECT_COMMAND: &str = "claude mcp add pramen -- pramen mcp";
+pub const THEN_SAY: &str = "Then start the agent there and tell it:";
+pub const INTERVIEW_ME: &str = "Interview me about my family with pramen. Ask one question at a time, begin with me, my parents and grandparents, and write down what I say as from memory.";
+pub const COPY: &str = "Copy";
+pub const COPIED: &str = "Copied";
+pub const QUESTION_HELP: &str =
+    "Here is a question to start with. It waits under Questions, where agents find it.";
+pub const KEEP_QUESTION: &str = "Ask this";
+pub const SHOW_TREE: &str = "Not now, show the tree";
 
 pub const HOW_SURE: &str = "How sure are you?";
 pub const CERTAIN_NEEDS_RECORD: &str =
@@ -813,6 +845,21 @@ fn capital(text: &str) -> String {
 }
 
 // Reasons under which changes of a person are kept in the history.
+
+pub fn entered(people: usize) -> String {
+    match people {
+        1 => "The first person is in".to_owned(),
+        n => format!("{n} people are in"),
+    }
+}
+
+pub fn first_question(name: &str) -> String {
+    format!("Where and when was {name} born, and who were the parents?")
+}
+
+pub fn asked(question: &str) -> String {
+    format!("Asked: {question}")
+}
 
 pub fn photo_of(name: &str) -> String {
     format!("Photograph of {name}")

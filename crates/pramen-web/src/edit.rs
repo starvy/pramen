@@ -106,6 +106,58 @@ pub fn claim(before: Option<(Id, &Claim)>, claim: Claim, place: Option<&Pick>) -
     ops
 }
 
+/// Oneself, both parents and all grandparents.
+pub const FAMILY: usize = 7;
+
+/// What somebody knows by heart about a relative.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Known {
+    pub name: String,
+    pub born: Option<HistoricalDate>,
+}
+
+/// The first people of a project: oneself, father and mother, then the parents of each of them. `None` if
+/// nobody is there or somebody hangs in the air, because the child between is missing.
+pub fn family(known: &[Option<Known>]) -> Option<Vec<Op>> {
+    let mut ops = Vec::new();
+    let mut claims = Vec::new();
+    let claim = |mut data: Value| {
+        data["certainty"] = json!(Certainty::Probable);
+        data["note"] = json!(crate::text::FROM_MEMORY);
+        create(Kind::Claim, None, data)
+    };
+    for (n, one) in known.iter().enumerate() {
+        let Some(Known { name, born }) = one else {
+            continue;
+        };
+        let handle = format!("$p{n}");
+        let sex = match n {
+            0 => Sex::Unknown,
+            n if n % 2 == 1 => Sex::Male,
+            _ => Sex::Female,
+        };
+        ops.push(create(
+            Kind::Person,
+            Some(&handle),
+            json!({"name": name, "sex": sex}),
+        ));
+        if let Some(born) = born {
+            claims.push(claim(
+                json!({"person": handle, "kind": "birth", "date": born}),
+            ));
+        }
+        if n > 0 {
+            let child = (n - 1) / 2;
+            known[child].as_ref()?;
+            claims.push(claim(
+                json!({"person": format!("$p{child}"), "kind": "parent", "other": handle}),
+            ));
+        }
+    }
+    ops.extend(claims);
+    (!ops.is_empty()).then_some(ops)
+}
+
 /// Stores what is said about a file, with a place that may be new.
 pub fn file(id: Id, before: &File, after: File, place: Option<&Pick>) -> Vec<Op> {
     let mut ops = Vec::new();
@@ -267,6 +319,30 @@ mod tests {
             wedding: None,
             basis: memory(),
         }
+    }
+
+    #[test]
+    fn a_first_family_hangs_together() {
+        let one = |name: &str| {
+            Some(Known {
+                name: name.to_owned(),
+                born: "1931".parse().ok(),
+            })
+        };
+        let mut project = Project::default();
+        let known = [one("Jan"), None, one("Eva"), None, None, one("Josef"), None];
+        run(&mut project, 0, &family(&known).unwrap());
+        let parents = |n| project.birth_parents(Id::new(Kind::Person, n));
+        assert_eq!(project.persons().count(), 3);
+        assert_eq!(parents(1)[0].0, Id::new(Kind::Person, 2));
+        assert_eq!(parents(2)[0].0, Id::new(Kind::Person, 3));
+        assert_eq!(
+            project.person(Id::new(Kind::Person, 3)).unwrap().sex,
+            Sex::Male
+        );
+
+        assert_eq!(family(&[one("Jan"), None, None, one("Josef")]), None);
+        assert_eq!(family(&[None, None]), None);
     }
 
     #[test]

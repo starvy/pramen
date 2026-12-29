@@ -162,6 +162,7 @@ impl State {
     }
 
     pub fn close_form(self) {
+        self.typed.set(false);
         if self.open.get_untracked().is_none() {
             return;
         }

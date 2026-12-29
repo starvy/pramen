@@ -773,6 +773,23 @@ pub fn find_records(project: &Project, query: &str) -> Vec<Choice> {
         .collect()
 }
 
+/// Whose origin to ask for first: the nearest ancestor of `me` without parents who was born earliest.
+pub fn first_question(project: &Project, me: Id) -> Option<Id> {
+    let mut nearest = vec![me];
+    // More generations than anybody knows by heart, and an end if somebody is their own ancestor.
+    for _ in 0..8 {
+        let ends = nearest.iter().copied();
+        let ends = ends.filter(|id| project.birth_parents(*id).is_empty());
+        let year = |id: &Id| project.born(*id).map_or(i32::MAX, |d| d.sort_key().0);
+        if let Some(end) = ends.min_by_key(year) {
+            return Some(end);
+        }
+        let parents = nearest.iter().flat_map(|id| project.birth_parents(*id));
+        nearest = parents.map(|(id, _, _)| id).collect();
+    }
+    None
+}
+
 pub fn find_files(project: &Project, query: &str) -> Vec<Choice> {
     if query.trim().is_empty() {
         return Vec::new();

@@ -118,6 +118,9 @@ pub fn Frame(
     title: String,
     #[prop(into, default = text::SAVE.to_owned())] action: String,
     #[prop(into)] save: Callback<()>,
+    /// Without it there is nothing to go back to.
+    #[prop(default = true)]
+    cancel: bool,
     /// Deletes what is edited.
     #[prop(default = None)]
     remove: Option<(&'static str, Callback<()>)>,
@@ -158,7 +161,9 @@ pub fn Frame(
             })}
             <div class="form-end">
                 <button class="main-button" type="submit" disabled=form.busy>{action}</button>
-                <button class="plain-button" type="button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
+                {cancel.then(|| view! {
+                    <button class="plain-button" type="button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
+                })}
                 {remove.map(|(label, remove)| view! {
                     <button class="quiet-button remove" type="button" disabled=form.busy on:click=move |_| remove.run(())>{label}</button>
                 })}

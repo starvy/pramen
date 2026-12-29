@@ -18,6 +18,7 @@ use crate::{
     record::PersonLink,
     route::{Page, Route, href},
     text,
+    welcome::{FirstQuestion, Welcome},
 };
 
 /// Where the chart lies in the window: `screen = chart * scale + offset`.
@@ -46,15 +47,17 @@ const PHONE: f64 = 720.0;
 pub fn Tree() -> impl IntoView {
     let state = expect_context::<State>();
     let known = Memo::new(move |_| state.chart.with(Option::is_some));
-    view! {
-        <Show
-            when=move || known.get()
-            fallback=|| view! {
-                <div class="page empty"><h1>{text::NO_ROOT}</h1><p>{text::NO_ROOT_HELP}</p></div>
-            }
-        >
-            <Drawing />
-        </Show>
+    let nobody = Memo::new(move |_| state.with(|p| p.persons().next().is_none()));
+    // Whom the first question is about to be asked for, right after the first people were entered.
+    let asked = RwSignal::new(None::<Id>);
+    move || match (nobody.get(), asked.get(), known.get()) {
+        (true, ..) => view! { <Welcome asked /> }.into_any(),
+        (false, Some(me), _) => view! { <FirstQuestion me asked /> }.into_any(),
+        (false, None, true) => view! { <Drawing /> }.into_any(),
+        (false, None, false) => view! {
+            <div class="page empty"><h1>{text::NO_ROOT}</h1><p>{text::NO_ROOT_HELP}</p></div>
+        }
+        .into_any(),
     }
 }
 

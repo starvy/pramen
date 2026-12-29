@@ -32,7 +32,7 @@ pub enum Line {
 
 impl Line {
     /// From the position in the pedigree. A parent takes the ink of their own father.
-    fn of_key(key: &str) -> Self {
+    pub fn of_key(key: &str) -> Self {
         let mut steps = key.bytes();
         match (steps.next(), steps.next()) {
             (None, _) => Self::Root,

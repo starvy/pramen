@@ -28,6 +28,7 @@ mod search;
 mod stories;
 mod text;
 mod tree;
+mod welcome;
 mod writing;
 
 fn main() {
