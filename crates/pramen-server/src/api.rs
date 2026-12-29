@@ -1,6 +1,8 @@
 //! The HTTP API, version 1. It translates between HTTP and the use cases of the engine and has no rules of
 //! its own. `openapi.json` describes it; a test compares the two.
 
+use std::path::PathBuf;
+
 use axum::{
     Json, Router,
     body::Bytes,
@@ -9,8 +11,10 @@ use axum::{
     response::IntoResponse,
     routing::{get, post, put},
 };
-use pramen_core::{Actor, ChangeSet, Finding, Id, Kind, Op, change::Suggestion, project::Export};
-use pramen_engine::{Applied, Entry, Location, Seen, guide};
+use pramen_core::{
+    Actor, ActorKind, ChangeSet, Finding, Id, Kind, Op, change::Suggestion, project::Export,
+};
+use pramen_engine::{Applied, EngineError, Entry, Location, Seen, guide};
 use pramen_media::Media;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -49,6 +53,7 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
             post(upload).layer(DefaultBodyLimit::max(LARGEST_FILE)),
         )
         .route("/guide", get(the_guide))
+        .route("/setup", get(setup))
         .route(
             "/events",
             get(move |State(app): State<App>| async move {
@@ -73,6 +78,30 @@ pub async fn description() -> impl IntoResponse {
 
 async fn the_guide() -> String {
     format!("{}\n\n{}\n", guide::INSTRUCTIONS, guide::APPLY)
+}
+
+#[derive(Serialize)]
+struct Setup {
+    /// This program.
+    program: PathBuf,
+    /// Folder of the project.
+    project: PathBuf,
+}
+
+/// What somebody needs to connect an agent on this computer. Programs have no business with its paths.
+async fn setup(State(app): State<App>, By(by): By) -> Answer<Setup> {
+    if by.actor.kind != ActorKind::Human {
+        return Err(EngineError::PersonOnly("reading where things are on this computer").into());
+    }
+    let program = std::env::current_exe().map_err(Problem::internal)?;
+    app.run(by, |engine| {
+        let project = engine.dir();
+        Ok(Json(Setup {
+            program,
+            project: std::path::absolute(project).unwrap_or_else(|_| project.to_owned()),
+        }))
+    })
+    .await
 }
 
 async fn project(State(app): State<App>, By(by): By) -> Answer<Export> {

@@ -470,6 +470,8 @@ async fn nobody_gets_in_without_a_key_or_token() {
     let by = [("authorization", token.as_str())];
     let (_, history) = send(&site, "GET", "/api/v1/changes?limit=1", &by).await;
     assert!(history.contains(r#""actor":{"kind":"agent","name":"scraper"}"#));
+    let (status, paths) = send(&site, "GET", "/api/v1/setup", &by).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{paths}");
     let accept = "/api/v1/suggestions/1/decline";
     let refused = send(&site, "POST", accept, &by).await.0;
     assert_eq!(refused, StatusCode::FORBIDDEN);

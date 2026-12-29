@@ -227,6 +227,22 @@
         "responses": { "200": { "description": "Text.", "content": { "text/plain": {} } }, "default": { "$ref": "#/components/responses/Problem" } }
       }
     },
+    "/setup": {
+      "get": {
+        "summary": "Paths for connecting an agent on this computer; only for a person in the browser",
+        "responses": {
+          "200": {
+            "description": "The program and the folder of the project.",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["program", "project"],
+              "properties": { "program": { "type": "string" }, "project": { "type": "string" } }
+            } } }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/events": {
       "get": {
         "summary": "Learn of every change at once",

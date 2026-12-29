@@ -201,7 +201,7 @@ pub struct Stored {
 
 pub async fn upload(file: &web_sys::File, title: &str, person: Id) -> Answer<Stored> {
     let title = js_sys::encode_uri_component(title);
-    let url = format!("api/files?title={title}&person={person}");
+    let url = format!("api/v1/files?title={title}&person={person}");
     let request = post(&url).body(file.clone());
     let request = request.map_err(|e| Failure::Refused(e.to_string()))?;
     read(answer(request.send().await).await?).await
