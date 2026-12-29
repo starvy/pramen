@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tries an installed pramen: version, a project, the web UI and the website template inside the program.
+# Tries the pramen that is installed: version, a project, the web UI and the website template inside the program.
 set -euo pipefail
 
 folder=$(mktemp -d)
@@ -25,6 +25,7 @@ page() { curl --fail --silent --show-error --location --cookie-jar ../cookies --
 wasm=$(page "$link" | grep -o 'pramen-web[^"]*_bg\.wasm' | head -n 1)
 page --output ../ui.wasm "http://127.0.0.1:4799/$wasm"
 [[ $(head -c 4 ../ui.wasm | tr -d '\0') == asm ]] || { echo 'the web UI is missing' >&2; exit 1; }
-test -s /usr/share/bash-completion/completions/pramen
-test -s /usr/share/man/man1/pramen.1.gz || echo 'no man page; minimal systems leave them out'
+share=$(dirname "$(command -v pramen)")/../share
+test -s "$share/bash-completion/completions/pramen"
+test -s "$share/man/man1/pramen.1.gz" || echo 'no man page; minimal systems leave them out'
 echo 'The package works.'

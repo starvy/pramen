@@ -12,7 +12,8 @@ jiff.workspace = true
 pramen-core.workspace = true
 pramen-engine.workspace = true
 pramen-media.workspace = true
-rust-embed = { version = "8", features = ["debug-embed", "include-exclude"] }
+# Times of files would make every build of the same commit different.
+rust-embed = { version = "8", features = ["debug-embed", "deterministic-timestamps", "include-exclude"] }
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
