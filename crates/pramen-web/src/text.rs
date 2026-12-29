@@ -205,7 +205,7 @@ pub const INTERVIEW_ME: &str = "Interview me about my family with pramen. Ask on
 pub const COPY: &str = "Copy";
 pub const COPIED: &str = "Copied";
 pub const QUESTION_HELP: &str =
-    "Here is a question to start with. It waits under Questions, where agents find it.";
+    "Here is a question to start with. Keep it, and agents find it under Questions.";
 pub const KEEP_QUESTION: &str = "Ask this";
 pub const SHOW_TREE: &str = "Not now, show the tree";
 
