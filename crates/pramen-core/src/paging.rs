@@ -109,6 +109,8 @@ pub struct Location {
 
 /// Scans usually show an open book, so one scan holds two sides of paper.
 const SCANS_PER_SIDE: f64 = 0.5;
+/// Beyond the known pages the result may be off by one more scan for this many sides of paper.
+const UNSURE: f64 = 40.0;
 
 /// Finds the scan of `page`, or `None` if the section has no comparable anchor yet.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // rounded and clamped to 1.. first
@@ -119,17 +121,24 @@ pub fn locate(anchors: &[Anchor], section: &str, page: PageLabel) -> Option<Loca
         .map(|a| (a.page.side(), a.scan))
         .collect();
     known.sort_by(|a, b| a.0.total_cmp(&b.0));
-    known.dedup_by(|a, b| a.0.total_cmp(&b.0).is_eq());
 
     let side = page.side();
-    if let Some(&(_, scan)) = known.iter().find(|(s, _)| (s - side).abs() < f64::EPSILON) {
-        return Some(Location { scan, margin: 0 });
+    let seen = known
+        .iter()
+        .filter(|(s, _)| (s - side).abs() < f64::EPSILON);
+    if let (Some(first), Some(last)) = (seen.clone().map(|a| a.1).min(), seen.map(|a| a.1).max()) {
+        // Two anchors that contradict each other: at most one of them was really seen.
+        return Some(Location {
+            scan: first.midpoint(last),
+            margin: (last - first).div_ceil(2),
+        });
     }
+    known.dedup_by(|a, b| a.0.total_cmp(&b.0).is_eq());
     let after = known.partition_point(|(s, _)| *s < side);
-    let slope = |a: (f64, u32), b: (f64, u32)| (f64::from(b.1) - f64::from(a.1)) / (b.0 - a.0);
-    let (origin, slope, inside) = match known.len() {
+    // The result may be off by one more scan for every `reach` sides of paper.
+    let (origin, slope, reach) = match known.len() {
         0 => return None,
-        1 => (known[0], SCANS_PER_SIDE, false),
+        1 => (known[0], SCANS_PER_SIDE, UNSURE),
         n => {
             let right = after.clamp(1, n - 1);
             let (a, b) = (known[right - 1], known[right]);
@@ -138,22 +147,27 @@ pub fn locate(anchors: &[Anchor], section: &str, page: PageLabel) -> Option<Loca
             } else {
                 b
             };
-            (nearest, slope(a, b), after > 0 && after < n)
+            let (span, scans) = (b.0 - a.0, f64::from(b.1) - f64::from(a.1));
+            if after > 0 && after < n {
+                // Between two anchors an extra or missing leaf can shift the result only a little.
+                (nearest, scans / span, 100.0)
+            } else if (scans - span * SCANS_PER_SIDE).abs() <= 1.0 {
+                // The usual density, as far as whole scans can tell. Neighbours such as both pages of an
+                // open book would otherwise teach nonsense.
+                (nearest, SCANS_PER_SIDE, UNSURE)
+            } else {
+                // Each scan is rounded, which weighs the more, the closer the two are.
+                (nearest, scans / span, span.min(UNSURE))
+            }
         }
     };
     let distance = (side - origin.0).abs();
     let scan = (f64::from(origin.1) + (side - origin.0) * slope)
         .round()
         .max(1.0) as u32;
-    // Between two anchors an extra or missing leaf can shift the result only a little.
-    let drift = if inside {
-        distance / 100.0
-    } else {
-        distance / 40.0
-    };
     Some(Location {
         scan,
-        margin: 1 + drift.floor() as u32,
+        margin: 1 + (distance / reach).floor() as u32,
     })
 }
 
@@ -199,6 +213,25 @@ mod tests {
         // One page per scan, unlike the default.
         assert_eq!(scan(&[("136", 126), ("185", 176)], "160").scan, 150);
         assert_eq!(scan(&[("340", 175), ("540", 275)], "390").scan, 200);
+    }
+
+    #[test]
+    fn neighbouring_anchors_do_not_mislead() {
+        // Both pages of an open book, and two pages before and after turning a leaf.
+        for known in [[("10", 20), ("11", 20)], [("11", 20), ("12", 21)]] {
+            let found = scan(&known, "200");
+            assert!((114..=115).contains(&found.scan), "{found:?}");
+        }
+        assert_eq!(scan(&[("10v", 20), ("11r", 20)], "100r").scan, 109);
+        // One page per scan, but known from a few pages only.
+        let found = scan(&[("10", 20), ("20", 30)], "220");
+        assert_eq!((found.scan, found.margin), (230, 21));
+    }
+
+    #[test]
+    fn contradicting_anchors_are_no_sight() {
+        let found = scan(&[("10", 20), ("10", 90)], "10");
+        assert_eq!((found.scan, found.margin), (55, 35));
     }
 
     #[test]
