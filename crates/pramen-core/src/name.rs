@@ -75,6 +75,8 @@ pub fn key(name: &str) -> String {
             // Latin and German c before a, o, u sounds like k: Carolus, Karel.
             'c' if matches!(next, Some('a' | 'o' | 'u')) => 'k',
             // Old Czech wrote j as g or y, and all of them come and go: Hogda, Hojda.
+            // At the start it is heard: Gelinek, Jelínek.
+            'g' if i == 0 && matches!(next, Some('i' | 'e')) => 'i',
             'g' if matches!(next, Some('n' | 'i' | 'e')) => continue,
             'a' | 'e' | 'i' | 'j' | 'o' | 'u' | 'y' if i > 0 => continue,
             'j' | 'y' => 'i',
@@ -163,6 +165,7 @@ mod tests {
             &["Dvořák", "Dworzak", "Dvořáková"],
             &["Černý", "Czerny", "Tscherny", "Černá"],
             &["Petr", "Peter", "Petrová"],
+            &["Jelínek", "Gelinek", "Jelínková"],
             &["Šimek", "Schimek", "Schimmek", "Šimková"],
             &["Müller", "Miller", "Müllerová"],
             &["Růžička", "Ruzicka", "Ruschitschka", "Ružičková"],

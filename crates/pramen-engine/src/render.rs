@@ -592,7 +592,7 @@ pub fn brief(
         let ancestors = project.ancestors(root);
         let _ = writeln!(
             out,
-            "root {}: {} known ancestors in {} generations",
+            "root {}: known ancestors: {}, generations: {}",
             person_name(project, root),
             ancestors.len(),
             ancestors.values().max().unwrap_or(&0)
