@@ -206,6 +206,17 @@ fn refuted_claims_are_kept_but_not_believed() {
 }
 
 #[test]
+fn a_birth_without_a_date_does_not_hide_a_dated_one() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "birth", "value": "in the mill", "certainty": "certain", "records": ["R1"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "birth", "date": "1712", "certainty": "probable", "records": ["R1"]}}
+    ]))
+    .unwrap();
+    assert_eq!(f.project.lifespan(id("P2")), "1712–?");
+}
+
+#[test]
 fn export_round_trips() {
     let f = Fixture::family();
     let text = serde_json::to_string(&f.project.export()).unwrap();

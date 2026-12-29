@@ -294,7 +294,17 @@ impl Project {
     ) -> Option<crate::HistoricalDate> {
         [first, second]
             .into_iter()
-            .find_map(|kind| self.best(person, kind)?.1.date)
+            .find_map(|kind| self.date_of(person, kind))
+    }
+
+    /// The best date for a kind of event. A claim may know only the place, so this is not always the date
+    /// of the best claim.
+    pub(crate) fn date_of(&self, person: Id, kind: ClaimKind) -> Option<crate::HistoricalDate> {
+        self.claims_about(person)
+            .into_iter()
+            .filter(|(_, c)| c.kind == kind && c.person == person)
+            .filter(|(_, c)| c.certainty != Certainty::Refuted)
+            .find_map(|(_, c)| c.date)
     }
 
     /// `1678–1749`, `~1644–?`; empty if neither year is known.
