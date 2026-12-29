@@ -131,6 +131,7 @@ export const cs: Strings = {
   openMap: 'Ukázat na OpenStreetMap',
   events: (n) => count(n, 'událost', 'události', 'událostí'),
   placesInside: 'Místa uvnitř',
+  placeKind: { village: 'vesnice', town: 'město', city: 'město', parish: 'farnost', district: 'okres', county: 'okres', region: 'kraj', country: 'země' },
 
   researchLead: 'Co není jisté, co mluví pro a proti a kde hledat dál.',
   noQuestions: 'Teď tu není žádná otázka.',

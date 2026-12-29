@@ -37,7 +37,8 @@
 .row .fold::after { inset: -0.2rem -0.5rem; }
 
 .generations { position: sticky; top: 0; align-self: start; justify-self: stretch; z-index: 1; height: 0; }
-.generations span { position: absolute; left: calc(50% + (var(--x) - var(--width) / 2) * var(--zoom)); top: 0; max-width: calc(var(--w) * var(--zoom)); padding: 0.6rem 0.75rem 0.6rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 0.9375rem/1.3 var(--serif); color: var(--soft); background: linear-gradient(var(--paper) 75%, transparent); }
+.generations::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.4rem; background: linear-gradient(var(--paper) 75%, transparent); }
+.generations span { position: absolute; left: calc(50% + (var(--x) - var(--width) / 2) * var(--zoom)); top: 0; max-width: calc(var(--w) * var(--zoom)); padding: 0.6rem 0.75rem 0.6rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 0.9375rem/1.3 var(--serif); color: var(--soft); }
 
 .bar { display: flex; align-items: center; gap: 0.5rem 1.75rem; padding: 0.6rem var(--gutter); border-top: 1px solid var(--rule); }
 .tools { display: none; flex: none; background: var(--card); border: 1px solid var(--rule); border-radius: 0.5rem; }

@@ -131,6 +131,8 @@ export const en = {
   openMap: 'Show on OpenStreetMap',
   events: (n: number) => (n === 1 ? '1 event' : `${n} events`),
   placesInside: 'Places in it',
+  // Kinds are free text; others are shown as they are.
+  placeKind: { village: 'village', town: 'town', city: 'city', parish: 'parish', district: 'district', county: 'county', region: 'region', country: 'country' } as Record<string, string>,
 
   // research
   researchLead: 'What is not certain, what speaks for and against it, and where to look next.',

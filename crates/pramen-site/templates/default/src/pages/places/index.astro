@@ -19,7 +19,7 @@ const mapped = used.some((p) => p.at);
       </figure>
     )}
     <ul class="gazetteer">
-      {used.map((p) => <li><a href={link(p.id)}>{p.name}</a><span class="soft">{[p.kind, placePath(p.id).split(', ').slice(1).join(', ')].filter(Boolean).join(', ')}</span><span class="soft">{t.events(p.claims!.length)}</span></li>)}
+      {used.map((p) => <li><a href={link(p.id)}>{p.name}</a><span class="soft">{[t.placeKind[p.kind ?? ''] ?? p.kind, placePath(p.id).split(', ').slice(1).join(', ')].filter(Boolean).join(', ')}</span><span class="soft">{t.events(p.claims!.length)}</span></li>)}
     </ul>
   </div>
 </Page>

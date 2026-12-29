@@ -15,7 +15,7 @@ const inside = [...places.values()].filter((p) => p.within === place.id);
 <Page title={place.name} section="places">
   <article class="page">
     <header>
-      <p class="relation">{[place.kind, around].filter(Boolean).join(', ')}</p>
+      <p class="relation">{[t.placeKind[place.kind ?? ''] ?? place.kind, around].filter(Boolean).join(', ')}</p>
       <h1>{place.name}</h1>
       {place.variants && <p class="soft">{t.olderNames}: {place.variants.join(', ')}</p>}
       {place.at && <p><a href={`https://www.openstreetmap.org/?mlat=${place.at[0]}&mlon=${place.at[1]}#map=13/${place.at[0]}/${place.at[1]}`} rel="noopener">{t.openMap}</a></p>}
