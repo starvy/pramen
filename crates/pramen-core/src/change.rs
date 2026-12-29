@@ -563,23 +563,35 @@ pub fn publishes(op: &Op) -> bool {
 }
 
 /// Splits a batch by an agent into what it may do and what it can only suggest, because a person wrote or
-/// corrected it or has to decide it. Adding to a list takes nothing away and is otherwise allowed.
+/// corrected it or has to decide it. Adding to a list takes nothing away and is allowed, except to those
+/// who may see it.
 pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
     ops.into_iter().partition(|op| {
-        let fixed = |id: &str| {
-            let stored = id.parse().ok().and_then(|id| project.stored(id));
-            stored.filter(|s| !s.fixed.is_empty())
-        };
+        let id = |text: &str| text.parse::<Id>().ok();
+        let fixed = |id: Option<Id>| project.stored(id?).filter(|s| !s.fixed.is_empty());
         match op {
             Op::Create { .. } => true,
             Op::Update { .. } if publishes(op) => false,
-            Op::Update { id, set, .. } => fixed(id).is_none_or(|stored| {
+            Op::Update {
+                id: text, set, add, ..
+            } => fixed(id(text)).is_none_or(|stored| {
                 let body = stored.entity.to_json();
-                set.iter().all(|(k, v)| {
-                    !stored.fixed.contains(k) || body.get(k).unwrap_or(&Value::Null) == v
-                })
+                let shows = add.contains_key("visible_to") && stored.fixed.contains("visible_to");
+                !shows
+                    && set.iter().all(|(k, v)| {
+                        !stored.fixed.contains(k) || body.get(k).unwrap_or(&Value::Null) == v
+                    })
             }),
-            Op::Delete { id } | Op::Merge { id, .. } => fixed(id).is_none(),
+            Op::Delete { id: text } => fixed(id(text)).is_none(),
+            // It changes both entities and everything that refers to the first.
+            Op::Merge { id: text, into } => {
+                let from = id(text);
+                let moved = from.into_iter().flat_map(|id| project.referrers(id));
+                [from, id(into)]
+                    .into_iter()
+                    .chain(moved.map(Some))
+                    .all(|id| fixed(id).is_none())
+            }
         }
     })
 }

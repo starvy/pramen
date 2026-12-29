@@ -227,6 +227,8 @@ fn text_output_is_compact_and_complete() {
         brief.contains("lines end at: P2 Václav Novák") && brief.contains("(unreviewed)"),
         "{brief}"
     );
+    assert!(matches!(engine.review(1), Err(EngineError::PersonOnly(_))));
+    engine.set_actor(actor(ActorKind::Human, "me"));
     engine.review(1).unwrap();
     assert!(!engine.brief_text().unwrap().contains("review"));
 }
@@ -298,6 +300,40 @@ fn an_agent_only_suggests_to_change_what_a_person_wrote() {
     me.accept(1, None).unwrap();
     assert_eq!(name(&mut engine), "Jan");
     assert!(me.suggestions().unwrap().is_empty());
+}
+
+#[test]
+fn an_agent_cannot_undo_what_a_person_decided() {
+    let (_dir, mut engine) = example();
+    let mut by = |kind, batch: Value| {
+        engine.set_actor(actor(kind, "x"));
+        engine.apply(&ops(batch), "x", false).unwrap()
+    };
+    let note = |text| json!([{"op": "update", "id": "P1", "set": {"note": text}}]);
+    // A person tries something else and returns to what the agent wrote.
+    by(ActorKind::Agent, note("miller"));
+    by(ActorKind::Human, note("smith"));
+    by(ActorKind::Human, note("miller"));
+    // A person approves of a change to what they wrote, and of a deletion.
+    assert!(by(ActorKind::Agent, note("cooper")).suggested.is_some());
+    by(
+        ActorKind::Human,
+        json!([{"op": "create", "kind": "place", "data": {"name": "Kunov"}}]),
+    );
+    by(ActorKind::Agent, json!([{"op": "delete", "id": "G2"}]));
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    let suggested = [1, 2].map(|n| engine.accept(n, None).unwrap().number.unwrap());
+
+    engine.set_actor(actor(ActorKind::Agent, "bot"));
+    for number in [2, suggested[0], suggested[1]] {
+        let refused = engine.undo(number);
+        assert!(
+            matches!(refused, Err(EngineError::UndoPerson(_))),
+            "#{number}: {refused:?}"
+        );
+    }
+    let other_root = engine.set_root(id("P2"));
+    assert!(matches!(other_root, Err(EngineError::PersonOnly(_))));
 }
 
 #[test]

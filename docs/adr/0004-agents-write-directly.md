@@ -10,7 +10,7 @@ Agents may work for hours while nobody watches. Approving every change first wou
 
 Changes take effect at once. Each change set stores its author (human or agent, with a name), time and reason. Those by agents count as unreviewed until a person confirms them. Any change set can be undone by a new one.
 
-What a person wrote or corrected is different: the store remembers those fields, and an agent's change to them waits as a suggestion until a person accepts or declines it. The rest of the batch is applied. Adding to a list takes nothing away and needs no approval.
+What a person wrote or corrected is different: the store remembers those fields, and an agent's change to them waits as a suggestion until a person accepts or declines it. The rest of the batch is applied. Adding to a list takes nothing away and needs no approval, unless it lets more people see something. Nor can an agent undo what a person wrote, accepted or reviewed, or review a change itself.
 
 ## Consequences
 

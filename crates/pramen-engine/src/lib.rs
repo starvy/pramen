@@ -50,7 +50,7 @@ pub enum EngineError {
     #[error("{0} has to be done by a person, not by an agent")]
     PersonOnly(&'static str),
     #[error(
-        "{0} was written by a person, so an agent cannot undo it; suggest a change with `apply` instead"
+        "a person wrote, accepted, reviewed or corrected what #{0} changed, so an agent cannot undo it; suggest a change with `apply` instead"
     )]
     UndoPerson(u32),
     #[error(
@@ -182,12 +182,19 @@ impl Engine {
         }
     }
 
+    /// Sets the person the research starts from. An agent can only do so while there is none.
     pub fn set_root(&mut self, root: Id) -> Result<()> {
         self.owner()?;
-        if self.project()?.person(root).is_none() {
-            return Err(EngineError::NotPerson(root));
-        }
-        self.store.write(|writer| Ok(writer.set_root(Some(root))?))
+        let by_person = self.person("choosing another person to start from");
+        self.store.write(|writer| {
+            if writer.project.person(root).is_none() {
+                return Err(EngineError::NotPerson(root));
+            }
+            if writer.project.root.is_some_and(|old| old != root) {
+                by_person?;
+            }
+            Ok(writer.set_root(Some(root))?)
+        })
     }
 
     /// Applies all operations or none. A dry run checks and reports, but stores nothing.
@@ -269,7 +276,14 @@ impl Engine {
         self.store.write(|writer| {
             let undone = writer.change_set(number)?;
             let by_person = actor.kind == ActorKind::Human;
-            if undone.actor.kind == ActorKind::Human && !by_person {
+            let fixed = |id| {
+                let stored = writer.project.stored(id);
+                stored.is_some_and(|stored| !stored.fixed.is_empty())
+            };
+            let theirs = undone.actor.kind == ActorKind::Human
+                || undone.reviewed_at.is_some()
+                || undone.changes.iter().any(|c| fixed(c.id));
+            if theirs && !by_person {
                 return Err(EngineError::UndoPerson(number));
             }
             let conflict = undone
@@ -428,7 +442,7 @@ impl Engine {
     }
 
     pub fn review(&mut self, number: u32) -> Result<()> {
-        self.owner()?;
+        self.person("reviewing a change")?;
         Ok(self.store.write(|writer| writer.mark_reviewed(number))?)
     }
 

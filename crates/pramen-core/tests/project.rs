@@ -293,6 +293,31 @@ fn what_a_person_wrote_can_only_be_suggested() {
 }
 
 #[test]
+fn neither_a_merge_nor_an_addition_changes_what_a_person_wrote() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "person", "data": {"name": "Peter"}},
+        {"op": "create", "kind": "person", "data": {"name": "Pavel"}}
+    ]))
+    .unwrap();
+    f.by_person = true;
+    f.apply(json!([
+        {"op": "update", "id": "P2", "set": {"note": "Miller.", "visible_to": []}},
+        {"op": "create", "kind": "claim", "data": {"person": "P5", "kind": "occupation", "value": "miller", "certainty": "possible", "note": "x"}}
+    ]))
+    .unwrap();
+    let ops = serde_json::from_value(json!([
+        {"op": "merge", "id": "P6", "into": "P4"},
+        {"op": "merge", "id": "P6", "into": "P2"},
+        {"op": "merge", "id": "P5", "into": "P4"},
+        {"op": "update", "id": "P2", "add": {"visible_to": ["cousins"]}}
+    ]))
+    .unwrap();
+    let (direct, suggested) = split(&f.project, ops);
+    assert_eq!((direct.len(), suggested.len()), (1, 3));
+}
+
+#[test]
 fn hidden_things_leave_no_trace() {
     let mut f = Fixture::family();
     f.apply(json!([
