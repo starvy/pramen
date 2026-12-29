@@ -42,6 +42,9 @@ pub struct Export {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<Id>,
     pub entities: BTreeMap<Id, serde_json::Value>,
+    /// How often each entity was changed and which change set did it last, to tell what is out of date.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revisions: BTreeMap<Id, [u32; 2]>,
 }
 
 macro_rules! typed {
@@ -362,6 +365,11 @@ impl Project {
             title: self.title.clone(),
             root: self.root,
             entities: self.iter().map(|(id, e)| (id, e.to_json())).collect(),
+            revisions: self
+                .entities
+                .iter()
+                .map(|(id, stored)| (*id, [stored.rev, stored.changed]))
+                .collect(),
         }
     }
 }
@@ -372,7 +380,16 @@ impl TryFrom<Export> for Project {
     fn try_from(export: Export) -> Result<Self, Self::Error> {
         let mut project = Self::new(export.title, export.root);
         for (id, body) in export.entities {
-            project.set(id, Entity::from_json(id.kind, body)?);
+            let [rev, changed] = export.revisions.get(&id).copied().unwrap_or([1, 0]);
+            project.put(
+                id,
+                Some(Stored {
+                    entity: Entity::from_json(id.kind, body)?,
+                    rev,
+                    changed,
+                    fixed: BTreeSet::new(),
+                }),
+            );
         }
         Ok(project)
     }

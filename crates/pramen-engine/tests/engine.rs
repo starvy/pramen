@@ -97,7 +97,7 @@ fn changes_survive_reopening() {
 #[test]
 fn a_failed_or_dry_batch_leaves_no_trace() {
     let (_dir, mut engine) = example();
-    let before = engine.project().unwrap().export();
+    let before = engine.project().unwrap().export().entities;
     let good = json!({"op": "create", "kind": "person", "data": {"name": "Eva"}});
     let bad = json!({"op": "delete", "id": "P2"});
     engine
@@ -105,7 +105,7 @@ fn a_failed_or_dry_batch_leaves_no_trace() {
         .unwrap_err();
     let dry = engine.apply(&ops(json!([good])), "x", true).unwrap();
     assert_eq!((dry.number, dry.created[0].1), (None, id("P3")));
-    assert_eq!(engine.project().unwrap().export(), before);
+    assert_eq!(engine.project().unwrap().export().entities, before);
     assert_eq!(engine.last_change().unwrap(), 1);
     assert!(matches!(
         engine.apply(&ops(json!([good])), " ", false),
@@ -116,18 +116,18 @@ fn a_failed_or_dry_batch_leaves_no_trace() {
 #[test]
 fn undo_restores_and_can_be_undone() {
     let (_dir, mut engine) = example();
-    let before = engine.project().unwrap().export();
+    let before = engine.project().unwrap().export().entities;
     engine
         .apply(&ops(json!([
             {"op": "update", "id": "C2", "set": {"certainty": "refuted", "note": "Another Václav."}},
             {"op": "delete", "id": "L1"}
         ])), "Second thoughts", false)
         .unwrap();
-    let after = engine.project().unwrap().export();
+    let after = engine.project().unwrap().export().entities;
     assert_eq!(engine.undo(2).unwrap(), 3);
-    assert_eq!(engine.project().unwrap().export(), before);
+    assert_eq!(engine.project().unwrap().export().entities, before);
     assert_eq!(engine.undo(3).unwrap(), 4);
-    assert_eq!(engine.project().unwrap().export(), after);
+    assert_eq!(engine.project().unwrap().export().entities, after);
 }
 
 #[test]

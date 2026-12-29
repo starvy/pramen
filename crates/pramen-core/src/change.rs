@@ -609,17 +609,12 @@ fn resolve_id(text: &str, handles: &BTreeMap<String, Id>) -> Result<Id, String> 
 fn resolve(value: Value, handles: &BTreeMap<String, Id>) -> Result<Value, String> {
     Ok(match value {
         Value::String(s) if is_handle(&s) => Value::String(resolve_id(&s, handles)?.to_string()),
-        Value::String(mut s) if s.contains('$') => {
-            for (handle, id) in handles {
-                for (open, close) in [('[', ']'), ('(', ')')] {
-                    s = s.replace(
-                        &format!("{open}{handle}{close}"),
-                        &format!("{open}{id}{close}"),
-                    );
-                }
-            }
-            Value::String(s)
-        }
+        Value::String(s) if s.contains('$') => Value::String(resolve_citations(
+            &resolve_citations(&s, '[', ']', handles),
+            '(',
+            ')',
+            handles,
+        )),
         Value::Array(items) => items
             .into_iter()
             .map(|v| resolve(v, handles))
@@ -632,6 +627,37 @@ fn resolve(value: Value, handles: &BTreeMap<String, Id>) -> Result<Value, String
         ),
         other => other,
     })
+}
+
+/// Replaces the refs between brackets that hold nothing but refs and ids, such as `[$entry, S3]`.
+fn resolve_citations(
+    text: &str,
+    open: char,
+    close: char,
+    handles: &BTreeMap<String, Id>,
+) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(open) {
+        out.push_str(before);
+        out.push(open);
+        rest = after;
+        let Some((inside, tail)) = after.split_once(close) else {
+            break;
+        };
+        let ids: Result<Vec<Id>, String> = inside
+            .split(',')
+            .map(|part| resolve_id(part.trim(), handles))
+            .collect();
+        if let Ok(ids) = ids {
+            let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+            out.push_str(&ids.join(", "));
+            out.push(close);
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn patch(body: &mut Value, set: Value, add: Value) -> Result<(), String> {

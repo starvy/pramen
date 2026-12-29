@@ -253,7 +253,7 @@ fn merging_moves_everything_and_can_be_undone() {
         {"op": "create", "kind": "story", "data": {"title": "The mill", "text": "Petr [$again] had a mill [R1]."}}
     ]))
     .unwrap();
-    let before = f.project.export();
+    let before = f.project.export().entities;
     let changes = f
         .apply(json!([{"op": "merge", "id": "P5", "into": "P2"}]))
         .unwrap();
@@ -272,7 +272,7 @@ fn merging_moves_everything_and_can_be_undone() {
     );
     assert_eq!(f.project.claims_about(id("P2")).len(), 3);
     pramen_core::change::undo(&mut f.project, &changes).unwrap();
-    assert_eq!(f.project.export(), before);
+    assert_eq!(f.project.export().entities, before);
 }
 
 #[test]
@@ -330,4 +330,23 @@ fn a_story_is_outdated_when_its_ground_moves() {
     f.apply(json!([{"op": "update", "id": "T1", "set": {"checked": 3}}]))
         .unwrap();
     assert!(f.project.outdated(id("T1")).is_empty());
+}
+
+#[test]
+fn stories_cite_what_the_same_batch_creates() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "person", "ref": "$anna", "data": {"name": "Anna"}},
+        {"op": "create", "kind": "story", "ref": "$story", "data": {
+            "title": "Anna",
+            "text": "[$anna, R1] and [her](  $anna ), not [$nobody] or [sic]"
+        }},
+    ]))
+    .unwrap();
+    let (anna, _) = f.project.persons().last().unwrap();
+    let (_, story) = f.project.stories().last().unwrap();
+    assert_eq!(
+        story.text,
+        format!("[{anna}, R1] and [her]({anna}), not [$nobody] or [sic]")
+    );
 }
