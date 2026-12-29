@@ -10,7 +10,7 @@ pub mod cite;
 pub mod date;
 pub mod id;
 mod living;
-mod mention;
+pub mod mention;
 pub mod model;
 pub mod name;
 pub mod paging;

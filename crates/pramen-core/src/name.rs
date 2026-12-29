@@ -130,12 +130,17 @@ impl FullNames {
 
     /// Whether any text in the value has one of the names.
     pub fn is_in_json(&self, value: &Value) -> bool {
-        match value {
-            Value::String(text) => self.is_in(text),
-            Value::Array(items) => items.iter().any(|v| self.is_in_json(v)),
-            Value::Object(fields) => fields.values().any(|v| self.is_in_json(v)),
-            _ => false,
-        }
+        in_strings(value, &|text| self.is_in(text))
+    }
+}
+
+/// Whether `found` says yes to any string in the value.
+pub fn in_strings(value: &Value, found: &impl Fn(&str) -> bool) -> bool {
+    match value {
+        Value::String(text) => found(text),
+        Value::Array(items) => items.iter().any(|v| in_strings(v, found)),
+        Value::Object(fields) => fields.values().any(|v| in_strings(v, found)),
+        _ => false,
     }
 }
 

@@ -350,8 +350,14 @@ fn erase(engine: &mut Engine, id: Id, keep_mentions: bool) -> Result<String> {
     if !erased.mentioned_in.is_empty() {
         writeln!(
             text,
-            "the name is still in the text of {}",
+            "still named in the text of {}",
             join(&erased.mentioned_in)
+        )?;
+    }
+    if id.kind == Kind::Person {
+        writeln!(
+            text,
+            "older changes lost what had the full name in it, but may hold other forms of it, such as declined ones"
         )?;
     }
     Ok(text)

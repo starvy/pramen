@@ -490,9 +490,14 @@ fn a_name_in_other_texts_is_kept_only_on_purpose() {
         json!({"op": "create", "kind": "person", "data": {"name": name}})
     });
     engine.apply(&ops(people.collect()), "x", false).unwrap();
-    let note = json!([{"op": "update", "id": "P2", "set": {"note": "Son of eva tajna."}}]);
+    // R1 calls P4 what they are called. The others are about P3, C1 in another case.
+    let notes = json!([
+        {"op": "update", "id": "P2", "set": {"note": "Son of eva tajna."}},
+        {"op": "update", "id": "C1", "set": {"note": "Podle Evy Tajné."}},
+        {"op": "update", "id": "R1", "add": {"people": [{"name": "Eva Tajná", "person": "P4"}]}}
+    ]);
     engine
-        .apply(&ops(note), "Found the son of Eva Tajná", false)
+        .apply(&ops(notes), "Found the son of Eva Tajná", false)
         .unwrap();
     engine.set_actor(actor(ActorKind::Agent, "bot"));
     let suggest = json!([{"op": "update", "id": "P30", "set": {"name": "Eva"}}]);
@@ -501,11 +506,13 @@ fn a_name_in_other_texts_is_kept_only_on_purpose() {
     engine.set_actor(actor(ActorKind::Human, "me"));
     let before = engine.project().unwrap().export();
     let refused = engine.erase(id("P3"), false).unwrap_err();
-    assert!(matches!(&refused, EngineError::Mentioned { in_text, .. } if *in_text == [id("P2")]));
+    assert!(
+        matches!(&refused, EngineError::Mentioned { in_text, .. } if *in_text == [id("P2"), id("C1")])
+    );
     assert_eq!(engine.project().unwrap().export(), before);
 
     let erased = engine.erase(id("P3"), true).unwrap();
-    assert_eq!(erased.mentioned_in, [id("P2")]);
+    assert_eq!(erased.mentioned_in, [id("P2"), id("C1")]);
     assert!(erased.cut.contains(&3) && erased.suggestions == 0);
     assert!(!engine.history_text(None, 10).unwrap().contains("Tajná"));
 }

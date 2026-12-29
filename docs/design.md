@@ -52,7 +52,7 @@ Whatever does not fit is an `event` claim with free text. A kind of its own is o
 4. The rest is written with the state before and after, and the author.
 5. The answer has the new ids and the findings that this change caused, for example a mother who died before the birth.
 
-Undo is a new change that restores the state before, and it is refused if somebody has changed the same entity since. The one exception to "nothing is lost" is `erase`, for a person who asks to be removed. It also cuts whatever has their full name in it from history, suggestions and backups, and refuses while a text in the project still names them.
+Undo is a new change that restores the state before, and it is refused if somebody has changed the same entity since. The one exception to "nothing is lost" is `erase`, for a person who asks to be removed. It also cuts whatever has their full name in it from history, suggestions and backups, and refuses while a text in the project still names them in any form. Declined names stay in history, because they are as often those of relatives.
 
 ## Reading a project
 

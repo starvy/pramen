@@ -11,15 +11,16 @@ use crate::{Id, name::fold};
 /// Words between two parts of a name: `Karel a Marie Novákovi`.
 const REACH: usize = 3;
 
+/// The names of some people, to be looked for in text.
 #[derive(Debug, Default)]
-pub(crate) struct Names {
+pub struct Names {
     people: BTreeSet<Id>,
     /// Beginnings of words that belong to somebody's names, each with the word it stands for.
     stems: BTreeMap<String, Vec<(Id, String)>>,
 }
 
 impl Names {
-    pub(crate) fn add<'a>(&mut self, id: Id, names: impl IntoIterator<Item = &'a str>) {
+    pub fn add<'a>(&mut self, id: Id, names: impl IntoIterator<Item = &'a str>) {
         self.people.insert(id);
         for word in names.into_iter().flat_map(words) {
             // `von`, `de la`: too common to mean anything.
@@ -40,7 +41,7 @@ impl Names {
     }
 
     /// Everybody `text` names, in any case or by id.
-    pub(crate) fn found_in(&self, text: &str) -> BTreeSet<Id> {
+    pub fn found_in(&self, text: &str) -> BTreeSet<Id> {
         let mut found = BTreeSet::new();
         if self.people.is_empty() {
             return found;

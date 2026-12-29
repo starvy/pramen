@@ -22,8 +22,9 @@ use pramen_core::{
     Viewer,
     change::{self, Suggestion, SuggestionState},
     check,
-    model::Source,
-    name::FullNames,
+    mention::Names,
+    model::{ClaimKind, Source},
+    name::{FullNames, in_strings},
 };
 use pramen_store::{Store, Writer};
 use serde::Serialize;
@@ -77,7 +78,7 @@ pub enum EngineError {
     #[error("{story} cites {id}; edit the story first")]
     Cited { id: Id, story: Id },
     #[error(
-        "nothing was erased: the name of {id} is still in the text of {}. Edit them first, or keep these mentions (`--keep-mentions`)",
+        "nothing was erased: {id} is still named in the text of {}. Edit them first, or keep these mentions (`--keep-mentions`)",
         render::ids(.in_text)
     )]
     Mentioned { id: Id, in_text: Vec<Id> },
@@ -443,8 +444,9 @@ impl Engine {
     /// Removes a person with everything said about them, or a file, from the project, its history and its
     /// backups. This cannot be undone. Also for what was deleted already, and with what was merged into it.
     ///
-    /// History, suggestions and reasons lose whatever has the full name in it. Refused while the text of
-    /// something else in the project has it, unless `keep_mentions`.
+    /// History, suggestions and reasons lose whatever has the full name in it. A declined name stays there,
+    /// because it is as often that of a relative, and what is cut cannot be brought back. Refused while the
+    /// text of something else in the project names the person in any form, unless `keep_mentions`.
     pub fn erase(&mut self, id: Id, keep_mentions: bool) -> Result<Erased> {
         self.person("erasing for good")?;
         if !matches!(id.kind, Kind::Person | Kind::File) {
@@ -465,11 +467,19 @@ impl Engine {
                 let merged = writer.merged_into(into)?;
                 open.extend(merged.into_iter().filter(|id| ids.insert(*id)));
             }
-            let mut names = FullNames::default();
-            for id in ids.iter().filter(|id| id.kind == Kind::Person) {
+            let (mut full, mut names) = (FullNames::default(), Names::default());
+            for id in &ids {
                 for version in writer.versions(*id)? {
-                    if let Entity::Person(person) = version {
-                        names.insert(&person.name);
+                    match version {
+                        Entity::Person(p) => {
+                            full.insert(&p.name);
+                            let main = [&p.name, &p.given, &p.surname].into_iter();
+                            names.add(*id, main.chain(&p.variants).map(String::as_str));
+                        }
+                        Entity::Claim(c) if c.kind == ClaimKind::Name => {
+                            names.add(c.person, [c.value.as_str()]);
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -477,7 +487,7 @@ impl Engine {
             if !in_text.is_empty() && !keep_mentions {
                 return Err(EngineError::Mentioned { id, in_text });
             }
-            let cut = writer.erase(&ids, &names)?;
+            let cut = writer.erase(&ids, &full)?;
             Ok((ids, in_text, cut))
         })?;
         let unfinished = self.store.finish_erasing().err().map(|e| e.to_string());
@@ -735,16 +745,28 @@ fn run(
     Ok((applied, done, counters))
 }
 
-/// Entities with one of the names in their text. Somebody else of that name is no mention.
-fn mentions(project: &Project, names: &FullNames) -> Vec<Id> {
-    let has_name = |(id, entity): (Id, &Entity)| {
-        let mut body = entity.to_json();
-        if id.kind == Kind::Person {
-            body["name"].take();
+/// Entities that name one of the people in their text. Somebody else of that name is no mention.
+fn mentions(project: &Project, names: &Names) -> Vec<Id> {
+    let is_named = |entity: &Entity| {
+        let mut entity = entity.clone();
+        match &mut entity {
+            Entity::Person(p) => {
+                for name in [&mut p.name, &mut p.given, &mut p.surname] {
+                    name.clear();
+                }
+                p.variants.clear();
+            }
+            Entity::Claim(c) if c.kind == ClaimKind::Name => c.value.clear(),
+            Entity::Record(r) => {
+                let known = r.people.iter_mut().filter(|m| m.person.is_some());
+                known.for_each(|m| m.name.clear());
+            }
+            _ => {}
         }
-        names.is_in_json(&body).then_some(id)
+        in_strings(&entity.to_json(), &|text| !names.found_in(text).is_empty())
     };
-    project.iter().filter_map(has_name).collect()
+    let entities = project.iter().filter(|(_, entity)| is_named(entity));
+    entities.map(|(id, _)| id).collect()
 }
 
 /// Operations that delete a person or file with everything that is only about it, and the ids that go.
