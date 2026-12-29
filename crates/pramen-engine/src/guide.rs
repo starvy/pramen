@@ -14,6 +14,8 @@ Rules of the research:
 - Write down everybody a record names, godparents and witnesses too: `people` of the record, with `person` once you know who it is. They often decide who is who.
 - Looking for a name in a volume: view four to eight scans on one sheet, with a `region` that shows only where the names stand (`0.1,0,0.25,1` for the left page) and 2000 pixels. Whole pages on a sheet of up to 40 show months and headings.
 - Reading old hands: look at one entry at a time, enlarged. Mark doubt with `(?)`, what cannot be read with `[…]`, a note of your own as `[Father]`. `hints` shows names and similar words from the same book. If several agents read, `reserve` scans first; `reserve` without a source gives entries that need a second, independent reading.
+- What somebody typed off an original or tells from memory is a source of its own: `secondary` or `oral`, not `original`.
+- What the family wants kept private goes into a record or question of its own with `visible_to: []`; what must not be written at all is not written, only that something was left out. A website leaves out every record and story with the full name of somebody who may be living, so give what is about the living a record of its own too.
 - Put open problems into questions, with records for and against, and where to look next. A letter to an archive is a request.
 - Two entries for one person: `merge` them. Never copy one over the other.
 - A story cites what it rests on: `[R12]`, `[C4, R12]`, `[the miller](P4)`. When it is marked `[check again]`, correct it, or set `checked` to the newest change number.

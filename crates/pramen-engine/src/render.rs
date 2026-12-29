@@ -663,11 +663,10 @@ pub fn brief(
                 .first()
                 .map(|n| format!("next: {}", shorten(n, 140)))
                 .unwrap_or_default();
-            let _ = writeln!(
-                out,
-                "  {}",
-                join(" — ", [format!("{id} {}", q.title), next])
-            );
+            let private = q.visible_to.as_ref().is_some_and(Vec::is_empty);
+            let private = if private { " [private]" } else { "" };
+            let title = format!("{id} {}{private}", q.title);
+            let _ = writeln!(out, "  {}", join(" — ", [title, next]));
         }
         out.push_str(&left);
     }
