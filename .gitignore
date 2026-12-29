@@ -1,0 +1,9 @@
+/target
+/crates/pramen-web/dist
+
+# Family data never belongs in this repository.
+*.db
+*.db-shm
+*.db-wal
+*.ged
+/projects

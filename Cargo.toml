@@ -1,0 +1,61 @@
+[workspace]
+resolver = "3"
+members = []
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/starvy/pramen"
+publish = false
+
+[workspace.dependencies]
+pramen-core = { path = "crates/pramen-core" }
+pramen-store = { path = "crates/pramen-store" }
+pramen-engine = { path = "crates/pramen-engine" }
+pramen-media = { path = "crates/pramen-media" }
+pramen-archive = { path = "crates/pramen-archive" }
+pramen-mcp = { path = "crates/pramen-mcp" }
+pramen-server = { path = "crates/pramen-server" }
+
+anyhow = "1"
+axum = "0.8.9"
+clap = { version = "4.6", features = ["derive", "env"] }
+futures = "0.3"
+jiff = "1.1"
+rmcp = { version = "3.17", features = ["server", "macros", "transport-io"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+schemars = "1.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
