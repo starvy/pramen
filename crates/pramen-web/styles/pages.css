@@ -19,7 +19,7 @@
 .cover .face { width: 8.5rem; height: 8.5rem; box-shadow: 0 0 0 4px var(--card), var(--lifted); }
 .cover .face + .face { margin-left: -1.1rem; }
 @media (max-width: 30rem) { .cover .face { width: 6.5rem; height: 6.5rem; } }
-.cover .initial { font: 400 6.5rem/1 var(--serif); color: color-mix(in oklab, var(--edge) 70%, transparent); }
+.cover:empty { display: none; }
 .story-card h2 { padding: 1.1rem 1.35rem 0; font: 600 1.3125rem/1.25 var(--serif); }
 .story-card h2 a:hover { text-decoration: none; }
 .story-card h2 a:focus-visible { outline: none; }
@@ -30,7 +30,7 @@
 .faces:empty { padding-block: 0 1.25rem; }
 .faces a { position: relative; z-index: 1; display: block; margin-right: -0.4rem; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); transition: translate var(--quick); }
 .faces a:hover, .faces a:focus-visible { z-index: 2; translate: 0 -2px; }
-.faces .face { display: grid; width: 2.25rem; height: 2.25rem; font-size: 0.8125rem; }
+.faces .face { display: grid; width: 2.25rem; height: 2.25rem; }
 
 /* ---------- a story, made for reading */
 .page.story { max-width: calc(50rem + 2 * var(--gutter)); }
@@ -41,7 +41,7 @@
 .story .back a::before { content: '← '; }
 .about { display: flex; flex-wrap: wrap; gap: 0.5rem 1.35rem; margin-top: 0.7rem; list-style: none; }
 .story .about { margin-top: 1.1rem; }
-.story .about .face { width: 2.25rem; height: 2.25rem; font-size: 0.8125rem; }
+.story .about .face { width: 2.25rem; height: 2.25rem; }
 .story .to-check { margin-top: 1.5rem; padding: 1rem 1.25rem; background: var(--card); border-radius: var(--r); box-shadow: var(--lies); }
 /* chapters on the left, where there is room for them */
 .contents { display: none; }

@@ -17,7 +17,7 @@ use crate::{
     app::State,
     chart::Lines,
     editor::{EditButton, What},
-    face::Face,
+    face::{Face, portrait},
     form::Options,
     icon::{Icon, icon},
     markdown::is_web,
@@ -29,8 +29,9 @@ use crate::{
     word,
 };
 
-/// Faces beside a source in the list.
+/// Faces beside a source in the list, or names if nobody has a face.
 const FACES: usize = 6;
+const NAMES: usize = 2;
 /// People named on its page.
 const PEOPLE: usize = 12;
 /// Scans shown before somebody asks for the rest.
@@ -53,6 +54,7 @@ struct Volume {
     records: usize,
     in_vain: usize,
     people: Vec<Relative>,
+    has_faces: bool,
     more_people: usize,
 }
 
@@ -110,7 +112,15 @@ fn volume(project: &Project, lines: &Lines, id: Id) -> Option<Volume> {
         Some(part_url(*record, n, project.revision(*record)))
     });
     let lookups = project.referrers(id).filter_map(|id| project.lookup(id));
-    let people = people(project, &records);
+    let all = people(project, &records);
+    let faces = all.iter().filter(|p| portrait(project, **p).is_some());
+    let faces: Vec<Id> = faces.copied().take(FACES).collect();
+    let has_faces = !faces.is_empty();
+    let people = if has_faces {
+        faces
+    } else {
+        all.iter().copied().take(NAMES).collect()
+    };
     Some(Volume {
         id,
         title: s.title.clone(),
@@ -121,10 +131,10 @@ fn volume(project: &Project, lines: &Lines, id: Id) -> Option<Volume> {
         image,
         records: records.len(),
         in_vain: lookups.filter(|l| l.outcome == Outcome::NotFound).count(),
-        more_people: people.len().saturating_sub(FACES),
+        has_faces,
+        more_people: all.len() - people.len(),
         people: people
             .into_iter()
-            .take(FACES)
             .map(|id| model::relative(project, lines, id))
             .collect(),
     })
@@ -289,7 +299,11 @@ fn on_shelf(v: Volume, stored: RwSignal<Stored>) -> impl IntoView {
     };
     let people = v.people.into_iter().map(|person| {
         let Relative { id, name, line, .. } = person;
-        view! { <li><a href=href(id) title=name.clone() aria-label=name><Face person=id line side=72 /></a></li> }
+        if v.has_faces {
+            view! { <li><a href=href(id) title=name.clone() aria-label=name><Face person=id line side=72 /></a></li> }.into_any()
+        } else {
+            view! { <li><a href=href(id)>{name}</a></li> }.into_any()
+        }
     });
     view! {
         <li class="volume">
@@ -298,7 +312,7 @@ fn on_shelf(v: Volume, stored: RwSignal<Stored>) -> impl IntoView {
                 <h3><a href=Page::Source(id).href()>{v.title}</a></h3>
                 <p class="soft">{about.join(" · ")}</p>
                 <p class="counts">{counts}</p>
-                <ul class="faces">
+                <ul class=if v.has_faces { "faces" } else { "names" }>
                     {people.collect_view()}
                     {(v.more_people > 0).then(|| view! { <li class="soft">{format!("+{}", v.more_people)}</li> })}
                 </ul>
@@ -556,7 +570,10 @@ mod tests {
     fn a_source_knows_what_was_read_from_it_and_about_whom() {
         let volume = volume(1, "", "Births");
         assert_eq!((volume.records, volume.in_vain), (1, 0));
-        assert_eq!((volume.people.len(), volume.more_people), (FACES, 4));
+        assert_eq!(
+            (volume.people.len(), volume.more_people),
+            (NAMES, FACES + 4 - NAMES)
+        );
     }
 
     #[test]

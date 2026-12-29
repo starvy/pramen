@@ -119,8 +119,11 @@ button { cursor: pointer; }
 .found li.picked, .found li:hover { background: var(--faint); border-radius: var(--r-small); }
 .found > p { padding: 0.5rem 0.65rem; font-size: var(--small); color: var(--soft); }
 
-/* somebody's picture, or their initials on a tint of their line */
+/* somebody's picture; without one only a dot where faces stand in a column */
 .face { flex: none; display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; overflow: hidden; border-radius: 50%; background: color-mix(in oklab, var(--c) 13%, #fff); color: color-mix(in oklab, var(--c) 88%, #000); font: 600 0.6875rem/1 var(--sans); letter-spacing: 0.02em; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 22%, transparent); user-select: none; }
+.face.blank { display: none; background: none; box-shadow: none; }
+:is(.ring, .relatives, .parents, .now) .face.blank { display: grid; }
+.face.blank::before { content: ''; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--c); }
 .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
 
 /* a person in a line of text or in a list */

@@ -23,8 +23,10 @@
 .volume .soft { font-size: var(--small); color: var(--soft); }
 .volume .counts { margin-top: 0.35rem; font-size: var(--small); }
 .volume .faces { align-items: center; padding: 0.7rem 0 0; }
-.volume .faces:empty { display: none; }
-.volume .faces .face { width: 1.9rem; height: 1.9rem; font-size: 0.6875rem; }
+.volume .faces:empty, .volume .names:empty { display: none; }
+.volume .names { display: flex; flex-wrap: wrap; gap: 0 0.9rem; margin-top: auto; padding-top: 0.7rem; list-style: none; font-size: var(--small); font-weight: 500; }
+.volume .names a { position: relative; z-index: 1; }
+.volume .faces .face { width: 1.9rem; height: 1.9rem; }
 .volume .faces li.soft { margin-left: 0.75rem; }
 
 .page.source { max-width: calc(68rem + 2 * var(--gutter)); }

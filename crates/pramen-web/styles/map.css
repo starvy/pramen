@@ -38,7 +38,7 @@
 .now ol:empty { display: none; }
 .now li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 0.7rem; opacity: 0.72; transition: opacity 0.5s; }
 .now li.new, .now li:hover, .now li:focus-within { opacity: 1; }
-.now .face { grid-row: 1 / span 2; width: 2.25rem; height: 2.25rem; font-size: 0.8125rem; }
+.now .face { grid-row: 1 / span 2; width: 2.25rem; height: 2.25rem; }
 .now .when { align-self: end; grid-column: 2; font-size: var(--tiny); line-height: 1.3; color: var(--soft); }
 .now .what { align-self: start; grid-column: 2; font-size: 0.9375rem; line-height: 1.3; }
 .now .what a { font-weight: 600; }

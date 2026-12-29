@@ -31,7 +31,12 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 .ring { position: relative; flex: none; display: grid; padding: 4px; border-radius: 50%; background: var(--paper); }
 .ring::after { content: ''; position: absolute; inset: 0; border: 2.5px solid var(--c); border-radius: 50%; }
 .ring.dashed::after { border: 2px dashed color-mix(in oklab, var(--c) 65%, var(--paper)); }
-.ring .face { width: 40px; height: 40px; font-size: 0.8125rem; box-shadow: none; }
+.ring .face { width: 40px; height: 40px; box-shadow: none; }
+/* nobody's picture: a small stop, filled when proven */
+.ring:has(.blank) { background: none; }
+.ring:has(.blank)::after { inset: calc(50% - 8px); background: var(--c); border: 2.5px solid var(--c); box-shadow: 0 0 0 3px var(--paper); }
+.ring.dashed:has(.blank)::after { background: var(--paper); border: 2.5px solid color-mix(in oklab, var(--c) 65%, var(--paper)); }
+.ring .face.blank::before { display: none; }
 
 /* relatives, on a tray that hangs under the card */
 .tray { position: absolute; left: 0; right: 0; top: 64px; background: var(--card); border-radius: var(--r-large); box-shadow: var(--lies); }
@@ -40,8 +45,9 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 .row > a:hover { background: var(--faint); text-decoration: none; }
 .row > a[aria-current] { background: var(--card); box-shadow: 0 0 0 2px var(--accent); }
 .row .ring { padding: 2px; background: none; }
-.row .ring:not(.dashed)::after { border: 0; }
-.row .face { width: 28px; height: 28px; font-size: 0.6875rem; }
+.row .ring:not(.dashed, :has(.blank))::after { border: 0; }
+.row .ring:has(.blank)::after { inset: calc(50% - 5px); border-width: 2px; box-shadow: none; }
+.row .face { width: 28px; height: 28px; }
 .row .name { font-size: 0.875rem; font-weight: 600; line-height: 1.25; }
 .row .dates { font-size: 0.78125rem; line-height: 1.3; color: var(--soft); }
 .arm { position: absolute; left: -2px; bottom: 50%; width: 7px; border: solid var(--edge); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 6px; pointer-events: none; }

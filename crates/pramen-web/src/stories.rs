@@ -38,7 +38,7 @@ enum Cover {
     Image(String),
     /// Those of its people whose faces are known.
     Portraits(Vec<(Id, Line)>),
-    Initial,
+    Nothing,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -49,7 +49,8 @@ struct Entry {
     excerpt: String,
     outdated: bool,
     cover: Cover,
-    people: Vec<Relative>,
+    /// Those of its people whose faces are known.
+    faces: Vec<Relative>,
 }
 
 #[component]
@@ -74,15 +75,14 @@ pub fn Stories() -> impl IntoView {
 
 /// The title is the only link to the story and covers the whole card; the faces lie above it.
 fn card(state: State, s: Entry) -> impl IntoView {
-    let initial = s.title.chars().next().map(String::from).unwrap_or_default();
-    let people = s.people.into_iter().map(|person| {
+    let people = s.faces.into_iter().map(|person| {
         let Relative { id, name, line, .. } = person;
         view! { <li><a href=href(id) title=name.clone() aria-label=name><Face person=id line /></a></li> }
     });
     let people = people.collect_view();
     view! {
         <article class="story-card" lang=(!s.language.is_empty()).then_some(s.language)>
-            {front(s.cover, initial)}
+            {front(s.cover)}
             <h2><a href=href(s.id)>{s.title}</a></h2>
             {s.outdated.then(|| view! { <p class="flag" lang=get("code") hidden=move || !state.editing.get()>{word::check_again()}</p> })}
             <p class="excerpt">{s.excerpt}</p>
@@ -91,21 +91,21 @@ fn card(state: State, s: Entry) -> impl IntoView {
     }
 }
 
-/// Decoration. Scans are not always kept on this computer, so the first letter stands in for a missing one.
-fn front(cover: Cover, initial: String) -> impl IntoView {
+/// Decoration. Scans are not always kept on this computer; a card without a picture begins with its title.
+fn front(cover: Cover) -> impl IntoView {
     let cover = RwSignal::new(cover);
     view! {
         <div class="cover" aria-hidden="true">
             {move || match cover.get() {
                 Cover::Image(src) => view! {
-                    <img src=src alt="" loading="lazy" on:error=move |_| cover.set(Cover::Initial) />
+                    <img src=src alt="" loading="lazy" on:error=move |_| cover.set(Cover::Nothing) />
                 }.into_any(),
                 Cover::Portraits(people) => people
                     .into_iter()
                     .map(|(person, line)| view! { <Face person line side=360 /> })
                     .collect_view()
                     .into_any(),
-                Cover::Initial => view! { <span class="initial">{initial.clone()}</span> }.into_any(),
+                Cover::Nothing => ().into_any(),
             }}
         </div>
     }
@@ -114,16 +114,17 @@ fn front(cover: Cover, initial: String) -> impl IntoView {
 fn entries(project: &Project, lines: &Lines) -> Vec<Entry> {
     let entry = |(id, s): (Id, &pramen_core::model::Story)| {
         let text = parse(&s.text);
-        let people = s.people.iter().take(FACES);
-        let people: Vec<_> = people
+        let known = s.people.iter().filter(|p| portrait(project, **p).is_some());
+        let faces: Vec<_> = known
+            .take(FACES)
             .map(|p| model::relative(project, lines, *p))
             .collect();
-        let known = people.iter().filter(|p| portrait(project, p.id).is_some());
-        let known: Vec<_> = known.map(|p| (p.id, p.line)).take(PORTRAITS).collect();
+        let large = faces.iter().map(|p| (p.id, p.line)).take(PORTRAITS);
+        let large: Vec<_> = large.collect();
         let cover = match picture(project, &text) {
             Some(image) => Cover::Image(image),
-            None if known.is_empty() => Cover::Initial,
-            None => Cover::Portraits(known),
+            None if large.is_empty() => Cover::Nothing,
+            None => Cover::Portraits(large),
         };
         Entry {
             id,
@@ -132,7 +133,7 @@ fn entries(project: &Project, lines: &Lines) -> Vec<Entry> {
             excerpt: excerpt(&plain(&text)),
             outdated: !project.outdated(id).is_empty(),
             cover,
-            people,
+            faces,
         }
     };
     project.stories().map(entry).collect()
@@ -536,7 +537,7 @@ mod tests {
             entries(&project, &lines).remove(0).cover
         };
         let story = json!({"op": "create", "kind": "story", "data": {"title": "Jan", "text": "Born [R1]."}});
-        assert_eq!(add(json!([story])), Cover::Initial);
+        assert_eq!(add(json!([story])), Cover::Nothing);
         let cut = json!([{"op": "update", "id": "R1", "set": {"parts": [{"scan": 3, "region": "0,0,0.5,0.5"}]}}]);
         let Cover::Image(image) = add(cut) else {
             panic!()

@@ -209,7 +209,7 @@ fn person_heading(state: State, p: &PersonView) -> AnyView {
                 Some((file, title)) => view! {
                     <a class="portrait" href=href(file) title=title.clone() aria-label=title>{face()}</a>
                 }.into_any(),
-                None => view! { <span class="portrait">{face()}</span> }.into_any(),
+                None => ().into_any(),
             }}
             {heading(String::new(), p.person.name, under, actions)}
         </div>
