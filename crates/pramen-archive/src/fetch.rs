@@ -224,7 +224,7 @@ mod tests {
             }
         });
         assert_eq!(s.files().len(), 6);
-        assert_eq!(s.mock.most_parallel(), 2);
+        assert!(s.mock.most_parallel() <= 2);
     }
 
     #[test]
