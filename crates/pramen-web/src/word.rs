@@ -80,7 +80,10 @@ words! {
     back_to_tree
     no_picture_saved
     nobody_on_poster
-    living_person
+    private
+    our_family
+    nameless_people
+    nameless_people_help
     wide_water
     pale_water
     reset

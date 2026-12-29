@@ -108,8 +108,6 @@ pub struct Words {
     /// What pale water means; written only where there is some.
     pub pale: String,
     pub wide: String,
-    /// For somebody whose name is not told.
-    pub nameless: String,
 }
 
 /// Something written on the poster.
@@ -136,6 +134,8 @@ impl Text {
 #[derive(Debug, Clone, PartialEq)]
 struct Place {
     card: Card,
+    /// Whether something else stands where the name would.
+    nameless: bool,
     generation: usize,
     /// How many known people the stream carries, with this one.
     people: u32,
@@ -192,13 +192,20 @@ fn beside(generation: usize) -> f64 {
 }
 
 impl River {
-    /// The ancestors on the chart, at most `depth` generations back. `faces` says who has a portrait.
-    pub fn new(chart: &Chart, depth: usize, faces: &BTreeMap<Id, String>) -> Self {
+    /// The ancestors on the chart, at most `depth` generations back. `faces` says who has a portrait, and
+    /// `nameless` is written for somebody whose name is not told.
+    pub fn new(chart: &Chart, depth: usize, faces: &BTreeMap<Id, String>, nameless: &str) -> Self {
         let mut places = BTreeMap::new();
         for (node, card) in chart.layout.nodes.iter().zip(&chart.cards) {
             if node.generation <= depth {
+                let mut card = card.clone();
+                let is_nameless = card.name.is_empty();
+                if is_nameless {
+                    nameless.clone_into(&mut card.name);
+                }
                 let place = Place {
-                    card: card.clone(),
+                    card,
+                    nameless: is_nameless,
                     generation: node.generation,
                     people: 1,
                     x: 0.0,
@@ -356,13 +363,11 @@ impl River {
                 .map(|_| 2.0 * self.radius(place) + 10.0);
             let x = place.x + face.unwrap_or_default();
             let above = place.y - half - letters(g) * 0.42;
-            texts.push(match place.card.name.as_str() {
-                "" => Text {
-                    colour: soft.clone(),
-                    ..text(x, above, letters(g), true, &words.nameless)
-                },
-                name => text(x, above, letters(g), true, name),
-            });
+            let mut name = text(x, above, letters(g), true, &place.card.name);
+            if place.nameless {
+                name.colour.clone_from(&soft);
+            }
+            texts.push(name);
             let below = place.y + half + dates(g) * 1.2;
             texts.push(text(x, below, dates(g), false, &place.card.dates));
         }
@@ -554,7 +559,7 @@ mod tests {
             &BTreeSet::new(),
             Detail::default(),
         );
-        River::new(&chart.unwrap(), depth, &BTreeMap::new())
+        River::new(&chart.unwrap(), depth, &BTreeMap::new(), "Private")
     }
 
     #[test]

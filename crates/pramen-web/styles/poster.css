@@ -8,6 +8,7 @@
 .poster-choices .field { margin: 0; }
 .poster-choices .title { flex: 1 1 16rem; max-width: 26rem; }
 .poster > .hint { margin-top: 0.75rem; }
+.poster > .hint a { font-weight: 500; color: var(--accent); }
 .poster-sheet { margin-top: 1.25rem; border-radius: 3px; overflow: hidden; box-shadow: var(--floats); }
 .poster-sheet svg { display: block; width: 100%; height: auto; }
 

@@ -18,9 +18,10 @@ use crate::{
     face::portrait,
     form::Options,
     icon::{Icon, icon},
+    model::person_name,
     publication::this_year,
     river::{Paper, River, Text, Words},
-    route::Page,
+    route::{Page, href},
     text, word,
 };
 
@@ -55,6 +56,8 @@ struct Poster {
     title: String,
     subtitle: String,
     faces: BTreeMap<Id, String>,
+    /// Those who stand on it without a name.
+    nameless: Vec<Id>,
 }
 
 fn poster(
@@ -72,7 +75,7 @@ fn poster(
     });
     let faces = faces.collect();
     let deepest = chart.layout.nodes.iter().map(|n| n.generation).max()?;
-    let river = River::new(&chart, depth, &faces);
+    let river = River::new(&chart, depth, &faces, word::private());
     let on_it = chart.layout.nodes.iter().zip(&chart.cards);
     let years = on_it
         .filter(|(node, _)| node.generation <= depth)
@@ -80,6 +83,11 @@ fn poster(
         .flatten()
         .map(HistoricalDate::year);
     let years: BTreeSet<i32> = years.collect();
+    let on_it = chart.layout.nodes.iter().zip(&chart.cards);
+    let nameless = on_it
+        .filter(|(node, card)| node.generation <= depth && card.name.is_empty())
+        .map(|(_, card)| card.id);
+    let nameless = nameless.collect();
     let name = project.person(centre).map(|p| p.name.clone());
     Some(Poster {
         subtitle: text::family_in_numbers(
@@ -90,7 +98,9 @@ fn poster(
         title: Some(project.title.clone())
             .filter(|title| !title.is_empty() && project.root == Some(centre))
             .or(name)
-            .unwrap_or_default(),
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| word::our_family().to_owned()),
+        nameless,
         river,
         deepest,
         faces,
@@ -103,7 +113,6 @@ fn words(poster: &Poster, title: Option<String>) -> Words {
         subtitle: poster.subtitle.clone(),
         pale: word::pale_water().to_owned(),
         wide: word::wide_water().to_owned(),
-        nameless: word::living_person().to_owned(),
     }
 }
 
@@ -190,6 +199,20 @@ pub fn PosterPage() -> impl IntoView {
                 " "
                 {move || drawn.with(|p| p.as_ref().map(|p| text::reads_well(p.river.sheet())))}
             </p>
+            {move || {
+                let nameless = drawn.with(|p| p.as_ref().map(|p| p.nameless.clone()).unwrap_or_default());
+                (!nameless.is_empty()).then(|| view! {
+                    <p class="hint">
+                        {word::nameless_people()}
+                        {nameless.into_iter().enumerate().map(|(n, id)| view! {
+                            {if n > 0 { ", " } else { " " }}
+                            <a href=href(id)>{state.with(|p| person_name(p, id))}</a>
+                        }).collect_view()}
+                        ". "
+                        {word::nameless_people_help()}
+                    </p>
+                })
+            }}
             {move || failed.get().then(|| view! { <p class="flag" role="alert">{word::no_picture_saved()}</p> })}
             {move || svg().map_or_else(
                 || view! { <p class="hint">{word::nobody_on_poster()}</p> }.into_any(),
@@ -348,14 +371,13 @@ mod tests {
             let poster = poster(p, fixture::id("P1"), Detail::default(), 9, false).unwrap();
             let words = Words {
                 title: poster.title.clone(),
-                nameless: "Living person".to_owned(),
                 ..Words::default()
             };
             poster.river.svg(Paper::Day, &words, &poster.faces)
         };
         assert!(drawn(&p).contains("Jan Novák"));
         let public = drawn(&seen);
-        assert!(!public.contains("Jan Novák") && public.contains("Living person"));
+        assert!(!public.contains("Jan Novák") && public.contains(">Private<"));
         assert!(public.contains("Petr Novák"));
     }
 
