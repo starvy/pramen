@@ -5,9 +5,15 @@
 //! [`key`] reduces a name to the consonants that survive, so such spellings compare equal. It is meant
 //! for *finding* candidates and errs on the side of too many matches; it never decides identity.
 
+use std::collections::BTreeSet;
+
+use serde_json::Value;
+
 /// Lower case without diacritics; for plain substring search.
 pub fn fold(text: &str) -> String {
     text.chars()
+        // An accent may also be a character of its own after its letter.
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
         .flat_map(char::to_lowercase)
         .map(|c| match c {
             'á' | 'ä' | 'â' | 'à' | 'ą' | 'ã' | 'å' | 'ă' | 'ā' => 'a',
@@ -87,6 +93,59 @@ pub fn matches(a: &str, b: &str) -> bool {
     !ka.is_empty() && ka == kb
 }
 
+/// Full names to look for in text, word by word, so that case, accents, quotes and line breaks do not
+/// matter. A single word is nobody's full name and is left out.
+#[derive(Debug, Clone, Default)]
+pub struct FullNames {
+    names: BTreeSet<Vec<String>>,
+    /// Words in the longest name.
+    longest: usize,
+}
+
+impl FullNames {
+    pub fn insert(&mut self, name: &str) {
+        let words = words(name);
+        if words.len() > 1 {
+            self.longest = self.longest.max(words.len());
+            self.names.insert(words);
+        }
+    }
+
+    pub fn remove(&mut self, name: &str) {
+        self.names.remove(&words(name));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    pub fn is_in(&self, text: &str) -> bool {
+        let words = words(text);
+        (0..words.len()).any(|start| {
+            let most = self.longest.min(words.len() - start);
+            (2..=most).any(|n| self.names.contains(&words[start..start + n]))
+        })
+    }
+
+    /// Whether any text in the value has one of the names.
+    pub fn is_in_json(&self, value: &Value) -> bool {
+        match value {
+            Value::String(text) => self.is_in(text),
+            Value::Array(items) => items.iter().any(|v| self.is_in_json(v)),
+            Value::Object(fields) => fields.values().any(|v| self.is_in_json(v)),
+            _ => false,
+        }
+    }
+}
+
+fn words(text: &str) -> Vec<String> {
+    fold(text)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +180,20 @@ mod tests {
             ("Josef", "Josefa Marie"),
         ] {
             assert!(!matches(a, b), "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn full_names_are_found_however_they_are_written() {
+        let mut names = FullNames::default();
+        for name in ["Eva Nová", "Jan \"Honza\" Tajný", "Karel"] {
+            names.insert(name);
+        }
+        for text in ["the late EVA\nNova\u{301}.", "(Jan 'Honza' Tajny)"] {
+            assert!(names.is_in(text), "{text}");
+        }
+        for text in ["Eva Nováková", "Karel", "Nová Eva", ""] {
+            assert!(!names.is_in(text), "{text}");
         }
     }
 
