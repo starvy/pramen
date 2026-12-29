@@ -85,7 +85,12 @@ pub struct Store {
 impl Store {
     /// Creates a project in `dir`, which may exist but must not contain one yet.
     pub fn create(dir: &Path, title: &str) -> Result<Self> {
-        std::fs::create_dir_all(dir).map_err(|source| StoreError::Io {
+        let mut folder = std::fs::DirBuilder::new();
+        folder.recursive(true);
+        // What a family knows about its living members is not for other users of the computer.
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+        folder.create(dir).map_err(|source| StoreError::Io {
             path: dir.to_owned(),
             source,
         })?;
