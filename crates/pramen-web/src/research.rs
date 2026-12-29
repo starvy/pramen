@@ -16,7 +16,7 @@ use crate::{
     model::{self, find_people, find_places, find_sources},
     pictures::{Drawing, place_of, title_of},
     record::Picture,
-    text,
+    text, word,
 };
 
 const KINDS: [RecordKind; 18] = [
@@ -169,11 +169,11 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
         Some(Certainty::Probable),
         Some(Certainty::Possible),
     ];
-    let sure = sure.map(|c| (c, c.map_or(text::LEAVE_AS_IS, text::certainty).to_owned()));
+    let sure = sure.map(|c| (c, c.map_or(word::leave_as_is(), text::certainty).to_owned()));
 
     let heading = match &before {
         Some((_, r)) => text::edit(&r.title),
-        None => text::RECORD.to_owned(),
+        None => word::record().to_owned(),
     };
     let name = person.map(|id| model::person_name(&base, id));
     let given = Signal::derive(move || {
@@ -185,7 +185,7 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
         .chain(Some(known.language.as_str()).filter(|l| !LANGUAGES.contains(l) && !l.is_empty()))
         .map(|l| {
             let name = if l.is_empty() {
-                text::NOT_KNOWN
+                word::not_known()
             } else {
                 text::language(l)
             };
@@ -200,10 +200,10 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
     let save = move |()| {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
         let Some(source) = source.get_untracked() else {
-            return form.refuse(text::NEEDS_SOURCE);
+            return form.refuse(word::needs_source());
         };
         let Ok(date) = date_of(date) else {
-            return form.refuse(text::DATE_UNREADABLE);
+            return form.refuse(word::date_unreadable());
         };
         let (people, new): (Vec<Mention>, Vec<Option<String>>) = rows
             .get_untracked()
@@ -214,11 +214,11 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
         let new = new.into_iter().enumerate();
         let new_people = new.filter_map(|(n, name)| Some((n, name?))).collect();
         if people.iter().any(|m| m.name.is_empty()) {
-            return form.refuse(text::NEEDS_WRITTEN_NAME);
+            return form.refuse(word::needs_written_name());
         }
         let title = Some(trimmed(title)).filter(|t| !t.is_empty());
         let Some(title) = title.or_else(|| given.get_untracked()) else {
-            return form.refuse(text::NEEDS_TITLE);
+            return form.refuse(word::needs_title());
         };
         let mut written = Written {
             record: Record {
@@ -280,61 +280,61 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
     let remove = unused.zip(before).map(|(id, (_, r))| {
         let reason = text::removed_fact(&r.title);
         let remove = move |()| form.save(vec![edit::delete(id)], reason.clone(), |_| ());
-        (text::REMOVE, Callback::new(remove))
+        (word::remove(), Callback::new(remove))
     });
     let is_new = move || matches!(source.get(), Some(Pick::New(_)));
     view! {
         <Frame form title=heading save remove>
-            <Picker label=text::WHERE_WRITTEN value=source find=find_sources new=text::new_source unique=true />
+            <Picker label=word::where_written() value=source find=find_sources new=text::new_source unique=true />
             <Show when=move || source.with(Option::is_none)>
-                <p class="hint">{text::WHERE_WRITTEN_HELP}</p>
+                <p class="hint">{word::where_written_help()}</p>
             </Show>
             <Show when=is_new>
                 <div class="side-by-side">
-                    <Text label=text::ARCHIVE value=archive />
-                    <Text label=text::SHELF_MARK value=shelf_mark />
+                    <Text label=word::archive() value=archive />
+                    <Text label=word::shelf_mark() value=shelf_mark />
                 </div>
                 <QualityOptions value=quality />
             </Show>
             <div class="side-by-side">
-                <Select label=text::KIND_OF_RECORD options=KINDS.map(|k| (k, text::record(k).to_owned())).to_vec() value=kind />
-                <Text label=text::PAGE value=page />
+                <Select label=word::kind_of_record() options=KINDS.map(|k| (k, text::record(k).to_owned())).to_vec() value=kind />
+                <Text label=word::page() value=page />
             </div>
             <div class="side-by-side">
-                <DateText label=text::DATE value=date />
-                <Text label=text::DATE_WRITTEN value=date_text />
+                <DateText label=word::date() value=date />
+                <Text label=word::date_written() value=date_text />
             </div>
             <Pictures record parts files />
-            <Text label=text::WORD_FOR_WORD value=words help=text::WORD_FOR_WORD_HELP rows=5 />
+            <Text label=word::word_for_word() value=words help=word::word_for_word_help() rows=5 />
             {unsettled.then(|| view! {
                 <fieldset class="field options">
-                    <legend>{text::READ_DIFFERENTLY}</legend>
+                    <legend>{word::read_differently()}</legend>
                     <div>
                         <label>
                             <input type="checkbox" bind:checked=looked_again />
-                            <span>{text::LOOKED_AGAIN}</span>
+                            <span>{word::looked_again()}</span>
                         </label>
                     </div>
                 </fieldset>
             })}
             <details class="more">
-                <summary>{text::MORE_FIELDS}</summary>
-                <Select label=text::LANGUAGE options=languages value=language />
-                <Text label=text::SUMMARY value=summary rows=2 />
-                <Text label=text::DOUBTS value=doubts rows=2 />
-                <Text label=text::ADDRESS value=url />
+                <summary>{word::more_fields()}</summary>
+                <Select label=word::language() options=languages value=language />
+                <Text label=word::summary() value=summary rows=2 />
+                <Text label=word::doubts() value=doubts rows=2 />
+                <Text label=word::address() value=url />
             </details>
             <People rows />
             <div class="field">
-                <Text label=text::TITLE value=title />
+                <Text label=word::title() value=title />
                 {move || given.get().filter(|_| title.with(|t| t.trim().is_empty())).map(|given| view! {
                     <small>{text::title_left_empty(&given)}</small>
                 })}
             </div>
             {(!open.is_empty()).then(|| view! {
-                <Checks legend=text::PROVES options=open value=proves toggle=move |id| proves.update(|p| toggle(p, id)) />
+                <Checks legend=word::proves() options=open value=proves toggle=move |id| proves.update(|p| toggle(p, id)) />
                 <Show when=move || !proves.with(Vec::is_empty)>
-                    <Options legend=text::HOW_SURE_NOW options=sure.to_vec() value=certainty />
+                    <Options legend=word::how_sure_now() options=sure.to_vec() value=certainty />
                 </Show>
             })}
         </Frame>
@@ -375,7 +375,7 @@ fn MarkEntry(
         Some(view! { <span class="mark-box open" style=place_of(region) /> })
     };
     view! {
-        <p class="hint">{text::MARK_ENTRY_HELP}</p>
+        <p class="hint">{word::mark_entry_help()}</p>
         <Drawing drawn>
             <Picture src=page alt />
             {open}
@@ -387,10 +387,10 @@ fn MarkEntry(
                 disabled=move || drawn.with(Option::is_none)
                 on:click=move |_| finish(drawn.get_untracked())
             >
-                {text::MARK_DONE}
+                {word::mark_done()}
             </button>
             <button class="quiet-button" type="button" on:click=move |_| finish(None)>
-                {text::SHOW_ALL_OF_IT}
+                {word::show_all_of_it()}
             </button>
         </div>
     }
@@ -400,7 +400,7 @@ fn MarkEntry(
 fn QualityOptions(value: RwSignal<Quality>) -> impl IntoView {
     let options = [Quality::Original, Quality::Secondary, Quality::Oral];
     let options = options.map(|q| (q, text::quality(q).to_owned()));
-    view! { <Options legend=text::QUALITY options=options.to_vec() value /> }
+    view! { <Options legend=word::quality() options=options.to_vec() value /> }
 }
 
 /// Everybody a record names.
@@ -417,14 +417,14 @@ fn People(rows: RwSignal<Vec<Row>>) -> impl IntoView {
     };
     view! {
         <fieldset class="field named-rows">
-            <legend>{text::NAMED}</legend>
-            <small>{text::NAMED_HELP}</small>
+            <legend>{word::named()}</legend>
+            <small>{word::named_help()}</small>
             <For each=move || rows.get() key=|row| row.key let:row>
                 <div class="named-row">
-                    <Text label=text::NAME_WRITTEN value=row.name />
-                    <Text label=text::ROLE_WRITTEN value=row.role />
-                    <Picker label=text::WHO_IN_TREE value=row.person find=find_people new=text::new_person />
-                    <Text label=text::DETAIL_WRITTEN value=row.detail />
+                    <Text label=word::name_written() value=row.name />
+                    <Text label=word::role_written() value=row.role />
+                    <Picker label=word::who_in_tree() value=row.person find=find_people new=text::new_person />
+                    <Text label=word::detail_written() value=row.detail />
                     <button
                         class="quiet-button"
                         type="button"
@@ -434,11 +434,11 @@ fn People(rows: RwSignal<Vec<Row>>) -> impl IntoView {
                             rows.update(|r| r.retain(|other| other.key != row.key));
                         }
                     >
-                        {text::TAKE_OUT}
+                        {word::take_out()}
                     </button>
                 </div>
             </For>
-            <button class="quiet-button" type="button" on:click=add>{text::NAME_ANOTHER}</button>
+            <button class="quiet-button" type="button" on:click=add>{word::name_another()}</button>
         </fieldset>
     }
 }
@@ -513,7 +513,7 @@ fn Pictures(
                                 marking.set(Some(n));
                             };
                             let button = can.then(|| view! {
-                                <button class="quiet-button" type="button" on:click=mark>{text::MARK_ENTRY}</button>
+                                <button class="quiet-button" type="button" on:click=mark>{word::mark_entry()}</button>
                             });
                             view! { {shown}{button} }.into_any()
                         }
@@ -540,7 +540,7 @@ fn Pictures(
     };
     view! {
         <div class="field">
-            <span>{text::ENTRY_PICTURE}</span>
+            <span>{word::entry_picture()}</span>
             <ul class="entry-pictures">{there}{coming}</ul>
             <label
                 class="uploader"
@@ -559,7 +559,7 @@ fn Pictures(
                         input.set_value("");
                     }
                 />
-                <span>{text::ADD_PICTURE}</span>
+                <span>{word::add_picture()}</span>
             </label>
         </div>
     }
@@ -599,17 +599,17 @@ pub fn SettleForm(record: Id, reading: usize) -> impl IntoView {
         let theirs: Option<Vec<bool>> =
             choices.with_value(|all| all.iter().map(|c| c.get_untracked()).collect());
         let Some(theirs) = theirs else {
-            return form.refuse(text::DECIDE_ALL);
+            return form.refuse(word::decide_all());
         };
         let op = edit::settle(record, &before, reading, &theirs);
         form.save(op.into_iter().collect(), reason.clone(), |_| ());
     };
     view! {
-        <Frame form title=text::WHICH_IS_RIGHT.to_owned() save>
+        <Frame form title=word::which_is_right().to_owned() save>
             {many.then(|| view! {
                 <div class="form-end">
-                    <button class="plain-button" type="button" on:click=move |_| all(false)>{text::KEEP_ALL}</button>
-                    <button class="plain-button" type="button" on:click=move |_| all(true)>{text::TAKE_ALL}</button>
+                    <button class="plain-button" type="button" on:click=move |_| all(false)>{word::keep_all()}</button>
+                    <button class="plain-button" type="button" on:click=move |_| all(true)>{word::take_all()}</button>
                 </div>
             })}
             {places.into_iter().zip(choices.get_value()).map(|(place, value)| {
@@ -618,11 +618,11 @@ pub fn SettleForm(record: Id, reading: usize) -> impl IntoView {
                 view! { <Options legend=text::after_word(&place.after) options value /> }
             }).collect_view()}
             <div class="passage original">
-                <h4>{text::WILL_READ}</h4>
+                <h4>{word::will_read()}</h4>
                 <p lang=language aria-live="polite">{preview}</p>
             </div>
             <button class="quiet-button" type="button" on:click=move |_| state.open_form(record, What::Entry)>
-                {text::WRITE_IT}
+                {word::write_it()}
             </button>
         </Frame>
     }
@@ -648,11 +648,11 @@ pub fn SourceForm(id: Id) -> impl IntoView {
     let unused = base.referrers(id).next().is_none();
     let removed = text::removed_fact(&before.title);
     let remove = move |()| form.save(vec![edit::delete(id)], removed.clone(), |_| ());
-    let remove = unused.then(|| (text::REMOVE, Callback::new(remove)));
+    let remove = unused.then(|| (word::remove(), Callback::new(remove)));
     let save = move |()| {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
         let Ok(date) = date_of(date) else {
-            return form.refuse(text::DATE_UNREADABLE);
+            return form.refuse(word::date_unreadable());
         };
         let after = Source {
             title: trimmed(title),
@@ -667,7 +667,7 @@ pub fn SourceForm(id: Id) -> impl IntoView {
             ..before.clone()
         };
         if after.title.is_empty() {
-            return form.refuse(text::NEEDS_TITLE);
+            return form.refuse(word::needs_title());
         }
         let reason = text::corrected(&after.title);
         let json = |s: Source| Entity::Source(s).to_json();
@@ -676,17 +676,17 @@ pub fn SourceForm(id: Id) -> impl IntoView {
     };
     view! {
         <Frame form title=heading save remove>
-            <Text label=text::TITLE value=title />
+            <Text label=word::title() value=title />
             <div class="side-by-side">
-                <Text label=text::ARCHIVE value=archive />
-                <Text label=text::SHELF_MARK value=shelf_mark />
+                <Text label=word::archive() value=archive />
+                <Text label=word::shelf_mark() value=shelf_mark />
             </div>
             <QualityOptions value=quality />
-            <DateText label=text::YEARS_COVERED value=date example=text::YEARS_EXAMPLE />
-            <Several label=text::PLACES_COVERED value=places find=find_places />
-            <Text label=text::ADDRESS value=url />
-            <Text label=text::WHO_MAY_USE value=rights />
-            <Text label=text::NOTE value=note rows=3 />
+            <DateText label=word::years_covered() value=date example=word::years_example() />
+            <Several label=word::places_covered() value=places find=find_places />
+            <Text label=word::address() value=url />
+            <Text label=word::who_may_use() value=rights />
+            <Text label=word::note() value=note rows=3 />
         </Frame>
     }
 }

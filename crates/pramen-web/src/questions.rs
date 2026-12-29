@@ -17,7 +17,7 @@ use crate::{
     record::{Files, Lookups, PersonLink, RecordList, prose},
     route::{Route, href},
     suggest::Suggested,
-    text,
+    text, word,
 };
 
 /// Stands for the question that is being asked on the page of questions.
@@ -48,12 +48,12 @@ pub fn Questions() -> impl IntoView {
     });
     view! {
         <div class="page">
-            <h1>{text::QUESTIONS}</h1>
+            <h1>{word::questions()}</h1>
             {or_form(
                 state,
                 NEW_QUESTION,
                 What::NewQuestion,
-                || view! { <AddButton on=NEW_QUESTION what=What::NewQuestion label=text::ASK /> }.into_any(),
+                || view! { <AddButton on=NEW_QUESTION what=What::NewQuestion label=word::ask() /> }.into_any(),
                 || view! { <QuestionForm question=None person=None /> }.into_any(),
             )}
             {move || {
@@ -69,17 +69,17 @@ pub fn Questions() -> impl IntoView {
                 let answered = !(closed.is_empty() && done.is_empty());
                 let pending: Vec<_> = waiting.into_iter().chain(drafts).collect();
                 view! {
-                    {open.is_empty().then(|| view! { <p class="lead">{text::NO_QUESTIONS}</p> })}
+                    {open.is_empty().then(|| view! { <p class="lead">{word::no_questions()}</p> })}
                     {open.into_iter().map(move |q| question(state, q)).collect_view()}
                     {(!pending.is_empty()).then(|| view! {
                         <section class="listed">
-                            <h2>{text::LETTERS}</h2>
+                            <h2>{word::letters()}</h2>
                             {pending.into_iter().map(letter).collect_view()}
                         </section>
                     })}
                     {answered.then(|| view! {
                         <section class="listed">
-                            <h2>{text::ANSWERED}</h2>
+                            <h2>{word::answered()}</h2>
                             {closed.into_iter().map(move |q| folded_question(state, q)).collect_view()}
                             {done.into_iter().map(folded_letter).collect_view()}
                         </section>
@@ -169,13 +169,13 @@ fn steps(state: State, id: Id, status: Status) -> impl IntoView {
     let buttons = move || {
         if status == Status::Open {
             view! {
-                <button class="plain-button" on:click=move |_| state.open_form(id, What::Answer)>{text::ANSWER_IT}</button>
-                <button class="quiet-button" on:click=move |_| set(Status::Abandoned, text::given_up)>{text::GIVE_UP}</button>
+                <button class="plain-button" on:click=move |_| state.open_form(id, What::Answer)>{word::answer_it()}</button>
+                <button class="quiet-button" on:click=move |_| set(Status::Abandoned, text::given_up)>{word::give_up()}</button>
             }
             .into_any()
         } else {
             view! {
-                <button class="quiet-button" on:click=move |_| set(Status::Open, text::opened_again)>{text::OPEN_AGAIN}</button>
+                <button class="quiet-button" on:click=move |_| set(Status::Open, text::opened_again)>{word::open_again()}</button>
             }
             .into_any()
         }
@@ -213,7 +213,7 @@ pub fn QuestionForm(question: Option<Id>, person: Option<Id>) -> impl IntoView {
     let heading = if before.is_some() {
         text::edit(&known.title)
     } else {
-        text::ASK.to_owned()
+        word::ask().to_owned()
     };
     let save = move |()| {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
@@ -230,10 +230,10 @@ pub fn QuestionForm(question: Option<Id>, person: Option<Id>) -> impl IntoView {
             ..known.clone()
         };
         if after.title.is_empty() {
-            return form.refuse(text::NEEDS_QUESTION);
+            return form.refuse(word::needs_question());
         }
         if after.status == Status::Resolved && after.answer.is_empty() {
-            return form.refuse(text::NEEDS_ANSWER);
+            return form.refuse(word::needs_answer());
         }
         let reason = if before.is_some() {
             text::corrected(&after.title)
@@ -250,13 +250,13 @@ pub fn QuestionForm(question: Option<Id>, person: Option<Id>) -> impl IntoView {
     };
     view! {
         <Frame form title=heading save>
-            <Text label=text::WHAT_TO_FIND value=title help=text::WHAT_TO_FIND_HELP />
-            {answered.then(|| view! { <Text label=text::ANSWER value=answer rows=3 /> })}
-            <Several label=text::ABOUT_WHOM value=persons find=model::find_people />
-            <Text label=text::WHAT_IS_KNOWN value=words rows=4 />
-            <Records label=text::RECORDS_FOR value=supporting />
-            <Records label=text::RECORDS_AGAINST value=opposing />
-            <Text label=text::NEXT value=next help=text::NEXT_HELP rows=3 />
+            <Text label=word::what_to_find() value=title help=word::what_to_find_help() />
+            {answered.then(|| view! { <Text label=word::answer() value=answer rows=3 /> })}
+            <Several label=word::about_whom() value=persons find=model::find_people />
+            <Text label=word::what_is_known() value=words rows=4 />
+            <Records label=word::records_for() value=supporting />
+            <Records label=word::records_against() value=opposing />
+            <Text label=word::next() value=next help=word::next_help() rows=3 />
         </Frame>
     }
 }
@@ -273,15 +273,15 @@ fn AnswerForm(id: Id) -> impl IntoView {
             ..before.clone()
         };
         if after.answer.is_empty() {
-            return form.refuse(text::NEEDS_ANSWER);
+            return form.refuse(word::needs_answer());
         }
         let reason = text::answered(&after.title);
         let op = edit::question(Some((id, &before)), after);
         form.save(op.into_iter().collect(), reason, |_| ());
     };
     view! {
-        <Frame form title=text::ANSWER_IT.to_owned() save>
-            <Text label=text::ANSWER value=answer help=text::ANSWER_HELP rows=4 />
+        <Frame form title=word::answer_it().to_owned() save>
+            <Text label=word::answer() value=answer help=word::answer_help() rows=4 />
         </Frame>
     }
 }
@@ -292,9 +292,9 @@ fn told(state: State, q: QuestionView) -> impl IntoView {
         question.map(|q| q.title.clone()).unwrap_or_default()
     }));
     let answer = if q.status == Status::Open {
-        text::OLD_ANSWER
+        word::old_answer()
     } else {
-        text::ANSWER
+        word::answer()
     };
     let evidence = !(q.supporting.is_empty() && q.opposing.is_empty());
     view! {
@@ -312,19 +312,19 @@ fn told(state: State, q: QuestionView) -> impl IntoView {
             {(!q.text.is_empty()).then(|| view! { <p class="text">{prose(q.text)}</p> })}
             {evidence.then(|| view! {
                 <div class="evidence">
-                    {side(text::FOR, "for", q.supporting)}
-                    {side(text::AGAINST, "against", q.opposing)}
+                    {side(word::speaks_for(), "for", q.supporting)}
+                    {side(word::speaks_against(), "against", q.opposing)}
                 </div>
             })}
             {(!q.next.is_empty()).then(|| view! {
                 <section class="next">
-                    <h3>{text::NEXT}</h3>
+                    <h3>{word::next()}</h3>
                     <ol>{q.next.into_iter().map(|n| view! { <li>{prose(n)}</li> }).collect_view()}</ol>
                 </section>
             })}
             {(!q.letters.is_empty()).then(|| view! {
                 <section class="next">
-                    <h3>{text::LETTERS}</h3>
+                    <h3>{word::letters()}</h3>
                     <ul>
                         {q.letters.into_iter().map(|l| view! { <li><a href=href(l.to)>{l.label}</a></li> }).collect_view()}
                     </ul>
@@ -340,7 +340,7 @@ fn side(heading: &'static str, class: &'static str, records: Vec<RecordView>) ->
     view! {
         <section class=class>
             <h3>{heading}</h3>
-            {none.then(|| view! { <p class="soft">{text::NOTHING_YET}</p> })}
+            {none.then(|| view! { <p class="soft">{word::nothing_yet()}</p> })}
             <RecordList records />
         </section>
     }
@@ -364,11 +364,11 @@ fn letter(l: LetterView) -> impl IntoView {
             <p class="stands" class:waiting=l.status == RequestStatus::Waiting>
                 {text::letter(l.status, l.sent, l.answered)}
             </p>
-            {l.question.map(|q| view! { <p class="soft">{text::ABOUT}": "<a href=href(q.to)>{q.label}</a></p> })}
+            {l.question.map(|q| view! { <p class="soft">{word::about()}": "<a href=href(q.to)>{q.label}</a></p> })}
             {(!l.answer.is_empty()).then(|| view! {
-                <div class="answer"><h3>{text::REPLY}</h3><p>{l.answer}</p></div>
+                <div class="answer"><h3>{word::reply()}</h3><p>{l.answer}</p></div>
             })}
-            {words(text::LETTER, l.text)}
+            {words(word::letter(), l.text)}
             <RecordList records=l.records />
             {(!l.files.is_empty()).then(|| view! { <Files files=l.files /> })}
         </article>

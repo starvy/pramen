@@ -17,6 +17,7 @@ use crate::{
     gallery::Gallery,
     history::History,
     icon::{Icon, icon},
+    language::{Choice, get, switch},
     model,
     panel::Panel,
     presence::concerned,
@@ -27,6 +28,7 @@ use crate::{
     text,
     tree::Tree,
     viewer::{Shown, Viewer},
+    word,
     writing::{Draft, NEW_STORY, NewStory},
 };
 
@@ -173,7 +175,7 @@ impl State {
         let on = !self.editing.get_untracked();
         if !on && self.open.get_untracked().is_some() {
             let lost = self.typed.get_untracked();
-            if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+            if lost && !window().confirm_with_message(word::leave()).unwrap_or(true) {
                 return;
             }
             self.close_form();
@@ -331,7 +333,7 @@ impl State {
                     return;
                 }
             }
-            self.tell(text::UNDONE.to_owned());
+            self.tell(word::undone().to_owned());
             self.after_write();
         });
     }
@@ -410,11 +412,11 @@ fn title(state: State) -> String {
         | Route::Page(Page::Story(id) | Page::Tree(Some(id))) => {
             state.with(|p| model::mention(p, id)).map(|m| m.label)
         }
-        Route::Page(Page::Stories | Page::NewStory) => Some(text::STORIES.to_owned()),
-        Route::Page(Page::Map) => Some(text::MAP.to_owned()),
-        Route::Page(Page::Gallery) => Some(text::GALLERY.to_owned()),
-        Route::Page(Page::Questions) => Some(text::QUESTIONS.to_owned()),
-        Route::Page(Page::History) => Some(text::HISTORY.to_owned()),
+        Route::Page(Page::Stories | Page::NewStory) => Some(word::stories().to_owned()),
+        Route::Page(Page::Map) => Some(word::map().to_owned()),
+        Route::Page(Page::Gallery) => Some(word::gallery().to_owned()),
+        Route::Page(Page::Questions) => Some(word::questions().to_owned()),
+        Route::Page(Page::History) => Some(word::history().to_owned()),
         Route::Page(Page::Tree(None)) => None,
     };
     let family = match state.with(|p| p.title.clone()) {
@@ -435,7 +437,7 @@ fn follow(state: State) {
     {
         // A story is kept as a draft; anything else would be lost.
         let lost = state.typed.get_untracked() && open.on.kind != Kind::Story;
-        if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+        if lost && !window().confirm_with_message(word::leave()).unwrap_or(true) {
             return go(&address(open.on));
         }
         state.open.set(None);
@@ -445,7 +447,7 @@ fn follow(state: State) {
     let page = state.page.get_untracked();
     let leaves = route.page().is_some_and(|next| next != page);
     if leaves && state.open.get_untracked().is_none() && state.typed.get_untracked() {
-        if !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+        if !window().confirm_with_message(word::leave()).unwrap_or(true) {
             return go(&page.href());
         }
         state.typed.set(false);
@@ -463,7 +465,10 @@ fn follow(state: State) {
 }
 
 #[component]
-pub fn App() -> impl IntoView {
+pub fn App(
+    /// Those that the interface can speak.
+    languages: Vec<Choice>,
+) -> impl IntoView {
     let state = State::new();
     provide_context(state);
     state.reload(false);
@@ -515,7 +520,7 @@ pub fn App() -> impl IntoView {
     let loaded = Memo::new(move |_| state.project.with(Option::is_some));
     view! {
         <Show when=move || loaded.get() fallback=move || view! { <Opening state /> }>
-            <Masthead state />
+            <Masthead state languages=languages.clone() />
             <main class=move || if is_drawing.get() { "is-tree" } else { "is-page" }>
                 {move || if is_tree.get() {
                     view! { <Tree /> }.into_any()
@@ -536,10 +541,10 @@ pub fn App() -> impl IntoView {
         </Show>
         <div class="notice" role="status">
             {move || match (state.failed.get(), state.connected.get(), state.notice.get()) {
-                (Some(Failure::SignedOut), ..) => Some(view! { <p>{text::SIGNED_OUT}</p> }.into_any()),
-                (None, false, _) => Some(view! { <p>{text::OFFLINE}</p> }.into_any()),
+                (Some(Failure::SignedOut), ..) => Some(view! { <p>{word::signed_out()}</p> }.into_any()),
+                (None, false, _) => Some(view! { <p>{word::offline()}</p> }.into_any()),
                 (_, _, Some(notice)) => Some(notice_view(state, notice)),
-                (Some(_), ..) if loaded.get() => Some(view! { <p>{text::OFFLINE}</p> }.into_any()),
+                (Some(_), ..) if loaded.get() => Some(view! { <p>{word::offline()}</p> }.into_any()),
                 _ => None,
             }}
         </div>
@@ -563,7 +568,7 @@ fn notice_view(state: State, notice: Notice) -> AnyView {
             Then::Nothing | Then::Look => {}
         }
     };
-    view! { <p>{text}<button on:click=take_back>{text::UNDO}</button></p> }.into_any()
+    view! { <p>{text}<button on:click=take_back>{word::undo()}</button></p> }.into_any()
 }
 
 #[component]
@@ -571,10 +576,10 @@ fn Opening(state: State) -> impl IntoView {
     view! {
         <div class="opening">
             {move || match state.failed.get() {
-                None => view! { <p>{text::LOADING}</p> }.into_any(),
+                None => view! { <p>{word::loading()}</p> }.into_any(),
                 Some(failure) => view! {
-                    <p>{if failure == Failure::SignedOut { text::NOT_SIGNED_IN } else { text::LOAD_FAILED }}</p>
-                    <button class="plain-button" on:click=move |_| state.reload(false)>{text::RETRY}</button>
+                    <p>{if failure == Failure::SignedOut { word::not_signed_in() } else { word::load_failed() }}</p>
+                    <button class="plain-button" on:click=move |_| state.reload(false)>{word::retry()}</button>
                 }.into_any(),
             }}
         </div>
@@ -582,7 +587,7 @@ fn Opening(state: State) -> impl IntoView {
 }
 
 #[component]
-fn Masthead(state: State) -> impl IntoView {
+fn Masthead(state: State, languages: Vec<Choice>) -> impl IntoView {
     let tab = move |to: fn(State) -> Page, label: &'static str| {
         let here = move || match (state.page.get(), to(state)) {
             (Page::Tree(_), Page::Tree(_)) | (Page::Story(_), Page::Stories) => true,
@@ -595,14 +600,14 @@ fn Masthead(state: State) -> impl IntoView {
     view! {
         <header class="masthead">
             <a class="title" href=Page::Tree(None).href()>{move || state.with(|p| p.title.clone())}</a>
-            <nav aria-label=text::SECTIONS>
-                {tab(|state| Page::Tree(state.centre.get()), text::TREE)}
-                {tab(|_| Page::Map, text::MAP)}
-                {tab(|_| Page::Stories, text::STORIES)}
-                {tab(|_| Page::Gallery, text::GALLERY)}
+            <nav aria-label=word::sections()>
+                {tab(|state| Page::Tree(state.centre.get()), word::tree())}
+                {tab(|_| Page::Map, word::map())}
+                {tab(|_| Page::Stories, word::stories())}
+                {tab(|_| Page::Gallery, word::gallery())}
             </nav>
             <Search />
-            <Research state />
+            <Research state languages />
             <button
                 class="edit-switch"
                 role="switch"
@@ -610,7 +615,7 @@ fn Masthead(state: State) -> impl IntoView {
                 on:click=move |_| state.switch_editing()
             >
                 {icon(Icon::Pencil)}
-                <span>{text::EDIT}</span>
+                <span>{word::edit()}</span>
             </button>
         </header>
     }
@@ -619,7 +624,7 @@ fn Masthead(state: State) -> impl IntoView {
 /// The way to what is behind the family: open questions, and who changed what. Apart from what one shows
 /// to others.
 #[component]
-fn Research(state: State) -> impl IntoView {
+fn Research(state: State, languages: Vec<Choice>) -> impl IntoView {
     let open = RwSignal::new(false);
     let questions = Memo::new(move |_| {
         state.with(|p| {
@@ -672,13 +677,20 @@ fn Research(state: State) -> impl IntoView {
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| open.update(|open| *open = !*open)
             >
-                {text::RESEARCH}
+                {word::research()}
                 {icon(Icon::Down)}
                 {move || (suggestions.get() > 0).then(|| view! { <span class="dot" title=text::suggestions(suggestions.get())></span> })}
             </button>
             <ul hidden=move || !open.get()>
-                {entry(Page::Questions, text::QUESTIONS, questions, text::open_questions)}
-                {entry(Page::History, text::HISTORY, suggestions, text::suggestions)}
+                {entry(Page::Questions, word::questions(), questions, text::open_questions)}
+                {entry(Page::History, word::history(), suggestions, text::suggestions)}
+                <li class="languages">{languages.into_iter().map(|(code, name)| {
+                    let current = code == get("code");
+                    let to = code.clone();
+                    view! {
+                        <button lang=code aria-pressed=current.to_string() on:click=move |_| if !current { switch(&to) }>{name}</button>
+                    }
+                }).collect_view()}</li>
             </ul>
         </div>
     }

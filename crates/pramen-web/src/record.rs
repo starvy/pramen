@@ -20,6 +20,7 @@ use crate::{
     route::href,
     text,
     viewer::Close,
+    word,
 };
 
 /// Small mark that says how sure a claim is: filled, half, empty or crossed.
@@ -106,7 +107,7 @@ pub fn Picture(src: String, alt: String) -> impl IntoView {
     view! {
         <Show
             when=move || !missing.get()
-            fallback=|| view! { <span class="missing">{text::NO_IMAGE}</span> }
+            fallback=|| view! { <span class="missing">{word::no_image()}</span> }
         >
             <img src=src.clone() alt=alt.clone() loading="lazy" on:error=move |_| missing.set(true) />
         </Show>
@@ -151,7 +152,7 @@ fn as_written(text: &str) -> Prose {
 fn outside(url: String) -> Option<impl IntoView> {
     is_web(&url).then(|| {
         view! {
-            <a class="outside" href=url target="_blank" rel="noreferrer noopener">{text::OPEN_SOURCE}</a>
+            <a class="outside" href=url target="_blank" rel="noreferrer noopener">{word::open_source()}</a>
         }
     })
 }
@@ -212,12 +213,12 @@ fn named(people: Vec<Named>) -> Option<impl IntoView> {
     (!people.is_empty()).then(|| {
         view! {
             <div class="passage">
-                <h4>{text::NAMED}</h4>
+                <h4>{word::named()}</h4>
                 <ul class="named">
                     {people.into_iter().map(|p| view! {
                         <li>
                             <span class="as-written">{p.name}</span>
-                            {(!p.role.is_empty()).then(|| view! { <span class="role">{p.role}</span> })}
+                            {(!p.role.is_empty()).then(|| view! { <span class="role">{text::role_in_record(&p.role)}</span> })}
                             {p.person.map(|person| view! { <PersonLink person /> })}
                             {(!p.detail.is_empty()).then(|| view! { <span class="detail">{p.detail}</span> })}
                         </li>
@@ -248,7 +249,7 @@ fn differently(record: Id, unsettled: Unsettled, whole: bool) -> impl IntoView {
                     hidden=move || state.is_closed()
                     on:click=move |_| state.open_form(record, what)
                 >
-                    {text::DECIDE}
+                    {word::decide()}
                 </button>
             </div>
         }
@@ -269,9 +270,9 @@ pub fn words(r: &RecordView) -> impl IntoView + use<> {
         passage(heading, "translated", code.clone(), as_written(body))
     });
     view! {
-        {passage(text::SUMMARY.into(), "plain", String::new(), r.summary.clone())}
+        {passage(word::summary().into(), "plain", String::new(), r.summary.clone())}
         {passage(
-            text::in_language(text::TRANSCRIPTION, &r.language),
+            text::in_language(word::transcription(), &r.language),
             "original",
             r.language.clone(),
             as_written(&r.transcription),
@@ -300,7 +301,7 @@ pub fn RecordBody(
             {parts(r.parts.clone(), &r.title)}
             {words(&r)}
             {r.unsettled.into_iter().map(|u| differently(r.id, u, whole)).collect_view()}
-            {passage(text::DOUBTS.into(), "doubts", String::new(), r.doubts)}
+            {passage(word::doubts().into(), "doubts", String::new(), r.doubts)}
             {named(r.people)}
             {r.source.map(|source| view! { <Citation source at url=r.url /> })}
         </div>
@@ -339,7 +340,7 @@ pub fn Lookups(lookups: Vec<LookupView>) -> impl IntoView {
     (!lookups.is_empty()).then(|| {
         view! {
             <section class="lookups">
-                <h3>{text::SEARCHED}</h3>
+                <h3>{word::searched()}</h3>
                 <ul>
                     {lookups
                         .into_iter()

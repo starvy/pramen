@@ -68,6 +68,10 @@ button { cursor: pointer; }
 .menu li a { display: flex; align-items: baseline; justify-content: space-between; gap: 1.5rem; padding: 0.6rem 0.8rem; border-radius: 0.3rem; text-decoration: none; }
 .menu li a:hover { background: var(--faint); }
 .menu li a[aria-current] { font-weight: 600; }
+.menu .languages { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px solid var(--rule); }
+.menu .languages button { min-height: 2.5rem; padding: 0 0.8rem; background: none; border: 0; border-radius: 0.3rem; color: var(--soft); }
+.menu .languages button:hover { background: var(--faint); color: var(--ink); }
+.menu .languages button[aria-pressed=true] { color: var(--ink); font-weight: 600; }
 .menu small { font-size: var(--small); font-weight: 400; color: var(--soft); }
 .edit-switch { border-color: var(--rule); }
 .edit-switch:hover { color: var(--ink); border-color: #a3967f; }

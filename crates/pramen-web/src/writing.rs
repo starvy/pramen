@@ -13,7 +13,7 @@ use crate::{
     model::{self, Choice, find_files, find_people, find_records},
     route::{Page, Route, href},
     stories::Told,
-    text,
+    text, word,
 };
 
 /// Stands for the story that is being written first.
@@ -106,7 +106,7 @@ pub fn StoryForm(id: Id) -> impl IntoView {
 
     let heading = before
         .as_ref()
-        .map_or_else(|| text::WRITE_STORY.to_owned(), |s| text::edit(&s.title));
+        .map_or_else(|| word::write_story().to_owned(), |s| text::edit(&s.title));
     let save = move |()| {
         let after = Story {
             title: title.get_untracked().trim().to_owned(),
@@ -114,7 +114,7 @@ pub fn StoryForm(id: Id) -> impl IntoView {
             ..before.clone().unwrap_or_default()
         };
         if after.title.is_empty() || after.text.is_empty() {
-            return form.refuse(text::NEEDS_STORY);
+            return form.refuse(word::needs_story());
         }
         let reason = text::wrote(&after.title);
         let json = |s: Story| Entity::Story(s).to_json();
@@ -130,21 +130,21 @@ pub fn StoryForm(id: Id) -> impl IntoView {
     };
     view! {
         <Frame form title=heading save>
-            {restored.then(|| view! { <p class="hint">{text::DRAFT_BACK}</p> })}
-            <Text label=text::TITLE value=title />
+            {restored.then(|| view! { <p class="hint">{word::draft_back()}</p> })}
+            <Text label=word::title() value=title />
             <div class="writing">
                 <div class="write">
                     <label class="field">
-                        <span>{text::STORY_TEXT}</span>
+                        <span>{word::story_text()}</span>
                         <textarea node_ref=area rows=18 bind:value=words on:keydown=on_key></textarea>
-                        <small>{text::MARKDOWN_HELP}</small>
+                        <small>{word::markdown_help()}</small>
                     </label>
                     <div node_ref=citing>
-                        <Picker label=text::CITE value=cite find=find_anything />
+                        <Picker label=word::cite() value=cite find=find_anything />
                     </div>
                 </div>
-                <section class="preview" aria-label=text::PREVIEW>
-                    <h4>{text::PREVIEW}</h4>
+                <section class="preview" aria-label=word::preview()>
+                    <h4>{word::preview()}</h4>
                     {move || state.with(|p| words.with(|w| Some(Told::new(p, w)))).map(Told::show)}
                 </section>
             </div>

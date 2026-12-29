@@ -14,7 +14,7 @@ use crate::{
     model::{self, Sight, sized},
     record::{Picture, words},
     route::href,
-    text,
+    word,
 };
 
 /// Width of a page in units of the canvas, whatever its picture has in pixels.
@@ -46,7 +46,7 @@ pub fn Close(all: Arc<Vec<Sight>>, at: usize, side: u32) -> impl IntoView {
     };
     sight.map(|sight| {
         view! {
-            <a class="close-look" href=sized(&sight.page, 5000) title=text::LOOK_CLOSER on:click=open>
+            <a class="close-look" href=sized(&sight.page, 5000) title=word::look_closer() on:click=open>
                 <Picture src=sized(&sight.entry, side) alt=format!("{} {}", sight.title, sight.label) />
             </a>
         }
@@ -133,8 +133,8 @@ pub fn Viewer() -> impl IntoView {
             on:keydown=on_key
         >
             {move || sight.get().map(|sight| view! { <Page sight dialog /> })}
-            {arrow(-1, text::PREVIOUS, "step before", |(at, _)| at > 0)}
-            {arrow(1, text::NEXT_ONE, "step after", |(at, all)| at + 1 < all)}
+            {arrow(-1, word::previous(), "step before", |(at, _)| at > 0)}
+            {arrow(1, word::next_one(), "step after", |(at, all)| at + 1 < all)}
         </dialog>
     }
 }
@@ -199,22 +199,22 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
             </p>
             <div class="looks">
                 {sight.region.is_some().then(|| view! {
-                    <button class="words" on:click=move |_| show(entry)>{text::THE_ENTRY}</button>
-                    <button class="words" on:click=move |_| show(Region::FULL)>{text::WHOLE_PAGE}</button>
+                    <button class="words" on:click=move |_| show(entry)>{word::the_entry()}</button>
+                    <button class="words" on:click=move |_| show(Region::FULL)>{word::whole_page()}</button>
                 })}
-                {tool("zoom", text::ZOOM_OUT, Icon::Minus, Box::new(move || canvas.zoom(0.8)))}
-                {tool("zoom", text::ZOOM_IN, Icon::Plus, Box::new(move || canvas.zoom(1.25)))}
+                {tool("zoom", word::zoom_out(), Icon::Minus, Box::new(move || canvas.zoom(0.8)))}
+                {tool("zoom", word::zoom_in(), Icon::Plus, Box::new(move || canvas.zoom(1.25)))}
                 {has_words.then(|| view! {
                     <button
-                        title=text::WORDS_BESIDE
-                        aria-label=text::WORDS_BESIDE
+                        title=word::words_beside()
+                        aria-label=word::words_beside()
                         aria-pressed=move || reading.get().to_string()
                         on:click=move |_| reading.update(|r| *r = !*r)
                     >
                         {icon(Icon::Text)}
                     </button>
                 })}
-                {tool("close", text::CLOSE, Icon::Cross, Box::new(close))}
+                {tool("close", word::close(), Icon::Cross, Box::new(close))}
             </div>
         </header>
         <div
@@ -223,7 +223,7 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
             tabindex="0"
             autofocus
             role="group"
-            aria-label=text::PAGE_LABEL
+            aria-label=word::page_label()
             on:pointerdown=move |e| canvas.on_down(&e)
             on:pointermove=move |e| canvas.on_move(&e)
             on:pointerup=move |e| canvas.on_up(&e)
@@ -241,7 +241,7 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
                 })}
                 {sight.region.is_some().then(|| view! { <div class="entry-frame" style=place></div> })}
             </div>
-            {move || failed.get().then(|| view! { <p class="missing">{text::NO_IMAGE}</p> })}
+            {move || failed.get().then(|| view! { <p class="missing">{word::no_image()}</p> })}
         </div>
         {beside.map(|beside| view! { <div class="beside" hidden=move || !reading.get()>{beside}</div> })}
     }

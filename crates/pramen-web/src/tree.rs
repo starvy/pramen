@@ -18,6 +18,7 @@ use crate::{
     route::{Page, Route, href},
     text,
     welcome::{FirstQuestion, Welcome},
+    word,
 };
 
 const PHONE: f64 = 720.0;
@@ -38,7 +39,7 @@ pub fn Tree() -> impl IntoView {
         (false, Some(me), _) => view! { <FirstQuestion me asked /> }.into_any(),
         (false, None, true) => view! { <Drawing /> }.into_any(),
         (false, None, false) => view! {
-            <div class="page empty"><h1>{text::NO_ROOT}</h1><p>{text::NO_ROOT_HELP}</p></div>
+            <div class="page empty"><h1>{word::no_root()}</h1><p>{word::no_root_help()}</p></div>
         }
         .into_any(),
     }
@@ -237,7 +238,7 @@ fn Drawing() -> impl IntoView {
             node_ref=frame
             tabindex="0"
             role="group"
-            aria-label=text::TREE_LABEL
+            aria-label=word::tree_label()
             on:pointerdown=move |e| canvas.on_down(&e)
             on:pointermove=move |e| canvas.on_move(&e)
             on:pointerover=on_over
@@ -263,19 +264,19 @@ fn Drawing() -> impl IntoView {
         <div class="bar">
         <AtWork />
         <div class="tools">
-            <button title=text::ZOOM_IN aria-label=text::ZOOM_IN on:click=move |_| canvas.zoom(1.25)>
+            <button title=word::zoom_in() aria-label=word::zoom_in() on:click=move |_| canvas.zoom(1.25)>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             </button>
-            <button title=text::ZOOM_OUT aria-label=text::ZOOM_OUT on:click=move |_| canvas.zoom(0.8)>
+            <button title=word::zoom_out() aria-label=word::zoom_out() on:click=move |_| canvas.zoom(0.8)>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12" /></svg>
             </button>
-            <button title=text::RESET aria-label=text::RESET on:click=move |_| reset()>
+            <button title=word::reset() aria-label=word::reset() on:click=move |_| reset()>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h5c4 0 3-5 9-5M8 10c4 0 3 5 9 5" /><circle class="dot" cx="4" cy="10" r="2" /></svg>
             </button>
             <button
                 hidden=move || !state.editing.get()
-                title=text::SHOW_GAPS
-                aria-label=text::SHOW_GAPS
+                title=word::show_gaps()
+                aria-label=word::show_gaps()
                 aria-pressed=move || gaps.get().to_string()
                 on:click=move |_| state.gaps.set(Some(!gaps.get_untracked()))
             >
@@ -494,7 +495,7 @@ fn missing(gap: &Gap) -> impl IntoView + use<> {
             data-role=if role == Role::Father { "father" } else { "mother" }
         >
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-            {text::role(role)}
+            {text::add_role(role)}
         </button>
     }
 }

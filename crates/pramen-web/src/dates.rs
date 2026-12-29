@@ -3,7 +3,7 @@
 
 use pramen_core::HistoricalDate;
 
-use crate::text;
+use crate::{language::both, text};
 
 /// Reads `12 March 1931`, `12.3.1931`, `about 1768`, `between 1567 and 1840` and every form of the core.
 pub fn read(written: &str) -> Option<HistoricalDate> {
@@ -12,18 +12,26 @@ pub fn read(written: &str) -> Option<HistoricalDate> {
     if let Some((from, to)) = span(written) {
         return format!("{}/{}", day(from)?, day(to)?).parse().ok();
     }
-    let (how, rest) = text::DATE_WORDS
-        .iter()
-        .find_map(|(word, how)| Some((*how, after_word(written, word)?)))
+    let words = [
+        ("about ", "dates.read.about"),
+        ("before ", "dates.read.before"),
+        ("after ", "dates.read.after"),
+        ("", "dates.read.on"),
+    ];
+    let (how, rest) = words
+        .into_iter()
+        .find_map(|(how, path)| Some((how, both(path).find_map(|word| after_word(written, word))?)))
         .unwrap_or(("", written));
     format!("{how}{}", day(rest)?).parse().ok()
 }
 
 /// The two ends of `between 1567 and 1840`, `1567/1840` or `1567-1840`.
 fn span(written: &str) -> Option<(&str, &str)> {
-    let (between, and) = text::BETWEEN;
-    if let Some(inside) = written.strip_prefix(between) {
-        return inside.split_once(and);
+    let pairs: Vec<&str> = both("dates.read.between").collect();
+    for pair in pairs.chunks_exact(2) {
+        if let Some(inside) = written.strip_prefix(pair[0]) {
+            return inside.split_once(pair[1]);
+        }
     }
     let year = |s: &str| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit());
     ["/", "–", "-"]
@@ -115,6 +123,24 @@ mod tests {
         ] {
             assert_eq!(read(written), None, "{written}");
         }
+    }
+
+    #[test]
+    fn reads_other_languages_and_still_english() {
+        crate::language::speak(crate::language::known("cs").unwrap());
+        for (written, expected) in [
+            ("18. června 1849", "1849-06-18"),
+            ("8. červenec 1849", "1849-07-08"),
+            ("kolem 1768", "about 1768"),
+            ("před březnem 1700", "before 1700-03"),
+            ("mezi 1567 a 1840", "1567/1840"),
+            ("12 March 1931", "1931-03-12"),
+            ("before 1700", "before 1700"),
+        ] {
+            let read = read(written).map(|d| d.to_string());
+            assert_eq!(read.as_deref(), Some(expected), "{written}");
+        }
+        reads_what_the_interface_shows();
     }
 
     #[test]

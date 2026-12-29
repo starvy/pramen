@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{EventSource, MessageEvent};
 
-use crate::text;
+use crate::word;
 
 /// A change set as listed by the server, without the changed content.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -75,9 +75,9 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Offline => f.write_str(text::NOT_SENT),
-            Self::SignedOut => f.write_str(text::SIGNED_OUT),
-            Self::Conflict { .. } => f.write_str(text::CONFLICT),
+            Self::Offline => f.write_str(word::not_sent()),
+            Self::SignedOut => f.write_str(word::signed_out()),
+            Self::Conflict { .. } => f.write_str(word::conflict()),
             Self::Refused(why) => f.write_str(why),
         }
     }
@@ -158,6 +158,11 @@ pub struct Drawn {
 /// Has the server download and draw the land.
 pub async fn draw_map() -> Answer<Drawn> {
     read(answer(post("api/v1/map").send().await).await?).await
+}
+
+/// The languages that the project brings along: their texts by their code.
+pub async fn languages() -> Answer<BTreeMap<String, serde_json::Value>> {
+    get("api/v1/languages").await
 }
 
 /// Where the program and the project are on this computer.

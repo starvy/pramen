@@ -3,6 +3,7 @@
 mod fetch;
 mod gedcom;
 mod install;
+mod language;
 mod site;
 mod token;
 mod view;
@@ -183,6 +184,12 @@ enum Command {
     /// Download the land under the places of the project, once: hills, rivers and towns. The services that
     /// have it learn the region, but none of the places.
     Map,
+    /// Put the texts of the browser app into the project to translate them into another language, or see what a
+    /// translation lacks. The app offers every language that is there.
+    Language {
+        /// Its code, such as `de`.
+        code: String,
+    },
     /// Print the rules of research and the format of operations.
     Guide,
     /// Serve the project to an AI agent over MCP on standard input and output.
@@ -361,6 +368,7 @@ fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static s
         },
         Command::Site(command) => return site::run(engine, &command),
         Command::Map => map(&mut engine)?,
+        Command::Language { code } => language::run(engine.dir(), &code)?,
         Command::Mcp => {
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
         }

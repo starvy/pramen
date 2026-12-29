@@ -15,7 +15,7 @@ use crate::{
     form::{Chip, DateText, Form, Frame, Picker, Text, date_of},
     model::{self, find_people, find_places},
     record::Picture,
-    text,
+    text, word,
 };
 
 /// Boxes smaller than this part of the picture are a slip of the finger.
@@ -92,7 +92,7 @@ pub fn Uploader(person: Id) -> impl IntoView {
                 }
             />
             <span role="status">{move || match left.get() {
-                0 => text::ADD_PHOTOS.to_owned(),
+                0 => word::add_photos().to_owned(),
                 n => text::uploading(n),
             }}</span>
         </label>
@@ -143,7 +143,7 @@ pub fn FileForm(id: Id) -> impl IntoView {
     let save = move |()| {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
         let Ok(date) = date_of(date) else {
-            return form.refuse(text::DATE_UNREADABLE);
+            return form.refuse(word::date_unreadable());
         };
         let after = File {
             title: trimmed(title),
@@ -153,7 +153,7 @@ pub fn FileForm(id: Id) -> impl IntoView {
             ..before.clone()
         };
         if after.title.is_empty() {
-            return form.refuse(text::NEEDS_TITLE);
+            return form.refuse(word::needs_title());
         }
         let reason = text::described(&after.title);
         let ops = edit::file(id, &before, after, place.get_untracked().as_ref());
@@ -161,14 +161,14 @@ pub fn FileForm(id: Id) -> impl IntoView {
     };
     let remove = move |()| form.save(vec![edit::delete(id)], removed.clone(), |_| ());
     view! {
-        <Frame form title=heading save remove=Some((text::REMOVE, Callback::new(remove)))>
-            <Text label=text::TITLE value=title />
+        <Frame form title=heading save remove=Some((word::remove(), Callback::new(remove)))>
+            <Text label=word::title() value=title />
             <div class="side-by-side">
-                <DateText label=text::DATE value=date />
-                <Picker label=text::PLACE value=place find=find_places new=text::new_place unique=true />
+                <DateText label=word::date() value=date />
+                <Picker label=word::place() value=place find=find_places new=text::new_place unique=true />
             </div>
-            <Text label=text::NOTE value=note rows=3 />
-            <Text label=text::RIGHTS_FROM value=rights />
+            <Text label=word::note() value=note rows=3 />
+            <Text label=word::rights_from() value=rights />
         </Frame>
     }
 }
@@ -206,7 +206,7 @@ pub fn MarksForm(id: Id) -> impl IntoView {
     let save = move |()| {
         // A box without a name would be lost without a word.
         if drawn.get_untracked().is_some() {
-            return form.refuse(text::NAME_THE_BOX);
+            return form.refuse(word::name_the_box());
         }
         let after = File {
             people: people.get_untracked(),
@@ -236,13 +236,13 @@ pub fn MarksForm(id: Id) -> impl IntoView {
             .collect_view()
     };
     view! {
-        <Frame form title=text::WHO_IS_ON_IT.to_owned() save>
-            <p class="hint">{text::DRAW_HELP}</p>
+        <Frame form title=word::who_is_on_it().to_owned() save>
+            <p class="hint">{word::draw_help()}</p>
             <Drawing drawn then=name_it>
                 <Picture src=model::picture_url(id) alt=title />
                 {boxes}
             </Drawing>
-            <Picker label=text::WHO_IS_THIS value=who find=find_people />
+            <Picker label=word::who_is_this() value=who find=find_people />
             <ul class="chosen">
                 {move || people.get().into_iter().map(|d| {
                     let label = name(d.person);

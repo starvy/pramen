@@ -7,6 +7,7 @@ mod api;
 mod auth;
 mod error;
 mod events;
+mod languages;
 mod media;
 mod reading;
 mod ui;
@@ -22,6 +23,7 @@ use tokio::{net::TcpListener, sync::watch};
 
 pub use auth::Key;
 use error::Problem;
+pub use languages::{LANGUAGES, is_language};
 
 #[derive(Clone)]
 struct App {

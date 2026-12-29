@@ -13,7 +13,7 @@ use crate::{
     model,
     route::href,
     scene::{Names, Scene, Year, fit, names},
-    text,
+    text, word,
 };
 
 /// Seconds in which the whole time passes, within bearable speeds.
@@ -203,11 +203,11 @@ pub fn Atlas() -> impl IntoView {
         Some((scene.map(Arc::new), land))
     });
     view! {
-        <h1 class="hidden">{text::MAP}</h1>
+        <h1 class="hidden">{word::map()}</h1>
         {move || scene.get().map(|(scene, under)| match scene {
             Some(scene) => view! { <Drawing scene under land /> }.into_any(),
             None => view! {
-                <div class="page empty"><h2>{text::NO_WAYS}</h2><p>{text::NO_WAYS_HELP}</p></div>
+                <div class="page empty"><h2>{word::no_ways()}</h2><p>{word::no_ways_help()}</p></div>
             }.into_any(),
         })}
     }
@@ -283,7 +283,7 @@ fn Drawing(
                 node_ref=frame
                 tabindex="0"
                 role="group"
-                aria-label=text::MAP_LABEL
+                aria-label=word::map_label()
                 on:pointerdown=move |e| canvas.on_down(&e)
                 on:pointermove=on_move
                 on:pointerup=move |e| canvas.on_up(&e)
@@ -308,7 +308,7 @@ fn Drawing(
                 {(missing || outside).then(|| view! { <Fetch land missing /> })}
                 {(!missing).then(|| view! {
                     <p class="credit">
-                        {text::MAP_CREDIT}
+                        {word::map_credit()}
                         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
                             "© OpenStreetMap"
                         </a>
@@ -317,8 +317,8 @@ fn Drawing(
                 <Scale km=scene.km view />
                 <div class="dock">
                     <button
-                        title=text::FOLLOW
-                        aria-label=text::FOLLOW
+                        title=word::follow()
+                        aria-label=word::follow()
                         aria-pressed=move || player.following.get().to_string()
                         on:click=move |_| {
                             player.following.set(true);
@@ -327,11 +327,11 @@ fn Drawing(
                     >
                         {icon(Icon::Person)}
                     </button>
-                    <button title=text::WHOLE_MAP aria-label=text::WHOLE_MAP on:click=whole>{icon(Icon::Whole)}</button>
-                    <button title=text::ZOOM_IN aria-label=text::ZOOM_IN on:click=move |_| { player.let_go(); canvas.zoom(1.4); }>
+                    <button title=word::whole_map() aria-label=word::whole_map() on:click=whole>{icon(Icon::Whole)}</button>
+                    <button title=word::zoom_in() aria-label=word::zoom_in() on:click=move |_| { player.let_go(); canvas.zoom(1.4); }>
                         {icon(Icon::Plus)}
                     </button>
-                    <button title=text::ZOOM_OUT aria-label=text::ZOOM_OUT on:click=move |_| { player.let_go(); canvas.zoom(0.7); }>
+                    <button title=word::zoom_out() aria-label=word::zoom_out() on:click=move |_| { player.let_go(); canvas.zoom(0.7); }>
                         {icon(Icon::Minus)}
                     </button>
                 </div>
@@ -493,7 +493,7 @@ fn Now(scene: Arc<Scene>, year: Memo<i32>) -> impl IntoView {
                 <span class="what">
                     {text::happened(event.kind)}" "
                     {people.into_iter().enumerate().map(|(n, person)| view! {
-                        {(n > 0).then_some(text::AND)}
+                        {(n > 0).then_some(word::and())}
                         <a href=href(person.id)>{person.name}</a>
                     }).collect_view()}
                 </span>
@@ -541,9 +541,9 @@ fn Time(scene: Arc<Scene>, player: Player, year: Memo<i32>) -> impl IntoView {
     });
     let label = move || {
         if player.playing.get() {
-            text::PAUSE
+            word::pause()
         } else {
-            text::PLAY
+            word::play()
         }
     };
     let slide = move |e: ev::Event| {
@@ -567,7 +567,7 @@ fn Time(scene: Arc<Scene>, player: Player, year: Memo<i32>) -> impl IntoView {
                     min=first
                     max=last
                     step="1"
-                    aria-label=text::YEAR
+                    aria-label=word::year()
                     prop:value=move || year.get().to_string()
                     on:input=slide
                 />
@@ -606,7 +606,7 @@ fn Unplaced(scene: Arc<Scene>) -> impl IntoView {
         });
         view! {
             <div class="unplaced" hidden=move || !state.editing.get()>
-                <p>{text::UNPLACED}</p>
+                <p>{word::unplaced()}</p>
                 <ul>{places.collect_view()}</ul>
             </div>
         }
@@ -626,7 +626,7 @@ fn Fetch(land: RwSignal<Under>, missing: bool) -> impl IntoView {
             match drawn {
                 Ok(drawn) => {
                     if drawn.problem.is_some() {
-                        state.tell(text::NO_RIVERS.to_owned());
+                        state.tell(word::no_rivers().to_owned());
                     }
                     let _ = land.try_set(Under::Land(Arc::new(drawn.land)));
                 }
@@ -636,10 +636,10 @@ fn Fetch(land: RwSignal<Under>, missing: bool) -> impl IntoView {
     };
     view! {
         <div class="fetch" hidden=move || !missing && !state.editing.get()>
-            <h2>{if missing { text::NO_LAND } else { text::LAND_TOO_SMALL }}</h2>
-            <p>{text::NO_LAND_HELP}</p>
+            <h2>{if missing { word::no_land() } else { word::land_too_small() }}</h2>
+            <p>{word::no_land_help()}</p>
             <button class="plain-button" disabled=busy on:click=fetch>
-                {move || if busy.get() { text::DRAWING_LAND } else { text::DRAW_LAND }}
+                {move || if busy.get() { word::drawing_land() } else { word::draw_land() }}
             </button>
         </div>
     }

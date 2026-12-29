@@ -10,7 +10,7 @@ use crate::{
     chart::Line,
     edit::{self, Known},
     form::{DateText, Form, Frame, Text, date_of},
-    model, text,
+    model, text, word,
 };
 
 /// Paths from oneself, in the order of [`edit::family`].
@@ -35,18 +35,18 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
         let mut family = Vec::new();
         for slot in slots {
             let Ok(born) = date_of(slot.born) else {
-                return form.refuse(text::DATE_UNREADABLE);
+                return form.refuse(word::date_unreadable());
             };
             let name = slot.name.get_untracked().trim().to_owned();
             if name.is_empty() && born.is_some() {
-                return form.refuse(text::NAME_THE_DATE);
+                return form.refuse(word::name_the_date());
             }
             family.push((!name.is_empty()).then_some(Known { name, born }));
         }
         let Some(ops) = edit::family(&family) else {
-            return form.refuse(text::FAMILY_HAS_GAP);
+            return form.refuse(word::family_has_gap());
         };
-        form.save(ops, text::FIRST_ENTRY.to_owned(), move |applied| {
+        form.save(ops, word::first_entry().to_owned(), move |applied| {
             let Some(me) = applied.created.first().map(|(_, id)| *id) else {
                 return;
             };
@@ -75,24 +75,24 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
         let path = PATHS[n];
         view! {
             <fieldset class=format!("kin {} at-{n}", Line::of_key(path).class())>
-                <legend>{text::ME_AND_MINE[n]}</legend>
-                <Text label=text::NAME value=name />
-                <DateText label=text::BORN value=born example=text::YEAR_EXAMPLE />
+                <legend>{text::me_and_mine(n)}</legend>
+                <Text label=word::name() value=name />
+                <DateText label=word::born() value=born example=word::year_example() />
             </fieldset>
         }
     };
     view! {
         <div class="page welcome">
-            <h1>{text::WELCOME}</h1>
-            <p class="lead">{text::WELCOME_HELP}</p>
-            <Frame form title=text::FIRST_FAMILY.to_owned() cancel=false save>
+            <h1>{word::welcome()}</h1>
+            <p class="lead">{word::welcome_help()}</p>
+            <Frame form title=word::first_family().to_owned() cancel=false save>
                 <div class="first-family">{(0..PATHS.len()).map(slot).collect_view()}</div>
             </Frame>
             <section class="interview">
-                <h2>{text::INTERVIEW}</h2>
-                <p>{text::INTERVIEW_HELP}</p>
-                <Copied label=text::CONNECT words=command />
-                <Copied label=text::THEN_SAY words=Signal::stored(text::INTERVIEW_ME.to_owned()) />
+                <h2>{word::interview()}</h2>
+                <p>{word::interview_help()}</p>
+                <Copied label=word::connect() words=command />
+                <Copied label=word::then_say() words=Signal::stored(word::interview_me().to_owned()) />
             </section>
         </div>
     }
@@ -118,7 +118,7 @@ fn Copied(label: &'static str, words: Signal<String>) -> impl IntoView {
         <div class="copied">
             <code>{words}</code>
             <button class="plain-button" on:click=copy>
-                {move || if done.get() { text::COPIED } else { text::COPY }}
+                {move || if done.get() { word::copied() } else { word::copy() }}
             </button>
         </div>
     }
@@ -155,11 +155,11 @@ pub fn FirstQuestion(me: Id, asked: RwSignal<Option<Id>>) -> impl IntoView {
                 let name = state.with(|p| model::person_name(p, person));
                 view! {
                     <h1>{text::entered(people)}</h1>
-                    <p class="lead">{text::QUESTION_HELP}</p>
+                    <p class="lead">{word::question_help()}</p>
                     <blockquote>{text::first_question(&name)}</blockquote>
                     <div class="form-end">
-                        <button class="main-button" on:click=keep>{text::KEEP_QUESTION}</button>
-                        <button class="plain-button" on:click=move |_| asked.set(None)>{text::SHOW_TREE}</button>
+                        <button class="main-button" on:click=keep>{word::keep_question()}</button>
+                        <button class="plain-button" on:click=move |_| asked.set(None)>{word::show_tree()}</button>
                     </div>
                 }
             })}

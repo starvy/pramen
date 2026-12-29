@@ -13,6 +13,7 @@ use crate::{
     route::href,
     text,
     viewer::Close,
+    word,
 };
 
 /// The kinds of things there are, in the order they are shown.
@@ -115,7 +116,7 @@ pub fn Gallery() -> impl IntoView {
         let there = |part: &Part| all.with(|all| all.iter().any(|i| i.part == *part));
         let parts = Part::ALL.into_iter().filter(there);
         let parts = parts.map(|part| (Some(part), text::gallery_part(part).to_owned()));
-        std::iter::once((None, text::EVERYTHING.to_owned()))
+        std::iter::once((None, word::everything().to_owned()))
             .chain(parts)
             .collect::<Vec<_>>()
     };
@@ -140,16 +141,16 @@ pub fn Gallery() -> impl IntoView {
     };
     view! {
         <div class="page gallery">
-            <h1>{text::GALLERY}</h1>
+            <h1>{word::gallery()}</h1>
             {move || if all.with(Vec::is_empty) {
-                Either::Left(view! { <p class="lead">{text::NO_PICTURES}</p> })
+                Either::Left(view! { <p class="lead">{word::no_pictures()}</p> })
             } else {
                 Either::Right(view! {
                     <div class="sieve">
-                        <Options legend=text::SHOW options=options() value=only />
-                        <input type="search" placeholder=text::NARROW aria-label=text::NARROW bind:value=words />
+                        <Options legend=word::show() options=options() value=only />
+                        <input type="search" placeholder=word::narrow() aria-label=word::narrow() bind:value=words />
                     </div>
-                    {move || found.with(Vec::is_empty).then(|| view! { <p class="lead">{text::NO_MATCH}</p> })}
+                    {move || found.with(Vec::is_empty).then(|| view! { <p class="lead">{word::no_match()}</p> })}
                     {move || Part::ALL.into_iter().map(section).collect_view()}
                 })
             }}

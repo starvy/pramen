@@ -355,6 +355,15 @@
         }
       }
     },
+    "/languages": {
+      "get": {
+        "summary": "Languages of the browser app that the project brings along, by their code",
+        "responses": {
+          "200": { "description": "The content of each file in the folder `languages`.", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": { "type": "object" } } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/setup": {
       "get": {
         "summary": "Paths for connecting an agent on this computer; only for a person in the browser",

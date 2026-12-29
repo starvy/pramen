@@ -93,6 +93,10 @@ pramen site update ../novak-web       # new data and pictures, your changes to t
 
 `pramen --project DIR …` works from anywhere; `pramen help` lists every command.
 
+## Languages
+
+The browser app speaks English and Czech and starts in the language of the browser. For any other language, run `pramen language de`: it puts one file with all texts into the folder `languages` of the project. You or an agent translate it, and the app offers it in its menu. What is not translated yet stays English. The website has its texts in its [template](crates/pramen-site/templates/default/README.md).
+
 ## Crates
 
 | Crate | Does |

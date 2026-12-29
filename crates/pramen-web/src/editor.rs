@@ -16,7 +16,7 @@ use crate::{
     },
     icon::{Icon, icon},
     model::{self, find_people, find_places},
-    text,
+    text, word,
 };
 
 /// The one form that is open, and on whose panel.
@@ -80,7 +80,7 @@ pub fn EditButton(on: Id, what: What, label: String) -> impl IntoView {
 
 /// Like [`EditButton`] with its words in sight.
 #[component]
-pub fn AddButton(on: Id, what: What, label: &'static str) -> impl IntoView {
+pub fn AddButton(on: Id, what: What, #[prop(into)] label: String) -> impl IntoView {
     let state = expect_context::<State>();
     view! {
         <button
@@ -124,7 +124,7 @@ pub fn PersonForm(id: Id) -> impl IntoView {
             ..before.clone()
         };
         if after.name.is_empty() {
-            return form.refuse(text::NEEDS_NAME);
+            return form.refuse(word::needs_name());
         }
         let reason = text::corrected(&after.name);
         let json = |person: &Person| Entity::Person(person.clone()).to_json();
@@ -134,18 +134,18 @@ pub fn PersonForm(id: Id) -> impl IntoView {
     let options = [None, Some(true), Some(false)].map(|l| (l, text::living(l).to_owned()));
     view! {
         <Frame form title save heading=false>
-            <Text label=text::NAME value=name heading=true />
+            <Text label=word::name() value=name heading=true />
             {in_parts.then(|| view! {
                 <div class="side-by-side">
-                    <Text label=text::GIVEN value=given />
-                    <Text label=text::SURNAME value=surname />
+                    <Text label=word::given() value=given />
+                    <Text label=word::surname() value=surname />
                 </div>
             })}
             <SexOptions value=sex />
             <details class="more" open=more>
-                <summary>{text::LIVING_AND_NOTE}</summary>
-                <Options legend=text::LIVING options=options.to_vec() value=living />
-                <Text label=text::NOTE value=note rows=3 />
+                <summary>{word::living_and_note()}</summary>
+                <Options legend=word::living() options=options.to_vec() value=living />
+                <Text label=word::note() value=note rows=3 />
             </details>
         </Frame>
     }
@@ -213,13 +213,13 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
     let name = name_of(form, person);
     let title = match &before {
         Some((_, c)) => text::fact_of(c.kind, &name),
-        None => text::ADD_FACT.to_owned(),
+        None => word::add_fact().to_owned(),
     };
     let is_link = known.as_ref().is_some_and(|c| c.kind.is_link());
     let kinds = FACTS.into_iter();
     let kinds = kinds.filter(|kind| known.is_none() || !kind.is_link());
     let kinds = kinds.map(|k| (k, text::claim(k).to_owned())).collect();
-    let name_types: Vec<_> = std::iter::once((None, text::NOT_KNOWN.to_owned()))
+    let name_types: Vec<_> = std::iter::once((None, word::not_known().to_owned()))
         .chain(NAME_TYPES.map(|t| (Some(t), text::name_type(t).to_owned())))
         .collect();
 
@@ -228,7 +228,7 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
     let save = move |()| {
         let kind = kind.get_untracked();
         let Ok(date) = date_of(date) else {
-            return form.refuse(text::DATE_UNREADABLE);
+            return form.refuse(word::date_unreadable());
         };
         let basis = match basis.get() {
             Ok(basis) => basis,
@@ -236,13 +236,13 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
         };
         let value = value.get_untracked().trim().to_owned();
         if value.is_empty() && matches!(kind, ClaimKind::Name | ClaimKind::Event) {
-            return form.refuse(text::NEEDS_VALUE);
+            return form.refuse(word::needs_value());
         }
         let other = match (&edited, other.get_untracked()) {
             (Some((_, c)), _) => c.other,
             (None, _) if !kind.is_link() => None,
             (None, Some(Pick::Known(id))) => Some(id),
-            _ => return form.refuse(text::NEEDS_PARTNER),
+            _ => return form.refuse(word::needs_partner()),
         };
         let claim = Claim {
             person: edited.as_ref().map_or(person, |(_, c)| c.person),
@@ -274,7 +274,7 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
     let remove = before.map(|(id, c)| {
         let reason = text::removed_fact(&text::fact_of(c.kind, &name));
         let remove = move |()| form.save(vec![edit::delete(id)], reason.clone(), |_| ());
-        (text::REMOVE, Callback::new(remove))
+        (word::remove(), Callback::new(remove))
     });
     let is = move |wanted: ClaimKind| kind.get() == wanted;
     // Links without a day or place of their own.
@@ -282,25 +282,25 @@ pub fn FactForm(person: Id, #[prop(optional)] claim: Option<Id>) -> impl IntoVie
     view! {
         <Frame form title save remove=remove heading=is_link>
             {(!is_link).then(|| view! {
-                <Select label=text::WHAT options=kinds value=kind heading=true later=claim.is_some() />
+                <Select label=word::what() options=kinds value=kind heading=true later=claim.is_some() />
             })}
             <Show when=move || claim.is_none() && kind.get().is_link()>
-                <Picker label=text::WITH value=other find=find_people />
+                <Picker label=word::with() value=other find=find_people />
             </Show>
             {move || text::value_label(kind.get(), value.with_untracked(|v| !v.is_empty())).map(|label| view! {
                 <Text label value />
             })}
             <Show when=move || is(ClaimKind::Name)>
-                <Select label=text::NAME_KIND options=name_types.clone() value=name_type />
+                <Select label=word::name_kind() options=name_types.clone() value=name_type />
             </Show>
             <Show when=move || is(ClaimKind::Parent)>
                 <ParentageOptions value=parentage />
             </Show>
             <Show when=move || !undated()>
                 <div class="when-where">
-                    <DateText label=text::DATE value=date />
-                    <Picker label=text::PLACE value=place find=find_places new=text::new_place unique=true />
-                    <Text label=text::HOUSE value=house />
+                    <DateText label=word::date() value=date />
+                    <Picker label=word::place() value=place find=find_places new=text::new_place unique=true />
+                    <Text label=word::house() value=house />
                 </div>
             </Show>
             <Basis fields=basis refutable=claim.is_some() />
@@ -351,11 +351,11 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
     let of = name.clone();
     let save = move |()| {
         let Some(who) = who.get_untracked() else {
-            return form.refuse(text::NEEDS_NAME);
+            return form.refuse(word::needs_name());
         };
         let (Ok(born), Ok(died), Ok(wedding)) = (date_of(born), date_of(died), date_of(wedding))
         else {
-            return form.refuse(text::DATE_UNREADABLE);
+            return form.refuse(word::date_unreadable());
         };
         let basis = match basis.get() {
             Ok(basis) => basis,
@@ -363,7 +363,7 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
         };
         let with = with.get_untracked();
         if role == Role::Sibling && with.is_empty() {
-            return form.refuse(text::NEEDS_SHARED_PARENT);
+            return form.refuse(word::needs_shared_parent());
         }
         let added = match &who {
             Pick::Known(id) => name_of(form, *id),
@@ -388,31 +388,31 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
     let by_parents = matches!(role, Role::Father | Role::Mother | Role::Child);
     let married_options = [true, false].map(|m| (m, text::married(m).to_owned()));
     view! {
-        <Frame form title=text::add_relative(role, &name) action=text::ADD save>
+        <Frame form title=text::add_relative(role, &name) action=word::add() save>
             {there.map(|there| view! { <p class="hint">{there}</p> })}
-            <Picker label=text::NAME value=who find=find_people new=text::new_person />
+            <Picker label=word::name() value=who find=find_people new=text::new_person />
             <Show when=move || is_new() && role.sex().is_none()>
                 <SexOptions value=sex />
             </Show>
             <Show when=is_new>
                 <div class="side-by-side">
-                    <DateText label=text::BORN value=born />
-                    <Picker label=text::BORN_IN value=born_in find=find_places new=text::new_place unique=true />
-                    <DateText label=text::DIED value=died />
+                    <DateText label=word::born() value=born />
+                    <Picker label=word::born_in() value=born_in find=find_places new=text::new_place unique=true />
+                    <DateText label=word::died() value=died />
                 </div>
             </Show>
             {(!around.is_empty()).then(|| view! {
                 <Checks
-                    legend=if role == Role::Child { text::OTHER_PARENT } else { text::SHARED_PARENTS }
+                    legend=if role == Role::Child { word::other_parent() } else { word::shared_parents() }
                     options=around
                     value=with
                     toggle=move |id| with.update(|w| toggle(w, id, role))
                 />
             })}
             {(role == Role::Partner).then(|| view! {
-                <Options legend=text::TOGETHER options=married_options.to_vec() value=married />
+                <Options legend=word::together() options=married_options.to_vec() value=married />
                 <Show when=move || married.get()>
-                    <DateText label=text::WEDDING value=wedding />
+                    <DateText label=word::wedding() value=wedding />
                 </Show>
             })}
             {by_parents.then(|| view! { <ParentageOptions value=parentage /> })}
@@ -440,7 +440,7 @@ fn no_parents(state: State, person: Id, name: &str) -> impl IntoView + use<> {
                 {[Role::Father, Role::Mother].map(|role| view! {
                     <button class="plain-button" on:click=move |_| state.open_form(person, What::Relative(role))>{text::add_role(role)}</button>
                 }).collect_view()}
-                <button class="plain-button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
+                <button class="plain-button" on:click=move |_| state.close_form()>{word::cancel()}</button>
             </div>
         </div>
     }
@@ -465,7 +465,7 @@ pub fn DeleteForm(person: Id) -> impl IntoView {
             <div class="form">
                 <p>{why}</p>
                 <div class="form-end">
-                    <button class="plain-button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
+                    <button class="plain-button" on:click=move |_| state.close_form()>{word::cancel()}</button>
                 </div>
             </div>
         }
@@ -487,11 +487,11 @@ pub fn DeleteForm(person: Id) -> impl IntoView {
         });
     };
     view! {
-        <Frame form title=text::delete_person(&name) action=text::DELETE save>
+        <Frame form title=text::delete_person(&name) action=word::delete() save>
             <p>{going}</p>
             {kept.map(|kept| view! { <p>{kept}</p> })}
-            <p>{text::DELETE_HELP}</p>
-            <p class="hint">{text::ERASE_HELP}</p>
+            <p>{word::delete_help()}</p>
+            <p class="hint">{word::erase_help()}</p>
         </Frame>
     }
     .into_any()
@@ -506,7 +506,7 @@ pub fn SameForm(person: Id) -> impl IntoView {
     let other = RwSignal::new(None::<Pick>);
     let of = name.clone();
     let save = move |()| match other.get_untracked() {
-        Some(Pick::Known(id)) if id == person => form.refuse(text::SAME_ENTRY),
+        Some(Pick::Known(id)) if id == person => form.refuse(word::same_entry()),
         Some(Pick::Known(id)) => {
             let related = |c: &Claim| {
                 c.other.is_some_and(|other| {
@@ -514,7 +514,7 @@ pub fn SameForm(person: Id) -> impl IntoView {
                 })
             };
             if form.base().claims().any(|(_, c)| related(c)) {
-                return form.refuse(text::RELATED);
+                return form.refuse(word::related());
             }
             let op = Op::Merge {
                 id: id.to_string(),
@@ -523,7 +523,7 @@ pub fn SameForm(person: Id) -> impl IntoView {
             };
             form.save(vec![op], text::joined(&name_of(form, id), &of), |_| ());
         }
-        _ => form.refuse(text::CHOOSE_PERSON),
+        _ => form.refuse(word::choose_person()),
     };
     let told = move || {
         let Some(Pick::Known(id)) = other.get() else {
@@ -551,8 +551,8 @@ pub fn SameForm(person: Id) -> impl IntoView {
             .into_any()
     };
     view! {
-        <Frame form title=text::same_as(&name) action=text::JOIN save>
-            <Picker label=text::OTHER_ENTRY value=other find=find_people />
+        <Frame form title=text::same_as(&name) action=word::join() save>
+            <Picker label=word::other_entry() value=other find=find_people />
             {told}
         </Frame>
     }

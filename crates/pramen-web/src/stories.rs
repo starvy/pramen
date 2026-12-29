@@ -10,6 +10,7 @@ use crate::{
     app::State,
     chapters::{Chapter, chapters},
     editor::{EditButton, What},
+    language::get,
     markdown::{Piece, Shape, cited, parse, plain},
     model::{self, Link, Relative, Sight, picture_url},
     record::{Links, PersonLink, Picture},
@@ -17,6 +18,7 @@ use crate::{
     suggest::Suggested,
     text,
     viewer::Close,
+    word,
     writing::StoryForm,
 };
 
@@ -38,17 +40,17 @@ pub fn Stories() -> impl IntoView {
     let all = Memo::new(move |_| state.with(entries));
     view! {
         <div class="page">
-            <h1>{text::STORIES}</h1>
-            <p class="act" hidden=move || state.is_closed()><a href=Page::NewStory.href()>{text::WRITE_STORY}</a></p>
+            <h1>{word::stories()}</h1>
+            <p class="act" hidden=move || state.is_closed()><a href=Page::NewStory.href()>{word::write_story()}</a></p>
             {move || {
                 let all = all.get();
                 if all.is_empty() {
-                    return view! { <p class="lead">{text::NO_STORIES}</p> }.into_any();
+                    return view! { <p class="lead">{word::no_stories()}</p> }.into_any();
                 }
                 all.into_iter().map(|s| view! {
                     <article class="teaser" lang=(!s.language.is_empty()).then_some(s.language)>
                         <h2><a href=href(s.id)>{s.title}</a></h2>
-                        {s.outdated.then(|| view! { <p class="flag" lang="en" hidden=move || !state.editing.get()>{text::CHECK_AGAIN}</p> })}
+                        {s.outdated.then(|| view! { <p class="flag" lang=get("code") hidden=move || !state.editing.get()>{word::check_again()}</p> })}
                         <p>{s.excerpt}</p>
                     </article>
                 }).collect_view().into_any()
@@ -154,8 +156,8 @@ impl Told {
                 {self.chapters.into_iter().enumerate().map(|(n, c)| chapter(n, c, &within)).collect_view()}
             </div>
             {(!self.notes.is_empty()).then(|| view! {
-                <section class="notes" lang="en">
-                    <h2>{text::RESTS_ON}</h2>
+                <section class="notes" lang=get("code")>
+                    <h2>{word::rests_on()}</h2>
                     <ol>
                         {self.notes.into_iter().map(|(_, link)| view! {
                             <li><a href=href(link.to)>{link.label}</a></li>
@@ -259,7 +261,7 @@ fn Contents(titles: Vec<(usize, String)>) -> impl IntoView {
         })
         .collect_view();
     view! {
-        <nav class="contents" aria-label=text::CHAPTERS>
+        <nav class="contents" aria-label=word::chapters()>
             <ol>{list}</ol>
         </nav>
     }
@@ -306,10 +308,10 @@ pub fn Story(id: Id) -> impl IntoView {
                 })}
                 {(!s.outdated.is_empty()).then(|| view! {
                     <section class="to-check" hidden=move || !state.editing.get()>
-                        <h2>{text::CHECK_AGAIN}</h2>
-                        <p>{text::CHECK_AGAIN_HELP}</p>
+                        <h2>{word::check_again()}</h2>
+                        <p>{word::check_again_help()}</p>
                         <Links links=s.outdated />
-                        <button class="plain-button" on:click=move |_| still_right(state, id)>{text::STILL_RIGHT}</button>
+                        <button class="plain-button" on:click=move |_| still_right(state, id)>{word::still_right()}</button>
                     </section>
                 })}
                 <div lang=(!s.language.is_empty()).then_some(s.language)>{s.told.show()}</div>
@@ -320,13 +322,13 @@ pub fn Story(id: Id) -> impl IntoView {
     };
     view! {
         <div class="page story" class:editing=open>
-            <p class="back"><a href=Page::Stories.href()>{text::ALL_STORIES}</a></p>
+            <p class="back"><a href=Page::Stories.href()>{word::all_stories()}</a></p>
             <Suggested on=id />
             {move || if open.get() {
                 view! { <StoryForm id /> }.into_any()
             } else {
                 found.get().map_or_else(
-                    || view! { <p class="lead">{text::GONE}</p> }.into_any(),
+                    || view! { <p class="lead">{word::gone()}</p> }.into_any(),
                     show,
                 )
             }}

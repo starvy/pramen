@@ -9,7 +9,7 @@ use crate::{
     model::{self, Entry, Findable, Link, Relative},
     record::PersonLink,
     route::href,
-    text,
+    text, word,
 };
 
 /// How many people, and how many other entries.
@@ -121,9 +121,9 @@ pub fn Search() -> impl IntoView {
                 type="search"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder=text::SEARCH
-                aria-label=text::SEARCH
-                title=text::SEARCH_HINT
+                placeholder=word::search()
+                aria-label=word::search()
+                title=word::search_hint()
                 aria-controls="found"
                 aria-expanded=move || open.get().to_string()
                 prop:value=query

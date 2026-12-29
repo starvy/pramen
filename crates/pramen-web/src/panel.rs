@@ -29,6 +29,7 @@ use crate::{
     suggest::Suggested,
     text,
     viewer::Close,
+    word,
 };
 
 #[component]
@@ -58,7 +59,7 @@ pub fn Panel() -> impl IntoView {
     view! {
         <Show when=move || open.get()>
             <aside class="panel" node_ref=element tabindex="-1">
-                <button class="close" title=text::CLOSE aria-label=text::CLOSE on:click=move |_| state.close_panel()>
+                <button class="close" title=word::close() aria-label=word::close() on:click=move |_| state.close_panel()>
                     {icon(Icon::Cross)}
                 </button>
                 {move || shown.get().map(|id| entry(state, id))}
@@ -121,7 +122,7 @@ fn follow<T: Clone + PartialEq + Send + Sync + 'static>(
     });
     (move || match found.get() {
         Some(found) => show(found),
-        None => view! { <p class="gone">{text::GONE}</p> }.into_any(),
+        None => view! { <p class="gone">{word::gone()}</p> }.into_any(),
     })
     .into_any()
 }
@@ -165,11 +166,11 @@ fn person_heading(state: State, p: &PersonView) -> AnyView {
         {line("relation", p.relation)}
         <Audience of=p.audience />
         {(!p.variants.is_empty()).then(|| view! {
-            <p class="variants">{text::ALSO_WRITTEN}" "<em>{p.variants.join(", ")}</em></p>
+            <p class="variants">{word::also_written()}" "<em>{p.variants.join(", ")}</em></p>
         })}
         {note(p.note)}
         {move || (state.chart.with(|c| c.as_ref().map(|c| c.centre)) != Some(id)).then(|| view! {
-            <p class="act"><a href=Page::Tree(Some(id)).href()>{text::CENTRE}</a></p>
+            <p class="act"><a href=Page::Tree(Some(id)).href()>{word::centre()}</a></p>
         })}
     };
     let edit = view! { <EditButton on=id what=What::Entry label=text::edit(&p.person.name) /> };
@@ -189,7 +190,7 @@ fn add_relatives(state: State, id: Id) -> impl IntoView {
         Some(role) => view! { <RelativeForm person=id role /> }.into_any(),
         None => view! {
             <div class="add-relatives" hidden=move || state.is_closed()>
-                <h3>{text::ADD_RELATIVE}</h3>
+                <h3>{word::add_relative()}</h3>
                 {Role::ALL.map(|role| view! {
                     <AddButton on=id what=What::Relative(role) label=text::add_role(role) />
                 }).collect_view()}
@@ -205,9 +206,9 @@ fn rare(state: State, id: Id) -> impl IntoView {
         let is_root = move || state.with(|p| p.root == Some(id));
         view! {
             <div class="rare" hidden=move || state.is_closed()>
-                <button class="quiet-button" hidden=is_root on:click=move |_| state.start_from(id)>{text::START_HERE}</button>
-                <button class="quiet-button" on:click=move |_| state.open_form(id, What::Same)>{text::SAME}</button>
-                <button class="quiet-button" on:click=move |_| state.open_form(id, What::Delete)>{text::DELETE_PERSON}</button>
+                <button class="quiet-button" hidden=is_root on:click=move |_| state.start_from(id)>{word::start_here()}</button>
+                <button class="quiet-button" on:click=move |_| state.open_form(id, What::Same)>{word::same()}</button>
+                <button class="quiet-button" on:click=move |_| state.open_form(id, What::Delete)>{word::delete_person()}</button>
             </div>
         }
         .into_any()
@@ -237,23 +238,23 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
             <Suggested on=id />
             {(!p.findings.is_empty()).then(|| view! {
                 <section class="to-check" hidden=move || !state.editing.get()>
-                    <h2>{text::TO_CHECK}</h2>
+                    <h2>{word::to_check()}</h2>
                     <ul>{p.findings.into_iter().map(|f| view! { <li>{f}</li> }).collect_view()}</ul>
                 </section>
             })}
-            {nothing.then(|| view! { <p class="gone">{text::NOTHING_KNOWN}</p> })}
-            {claims(text::LIFE, p.life, claim)}
-            {claims(text::WORK_AND_PLACES, p.work, claim)}
+            {nothing.then(|| view! { <p class="gone">{word::nothing_known()}</p> })}
+            {claims(word::life(), p.life, claim)}
+            {claims(word::work_and_places(), p.work, claim)}
             <div class="add-fact">
-                {adding(state, id, What::NewFact, text::ADD_FACT, move || view! { <FactForm person=id /> }.into_any())}
-                {adding(state, id, What::NewRecord(None), text::RECORD, move || view! {
+                {adding(state, id, What::NewFact, word::add_fact(), move || view! { <FactForm person=id /> }.into_any())}
+                {adding(state, id, What::NewRecord(None), word::record(), move || view! {
                     <RecordForm record=None person=Some(id) fact=None />
                 }.into_any())}
             </div>
             <section>
-                <h2>{text::FAMILY}</h2>
+                <h2>{word::family()}</h2>
                 {(!p.parents.is_empty()).then(|| view! {
-                    <h3>{text::PARENTS}</h3>
+                    <h3>{word::parents()}</h3>
                     <ul class="claims parents">{p.parents.into_iter().map(claim).collect_view()}</ul>
                 })}
                 {partners(state, id, p.partners)}
@@ -261,22 +262,22 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                 {add_relatives(state, id)}
             </section>
             <section hidden=move || bare && !state.editing.get()>
-                <h2>{text::PHOTOS}</h2>
+                <h2>{word::photos()}</h2>
                 {(!p.photos.is_empty()).then(|| view! { <Files files=p.photos /> })}
                 <Show when=move || state.editing.get()><Uploader person=id /></Show>
             </section>
             {(!p.stories.is_empty()).then(|| view! {
-                <section><h2>{text::STORIES}</h2><Links links=p.stories /></section>
+                <section><h2>{word::stories()}</h2><Links links=p.stories /></section>
             })}
             <section hidden=move || !state.editing.get()>
-                <h2>{text::QUESTIONS}</h2>
+                <h2>{word::questions()}</h2>
                 <ul class="links">
                     {p.questions.into_iter().map(|(id, title, status)| view! {
                         <li><a href=href(id)>{title}</a>" "<span class="status">{text::status(status)}</span></li>
                     }).collect_view()}
                 </ul>
                 <div class="add-fact">
-                    {adding(state, id, What::NewQuestion, text::ASK, move || view! {
+                    {adding(state, id, What::NewQuestion, word::ask(), move || view! {
                         <QuestionForm question=None person=Some(id) />
                     }.into_any())}
                 </div>
@@ -363,7 +364,7 @@ fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
     let refuted = c.certainty == Certainty::Refuted;
     let is_parent = c.kind == pramen_core::model::ClaimKind::Parent;
     let bare = c.records.is_empty();
-    let edit = format!("{}: {}", text::EDIT, text::claim(c.kind));
+    let edit = format!("{}: {}", word::edit(), text::claim(c.kind));
     let prove = text::add_record_for(text::claim(c.kind));
     let id = c.id;
     view! {
@@ -377,12 +378,12 @@ fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
                     {(bare && !refuted).then(|| view! {
                         <button
                             class="unproven"
-                            title=text::NO_RECORD_HELP
+                            title=word::no_record_help()
                             aria-label=prove
                             disabled=move || state.is_closed()
                             on:click=move |_| state.open_form(on, What::NewRecord(Some(id)))
                         >
-                            {text::NO_RECORD}
+                            {word::no_record()}
                         </button>
                     })}
                     " "
@@ -430,7 +431,7 @@ fn linked(
 fn partners(state: State, on: Id, list: Vec<(Relative, Option<Id>)>) -> Option<impl IntoView> {
     (!list.is_empty()).then(|| {
         view! {
-            <h3>{text::PARTNERS}</h3>
+            <h3>{word::partners()}</h3>
             <ul class="relatives">
                 {list.into_iter().map(|(person, link)| {
                     let name = person.name.clone();
@@ -450,7 +451,7 @@ fn partners(state: State, on: Id, list: Vec<(Relative, Option<Id>)>) -> Option<i
 fn children(state: State, on: Id, list: Vec<ChildView>) -> Option<impl IntoView> {
     (!list.is_empty()).then(|| {
         view! {
-            <h3>{text::CHILDREN}</h3>
+            <h3>{word::children()}</h3>
             <ul class="relatives">
                 {list.into_iter().map(|child| {
                     let ChildView { person, link, parentage, certainty } = child;
@@ -500,7 +501,7 @@ fn record_entry(record: model::RecordView, users: Vec<Relative>) -> impl IntoVie
     view! {
         {heading(over, record.title.clone(), under)}
         <RecordBody record whole=true />
-        {relatives(text::CONCERNS, users)}
+        {relatives(word::concerns(), users)}
     }
 }
 
@@ -513,7 +514,7 @@ fn source_view(state: State, s: SourceView) -> impl IntoView {
             {or_form(state, id, What::Entry, move || source_heading(head.clone()).into_any(), form)}
             <Suggested on=id />
             {(!s.records.is_empty()).then(|| view! {
-                <section><h2>{text::RECORDS}</h2><RecordList records=s.records /></section>
+                <section><h2>{word::records()}</h2><RecordList records=s.records /></section>
             })}
             <Lookups lookups=s.lookups />
         </article>
@@ -535,9 +536,9 @@ fn source_heading(s: SourceView) -> impl IntoView {
         {line("relation", place)}
         {places(s.places)}
         {note(s.note)}
-        {(!s.rights.is_empty()).then(|| view! { <p class="note">{text::RIGHTS}": "{s.rights}</p> })}
+        {(!s.rights.is_empty()).then(|| view! { <p class="note">{word::rights()}": "{s.rights}</p> })}
         {crate::markdown::is_web(&s.source.url).then(|| view! {
-            <p class="act"><a href=s.source.url target="_blank" rel="noreferrer noopener">{text::OPEN_SOURCE}</a></p>
+            <p class="act"><a href=s.source.url target="_blank" rel="noreferrer noopener">{word::open_source()}</a></p>
         })}
     };
     heading(over, s.source.title, under)
@@ -558,20 +559,20 @@ fn places(list: Vec<model::PlaceLink>) -> Option<impl IntoView> {
 
 fn place_view(id: Id, p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
     let kind = if p.kind.is_empty() {
-        text::PLACE.to_owned()
+        word::place().to_owned()
     } else {
         p.kind
     };
     let under = view! {
         {places(p.around)}
         {(!p.variants.is_empty()).then(|| view! {
-            <p class="variants">{text::ALSO_WRITTEN}" "<em>{p.variants.join(", ")}</em></p>
+            <p class="variants">{word::also_written()}" "<em>{p.variants.join(", ")}</em></p>
         })}
         {note(p.note)}
         {at.map(|[latitude, longitude]| {
             let url = format!("https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}#map=13/{latitude}/{longitude}");
             view! {
-                <p class="act"><a href=url target="_blank" rel="noreferrer noopener">{text::ON_MAP}</a></p>
+                <p class="act"><a href=url target="_blank" rel="noreferrer noopener">{word::on_map()}</a></p>
             }
         })}
     };
@@ -581,7 +582,7 @@ fn place_view(id: Id, p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
             <Suggested on=id />
             {(!p.inside.is_empty()).then(|| view! {
                 <section>
-                    <h2>{text::PLACES_INSIDE}</h2>
+                    <h2>{word::places_inside()}</h2>
                     <ul class="links">
                         {p.inside.into_iter().map(|place| view! { <li><PlaceName place /></li> }).collect_view()}
                     </ul>
@@ -589,17 +590,17 @@ fn place_view(id: Id, p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
             })}
             {(!p.people.is_empty()).then(|| view! {
                 <section>
-                    <h2>{text::PEOPLE}</h2>
+                    <h2>{word::people()}</h2>
                     <ul class="relatives">
                         {p.people.into_iter().map(|person| view! { <li><PersonLink person /></li> }).collect_view()}
                     </ul>
                 </section>
             })}
             {(!p.photos.is_empty()).then(|| view! {
-                <section><h2>{text::PHOTOS}</h2><Files files=p.photos /></section>
+                <section><h2>{word::photos()}</h2><Files files=p.photos /></section>
             })}
             {(!p.sources.is_empty()).then(|| view! {
-                <section><h2>{text::SOURCES}</h2><Links links=p.sources /></section>
+                <section><h2>{word::sources()}</h2><Links links=p.sources /></section>
             })}
         </article>
     }
@@ -640,7 +641,7 @@ fn marked(f: &FileView) -> AnyView {
                 {boxes.collect_view()}
             </div>
         </figure>
-        <AddButton on=id what=What::Marks label=text::WHO_IS_ON_IT />
+        <AddButton on=id what=What::Marks label=word::who_is_on_it() />
     }
     .into_any()
 }
@@ -653,7 +654,7 @@ fn file_view(state: State, f: FileView) -> impl IntoView {
         or_form(state, id, What::Marks, move || marked(&picture), form).into_any()
     } else {
         let url = model::file_url(id);
-        view! { <p><a href=url download="">{text::OPEN_FILE}</a></p> }.into_any()
+        view! { <p><a href=url download="">{word::open_file()}</a></p> }.into_any()
     };
     let form = move || view! { <FileForm id /> }.into_any();
     let people = f.people.into_iter().map(|(person, _)| person).collect();
@@ -664,10 +665,10 @@ fn file_view(state: State, f: FileView) -> impl IntoView {
             <div class="record-body">
                 {content}
                 {note(f.note)}
-                {(!f.rights.is_empty()).then(|| view! { <p class="citation">{text::RIGHTS}": "{f.rights}</p> })}
+                {(!f.rights.is_empty()).then(|| view! { <p class="citation">{word::rights()}": "{f.rights}</p> })}
                 {f.source.map(|source| view! { <Citation source /> })}
             </div>
-            {relatives(text::PEOPLE, people)}
+            {relatives(word::people(), people)}
         </article>
     }
 }

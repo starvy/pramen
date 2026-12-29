@@ -21,7 +21,7 @@ use crate::{
     icon::{Icon, icon},
     model::{self, Choice},
     record::Badge,
-    text,
+    text, word,
 };
 
 /// One open form: the project as it was when the form opened, and how saving goes.
@@ -170,7 +170,7 @@ async fn store(
 pub fn Frame(
     form: Form,
     title: String,
-    #[prop(into, default = text::SAVE.to_owned())] action: String,
+    #[prop(into, default = word::save().to_owned())] action: String,
     #[prop(into)] save: Callback<()>,
     /// Without it there is nothing to go back to.
     #[prop(default = true)]
@@ -204,7 +204,7 @@ pub fn Frame(
         let form_element = element.get_untracked();
         let unchosen = form_element.and_then(|f| f.query_selector("[data-unchosen]").ok()?);
         if unchosen.is_some() {
-            return form.refuse(text::CHOOSE_OR_CLEAR);
+            return form.refuse(word::choose_or_clear());
         }
         save.run(());
     };
@@ -228,7 +228,7 @@ pub fn Frame(
             <div class="form-end">
                 <button class="main-button" type="submit" disabled=form.busy>{action}</button>
                 {cancel.then(|| view! {
-                    <button class="plain-button" type="button" on:click=move |_| state.close_form()>{text::CANCEL}</button>
+                    <button class="plain-button" type="button" on:click=move |_| state.close_form()>{word::cancel()}</button>
                 })}
                 {remove.map(|(label, remove)| view! {
                     <button class="quiet-button remove" type="button" disabled=form.busy on:click=move |_| remove.run(())>
@@ -264,7 +264,7 @@ fn conflict(form: Form, by: u32, save: Callback<()>) -> impl IntoView {
     let told = move || {
         state.changes.with(|changes| {
             changes.iter().find(|c| c.number == by).map_or_else(
-                || text::CONFLICT.to_owned(),
+                || word::conflict().to_owned(),
                 |c| text::conflict(&text::actor(&c.actor), &c.reason),
             )
         })
@@ -272,12 +272,12 @@ fn conflict(form: Form, by: u32, save: Callback<()>) -> impl IntoView {
     view! {
         <div class="problem" role="alert">
             <p>{told}</p>
-            <p>{text::CONFLICT_HELP}</p>
+            <p>{word::conflict_help()}</p>
             <p class="form-end">
                 <button class="plain-button" type="button" on:click=move |_| { form.accept_present(); save.run(()); }>
-                    {text::KEEP_MINE}
+                    {word::keep_mine()}
                 </button>
-                <button class="plain-button" type="button" on:click=move |_| state.close_form()>{text::TAKE_THEIRS}</button>
+                <button class="plain-button" type="button" on:click=move |_| state.close_form()>{word::take_theirs()}</button>
             </p>
         </div>
     }
@@ -312,7 +312,7 @@ pub fn Text(
 pub fn DateText(
     label: &'static str,
     value: RwSignal<String>,
-    #[prop(default = text::DATE_EXAMPLE)] example: &'static str,
+    #[prop(default = word::date_example())] example: &'static str,
 ) -> impl IntoView {
     let read = Memo::new(move |_| value.with(|v| dates::read(v)));
     let empty = move || value.with(|v| v.trim().is_empty());
@@ -340,7 +340,7 @@ pub fn DateText(
                     }
                     (None, true) => ().into_any(),
                     (None, false) => view! {
-                        <span class:not-understood=left>{text::DATE_FORMS}</span>
+                        <span class:not-understood=left>{word::date_forms()}</span>
                     }.into_any(),
                 }}
             </small>
@@ -458,7 +458,7 @@ pub fn Options<T: Copy + PartialEq + Send + Sync + 'static>(
 #[component]
 pub fn SexOptions(value: RwSignal<Sex>) -> impl IntoView {
     let options = [Sex::Female, Sex::Male, Sex::Unknown];
-    view! { <Options legend=text::SEX options=options.map(|s| (s, text::sex(s).to_owned())).to_vec() value /> }
+    view! { <Options legend=word::sex() options=options.map(|s| (s, text::sex(s).to_owned())).to_vec() value /> }
 }
 
 #[component]
@@ -470,7 +470,7 @@ pub fn ParentageOptions(value: RwSignal<Parentage>) -> impl IntoView {
         Parentage::Foster,
     ];
     view! {
-        <Options legend=text::PARENTAGE options=options.map(|p| (p, text::parentage_option(p).to_owned())).to_vec() value />
+        <Options legend=word::parentage() options=options.map(|p| (p, text::parentage_option(p).to_owned())).to_vec() value />
     }
 }
 
@@ -499,7 +499,7 @@ impl BasisFields {
         Self::new(
             Certainty::Probable,
             Vec::new(),
-            text::FROM_MEMORY.to_owned(),
+            word::from_memory().to_owned(),
         )
     }
 
@@ -512,7 +512,7 @@ impl BasisFields {
         };
         if basis.records.is_empty() && basis.note.is_empty() {
             self.open.set(true);
-            return Err(text::NEEDS_REASON);
+            return Err(word::needs_reason());
         }
         Ok(basis)
     }
@@ -561,12 +561,12 @@ pub fn Basis(
                     {move || text::rests_on(records.with(Vec::len), &note.get())}
                 </span>
             </summary>
-            <Options legend=text::HOW_SURE options value=certainty disabled=Callback::new(bare) />
+            <Options legend=word::how_sure() options value=certainty disabled=Callback::new(bare) />
             <p class="hint">
-                {move || if records.with(Vec::is_empty) { text::CERTAIN_NEEDS_RECORD } else { text::certainty_help(certainty.get()) }}
+                {move || if records.with(Vec::is_empty) { word::certain_needs_record() } else { text::certainty_help(certainty.get()) }}
             </p>
-            <Records label=text::ADD_RECORD value=records />
-            <Text label=text::HOW_KNOWN value=note rows=2 />
+            <Records label=word::add_record() value=records />
+            <Text label=word::how_known() value=note rows=2 />
         </details>
     }
 }

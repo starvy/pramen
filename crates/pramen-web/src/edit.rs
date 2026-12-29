@@ -7,6 +7,8 @@ use pramen_core::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::word;
+
 /// An entity chosen by name, or a new one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pick {
@@ -157,7 +159,7 @@ pub fn prove(id: Id, claim: &Claim, certainty: Option<Certainty>) -> Op {
         set.insert("certainty".to_owned(), json!(certainty));
     }
     // The form put this there itself, and it is no longer how we know.
-    if claim.note.trim() == crate::text::FROM_MEMORY {
+    if claim.note.trim() == word::from_memory() {
         set.insert("note".to_owned(), Value::Null);
     }
     let mut add = Map::new();
@@ -279,7 +281,7 @@ pub fn family(known: &[Option<Known>]) -> Option<Vec<Op>> {
     let mut claims = Vec::new();
     let claim = |mut data: Value| {
         data["certainty"] = json!(Certainty::Probable);
-        data["note"] = json!(crate::text::FROM_MEMORY);
+        data["note"] = json!(word::from_memory());
         create(Kind::Claim, None, data)
     };
     for (n, one) in known.iter().enumerate() {
@@ -553,7 +555,7 @@ mod tests {
         let mut project = project();
         let link = project.birth_parents(id("P3"))[0].1;
         let before = Claim {
-            note: crate::text::FROM_MEMORY.to_owned(),
+            note: word::from_memory().to_owned(),
             ..project.claim(link).unwrap().clone()
         };
         let mut record = project.record(id("R1")).unwrap().clone();

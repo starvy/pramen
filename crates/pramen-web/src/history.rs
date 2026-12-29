@@ -11,11 +11,12 @@ use crate::{
     app::State,
     diff,
     icon::{Icon, icon},
+    language::get,
     model,
     presence::AtWork,
     route::href,
     suggest::{Card, waiting},
-    text,
+    text, word,
 };
 
 /// Entities named in one change; the rest is counted.
@@ -53,8 +54,8 @@ pub fn History() -> impl IntoView {
         (!waiting.is_empty()).then(|| {
             view! {
                 <section class="suggested">
-                    <h2>{text::SUGGESTIONS}</h2>
-                    <p class="hint">{text::SUGGESTIONS_HELP}</p>
+                    <h2>{word::suggestions()}</h2>
+                    <p class="hint">{word::suggestions_help()}</p>
                     <ul>
                         {waiting.into_iter().map(|(s, link)| match link {
                             Some(link) => view! {
@@ -73,8 +74,8 @@ pub fn History() -> impl IntoView {
     };
     view! {
         <div class="page history">
-            <h1>{text::HISTORY}</h1>
-            <p class="lead">{move || if state.changes.with(Vec::is_empty) { text::NO_HISTORY } else { text::HISTORY_HELP }}</p>
+            <h1>{word::history()}</h1>
+            <p class="lead">{move || if state.changes.with(Vec::is_empty) { word::no_history() } else { word::history_help() }}</p>
             <AtWork />
             {waiting}
             {move || days.get().into_iter().map(|day| view! {
@@ -104,10 +105,12 @@ fn local(at: &str) -> (String, String) {
         let _ = js_sys::Reflect::set(&day, &key.into(), &value.into());
     }
     let time = format!("{:02}:{:02}", date.get_hours(), date.get_minutes());
-    (
-        String::from(date.to_locale_date_string("en-GB", &day)),
-        time,
-    )
+    // Otherwise English comes with the American order.
+    let locale = match get("code") {
+        "en" => "en-GB",
+        code => code,
+    };
+    (String::from(date.to_locale_date_string(locale, &day)), time)
 }
 
 /// Who did it, and when.
@@ -199,15 +202,15 @@ fn Entry(change: ChangeEntry) -> impl IntoView {
                     }}
                 </div>
                 <button class="show-more" aria-expanded=move || open.get().to_string() on:click=toggle>
-                    {move || if open.get() { text::SHOW_LESS } else { text::SHOW_MORE }}
+                    {move || if open.get() { word::show_less() } else { word::show_more() }}
                 </button>
             </div>
             <div class="verdict">
                 {move || if undone.get() {
-                    view! { <span class="soft">{text::TAKEN_BACK}</span> }.into_any()
+                    view! { <span class="soft">{word::taken_back()}</span> }.into_any()
                 } else {
                     view! {
-                        <button class="quiet-button" on:click=move |_| state.undo(vec![number])>{icon(Icon::Undo)}{text::UNDO}</button>
+                        <button class="quiet-button" on:click=move |_| state.undo(vec![number])>{icon(Icon::Undo)}{word::undo()}</button>
                     }.into_any()
                 }}
             </div>

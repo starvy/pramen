@@ -26,7 +26,7 @@ use crate::{
     App,
     auth::By,
     error::{Body, Path, Problem, Query},
-    events, reading,
+    events, languages, reading,
 };
 
 /// Large enough for a scan or the best phone camera.
@@ -55,6 +55,7 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
             post(upload).layer(DefaultBodyLimit::max(LARGEST_FILE)),
         )
         .route("/map", get(map).post(draw_map))
+        .route("/languages", get(languages::list))
         .merge(reading::routes())
         .route("/guide", get(the_guide))
         .route("/setup", get(setup))

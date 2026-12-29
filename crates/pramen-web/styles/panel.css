@@ -81,7 +81,7 @@ button.unproven::after { content: ''; position: absolute; inset: -0.6rem -0.3rem
 .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem; margin-top: 1rem; }
 .files li { max-width: 100%; }
 .files li.document { flex: 1 1 100%; }
-.files a { display: inline-flex; flex-direction: column; max-width: 100%; }
+.files a { display: inline-flex; flex-direction: column; min-width: 9rem; max-width: 100%; }
 .files img { display: block; max-width: 100%; height: auto; max-height: 17rem; border-radius: 3px; background: var(--faint); }
 .files .caption { width: 0; min-width: 100%; margin-top: 0.35rem; font-size: var(--small); }
 

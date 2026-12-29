@@ -481,7 +481,7 @@ impl Listing<'_> {
             let index = self.rows.len();
             self.rows.push(Row {
                 id: k.id,
-                relation: text::relative(k.relation, sex),
+                relation: text::relative(k.relation, sex).to_owned(),
                 name: person_name(self.project, k.id),
                 dates: self.project.lifespan(k.id),
                 line: if partner { Line::Outside } else { self.line },

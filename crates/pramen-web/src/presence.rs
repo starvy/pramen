@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use leptos::prelude::*;
 use pramen_core::{Id, Kind, Project};
 
-use crate::{api::Presence, app::State, model::mention, route::href, text};
+use crate::{api::Presence, app::State, model::mention, route::href, text, word};
 
 /// People the agents are working on right now.
 pub fn concerned(project: &Project, agents: &[Presence]) -> BTreeSet<Id> {
@@ -42,7 +42,7 @@ pub fn AtWork() -> impl IntoView {
         let agents = state.agents.get();
         (!agents.is_empty()).then(|| {
             view! {
-                <ul class="at-work" aria-label=text::AT_WORK>
+                <ul class="at-work" aria-label=word::at_work()>
                     {agents.into_iter().map(|agent| line(state, agent)).collect_view()}
                 </ul>
             }

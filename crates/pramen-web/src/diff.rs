@@ -14,7 +14,7 @@ use crate::{
     model::{self, Prose, Span, mention},
     record::prose,
     route::href,
-    text,
+    text, word,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +60,8 @@ fn one(project: &Project, change: &Change) -> Told {
     let fields = text::FIELDS
         .iter()
         // The title says these already.
-        .filter(|(field, _)| what == Happened::Changed || !named_by(id.kind).contains(field))
-        .filter_map(|(field, label)| {
+        .filter(|field| what == Happened::Changed || !named_by(id.kind).contains(field))
+        .filter_map(|field| {
             let of = |body: &Option<Value>| body.as_ref().and_then(|b| b.get(field)).cloned();
             let (before, after) = (of(&change.before), of(&change.after));
             if before == after {
@@ -76,7 +76,7 @@ fn one(project: &Project, change: &Change) -> Told {
             };
             let show = |v: Option<Value>| v.map(|v| value(project, id.kind, field, &v));
             Some(Field {
-                label,
+                label: text::field(field),
                 before: show(before).unwrap_or_default(),
                 after: show(after).unwrap_or_default(),
             })
@@ -228,9 +228,9 @@ pub fn suggested(project: &Project, suggestion: &Suggestion) -> Option<Vec<Told>
 /// One entity before and after.
 pub fn entity(told: Told) -> impl IntoView {
     let mark = match told.what {
-        Happened::New => text::NEW,
+        Happened::New => word::new(),
         Happened::Changed => "",
-        Happened::Removed => text::REMOVED,
+        Happened::Removed => word::removed(),
     };
     let title = match told.link {
         Some(id) => view! { <a href=href(id)>{told.title}</a> }.into_any(),
@@ -252,7 +252,7 @@ pub fn entity(told: Told) -> impl IntoView {
                 {if is {
                     view! { <ins>{prose(after)}</ins> }.into_any()
                 } else if changed {
-                    view! { <span class="soft">{text::NOTHING}</span> }.into_any()
+                    view! { <span class="soft">{word::nothing()}</span> }.into_any()
                 } else {
                     ().into_any()
                 }}

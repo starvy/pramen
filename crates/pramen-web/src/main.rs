@@ -20,6 +20,7 @@ mod form;
 mod gallery;
 mod history;
 mod icon;
+mod language;
 mod layout;
 mod markdown;
 mod model;
@@ -38,9 +39,14 @@ mod text;
 mod tree;
 mod viewer;
 mod welcome;
+mod word;
 mod writing;
 
 fn main() {
     console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(app::App);
+    wasm_bindgen_futures::spawn_local(async {
+        // Without the server, the app opens too and says that it has no connection.
+        let languages = language::choose(api::languages().await.unwrap_or_default());
+        leptos::mount::mount_to_body(move || app::App(app::AppProps { languages }));
+    });
 }

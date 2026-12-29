@@ -9,7 +9,7 @@ use crate::{
     diff, edit,
     icon::{Icon, icon},
     model::{self, Link},
-    text,
+    text, word,
 };
 
 /// The entry beside which a suggestion stands: the first one it would change.
@@ -82,12 +82,12 @@ pub fn Card(suggestion: Suggestion) -> impl IntoView {
                         .suggestions
                         .try_update(|all| all.retain(|s| s.number != number));
                     match change {
-                        Some(change) => state.saved(text::ACCEPTED.to_owned(), vec![change]),
-                        None => state.tell(text::DECLINED.to_owned()),
+                        Some(change) => state.saved(word::accepted().to_owned(), vec![change]),
+                        None => state.tell(word::declined().to_owned()),
                     }
                 }
                 Err(Failure::Conflict { .. }) => {
-                    state.tell(text::SUGGESTION_MOVED.to_owned());
+                    state.tell(word::suggestion_moved().to_owned());
                     state.reload(false);
                 }
                 Err(failure) => state.tell(failure.to_string()),
@@ -100,14 +100,14 @@ pub fn Card(suggestion: Suggestion) -> impl IntoView {
             <p class="why">{icon(Icon::Spark)}<span><b>{who}</b>" "{reason}</span></p>
             {move || match told.get() {
                 Some(told) => told.into_iter().map(diff::entity).collect_view().into_any(),
-                None => view! { <p class="soft">{text::DOES_NOT_FIT}</p> }.into_any(),
+                None => view! { <p class="soft">{word::does_not_fit()}</p> }.into_any(),
             }}
             <div class="answers">
                 <button class="take" hidden=move || !fits() disabled=busy on:click=move |_| decide(true)>
-                    {icon(Icon::Check)}{text::ACCEPT}
+                    {icon(Icon::Check)}{word::accept()}
                 </button>
                 <button class="leave" disabled=busy on:click=move |_| decide(false)>
-                    {icon(Icon::Cross)}{text::DECLINE}
+                    {icon(Icon::Cross)}{word::decline()}
                 </button>
             </div>
         </aside>
