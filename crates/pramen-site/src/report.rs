@@ -4,8 +4,9 @@ use std::{collections::BTreeSet, fmt::Write as _};
 
 use pramen_core::{
     Entity, HistoricalDate, Id, Kind, LIFETIME, Project, Viewer,
+    access::collect,
+    mention::Names,
     model::{Certainty, ClaimKind},
-    name::fold,
 };
 use pramen_engine::Engine;
 
@@ -107,15 +108,11 @@ pub fn report(engine: &mut Engine, year: i32) -> Result<String> {
         );
     }
 
-    let doubtful = doubtful(&project, &public, &living, oldest);
-    if !doubtful.is_empty() {
-        let _ = writeln!(
-            out,
-            "read these yourself before you publish; they have the first name of somebody living, or people nobody has identified in a record younger than {oldest}: {}",
-            ids(&doubtful)
-        );
-    }
-
+    to_read(
+        &mut out,
+        &doubtful(&project, &public, &living, oldest),
+        oldest,
+    );
     out.push_str(
         "to change this, `pramen apply` one of these, as a person and not through an agent:
   {\"op\":\"update\",\"id\":\"P1\",\"set\":{\"living\":false}}            they have died
@@ -123,6 +120,28 @@ pub fn report(engine: &mut Engine, year: i32) -> Result<String> {
   {\"op\":\"update\",\"id\":\"T1\",\"set\":{\"visible_to\":[]}}           nobody but you sees it\n",
     );
     Ok(out)
+}
+
+fn to_read(out: &mut String, doubtful: &[(String, BTreeSet<String>)], oldest: i32) {
+    if doubtful.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "READ THESE before you publish. They have words that may name somebody living, or people nobody has identified in a record younger than {oldest}:"
+    );
+    for (place, words) in doubtful.iter().take(MOST) {
+        let words: Vec<String> = words.iter().take(5).map(|w| format!("`{w}`")).collect();
+        let why = if words.is_empty() {
+            "somebody not identified".to_owned()
+        } else {
+            words.join(" ")
+        };
+        let _ = writeln!(out, "  {place} {why}");
+    }
+    if doubtful.len() > MOST {
+        let _ = writeln!(out, "  … {} more", doubtful.len() - MOST);
+    }
 }
 
 fn lines(out: &mut String, items: impl ExactSizeIterator<Item = Id>, text: impl Fn(Id) -> String) {
@@ -179,37 +198,57 @@ fn dies(project: &Project, id: Id) -> bool {
     })
 }
 
-/// What a program cannot judge, among the things that will be published.
-fn doubtful(project: &Project, public: &Project, living: &BTreeSet<Id>, oldest: i32) -> Vec<Id> {
-    let first_names: BTreeSet<String> = living
-        .iter()
-        .filter_map(|id| project.person(*id))
-        .filter_map(|p| {
-            [&p.given, &p.name]
-                .into_iter()
-                .find(|name| !name.is_empty())
-        })
-        .filter_map(|name| name.split_whitespace().next())
-        .map(fold)
-        .collect();
-    let mentions = |texts: &[&str]| {
-        texts.iter().any(|text| {
-            text.split(|c: char| !c.is_alphanumeric())
-                .any(|word| first_names.contains(&fold(word)))
-        })
+/// What a program cannot judge, among the things that will be published: where it is, and the words that made
+/// it look.
+fn doubtful(
+    project: &Project,
+    public: &Project,
+    living: &BTreeSet<Id>,
+    oldest: i32,
+) -> Vec<(String, BTreeSet<String>)> {
+    let (mut first, mut all, mut shown) = (Names::default(), Names::default(), Names::default());
+    for id in living {
+        let names = project.names_of(*id);
+        let given = names.get(1).filter(|given| !given.is_empty());
+        let given = given.or(names.first());
+        first.add(*id, given.and_then(|name| name.split_whitespace().next()));
+        all.add(*id, names);
+    }
+    for (id, _) in public.persons() {
+        shown.add(id, public.names_of(id));
+    }
+    // A name that the dead have too says little in a register. Where somebody tells something it says more.
+    let suspicious = |told: &str, any: &str| -> BTreeSet<String> {
+        let own = all.parts_in(any).into_iter();
+        let own = own.filter(|word| shown.parts_in(word).is_empty());
+        let words = own.chain(first.parts_in(told));
+        words.map(str::to_owned).collect()
     };
-    public
-        .iter()
-        .filter(|(_, entity)| match entity {
-            Entity::Story(s) => mentions(&[&s.title, &s.text]),
-            Entity::Question(q) => mentions(&[&q.title, &q.text, &q.answer]),
-            Entity::Record(r) => {
-                let recent = r.date.and_then(HistoricalDate::latest);
-                recent.is_some_and(|date| date.0 > oldest)
-                    && r.people.iter().any(|m| m.person.is_none())
-            }
-            _ => false,
-        })
-        .map(|(id, _)| id)
-        .collect()
+    let mut found = Vec::new();
+    let title = suspicious(&public.title, "");
+    if !title.is_empty() {
+        found.push(("the title of the project".to_owned(), title));
+    }
+    for (id, entity) in public.iter() {
+        let mut told = entity.note().unwrap_or_default().to_owned();
+        let texts: &[&str] = match entity {
+            Entity::Story(s) => &[&s.title, &s.text],
+            Entity::Question(q) => &[&q.title, &q.text, &q.answer],
+            _ => &[],
+        };
+        for text in texts {
+            told.push('\n');
+            told.push_str(text);
+        }
+        let mut any = String::new();
+        collect(&entity.to_json(), &mut any);
+        let words = suspicious(&told, &any);
+        let unidentified = matches!(entity, Entity::Record(r) if
+            r.date.and_then(HistoricalDate::latest).is_some_and(|date| date.0 > oldest)
+                && r.people.iter().any(|m| m.person.is_none()));
+        if unidentified || !words.is_empty() {
+            found.push((id.to_string(), words));
+        }
+    }
+    found
 }

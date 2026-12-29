@@ -63,6 +63,15 @@ impl Names {
         found
     }
 
+    /// Words of `text` that may be a part of somebody's name, in any case. Most often they are not, so this
+    /// is only good for asking somebody to look.
+    pub fn parts_in<'t>(&self, text: &'t str) -> BTreeSet<&'t str> {
+        words(text)
+            .filter(|word| word.starts_with(char::is_uppercase))
+            .filter(|word| !self.meanings(&fold(word)).is_empty())
+            .collect()
+    }
+
     fn meanings(&self, word: &str) -> Vec<&(Id, String)> {
         let ends = word.char_indices().map(|(at, c)| at + c.len_utf8());
         ends.filter_map(|end| {

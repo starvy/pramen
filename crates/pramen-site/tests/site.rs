@@ -83,6 +83,36 @@ fn family() -> TempDir {
     project
 }
 
+#[test]
+fn the_owner_is_told_where_the_living_may_be_named() {
+    let project = tempfile::tempdir().unwrap();
+    Engine::create(project.path(), "Hana's family", owner()).unwrap();
+    apply(
+        &project,
+        json!([
+            {"op": "create", "kind": "person", "data": {"name": "Hana Dvořáková"}},
+            {"op": "create", "kind": "person", "data": {"name": "Josef Novák", "living": false, "note": "Told by Hana."}},
+            {"op": "create", "kind": "person", "data": {"name": "Hana Nováková", "living": false}},
+            {"op": "create", "kind": "source", "data": {"title": "Papers of Mrs. Dvořáková"}},
+            {"op": "create", "kind": "source", "data": {"title": "Register of Hana Nováková"}},
+            {"op": "create", "kind": "story", "data": {"title": "Josef", "text": "I heard it from Hanou."}}
+        ]),
+    );
+    let report = pramen_site::report(&mut open(&project), 2026).unwrap();
+    let (_, read) = report.split_once("READ THESE").unwrap();
+    let places: Vec<&str> = read.lines().skip(1).take(5).map(str::trim).collect();
+    assert_eq!(
+        places[..4],
+        [
+            "the title of the project `Hana`",
+            "P2 `Hana`",
+            "S1 `Dvořáková`",
+            "T1 `Hanou`"
+        ],
+        "{report}"
+    );
+}
+
 fn website(project: &TempDir) -> (TempDir, Written) {
     let site = tempfile::tempdir().unwrap();
     let template = Template::find("default").unwrap();

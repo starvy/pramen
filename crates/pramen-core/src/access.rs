@@ -123,6 +123,22 @@ impl Project {
         living
     }
 
+    /// Every name somebody is known under, also a married one.
+    pub fn names_of(&self, id: Id) -> Vec<&str> {
+        let mut names = Vec::new();
+        if let Some(person) = self.person(id) {
+            names.extend([&*person.name, &*person.given, &*person.surname]);
+            names.extend(person.variants.iter().map(String::as_str));
+        }
+        let claims = self.claims_about(id).into_iter();
+        names.extend(
+            claims
+                .filter(|(_, c)| c.kind == ClaimKind::Name && c.certainty != Certainty::Refuted)
+                .map(|(_, c)| c.value.as_str()),
+        );
+        names
+    }
+
     fn hidden(&self, viewer: &Viewer, secrets: &Secrets) -> BTreeMap<Id, Id> {
         let mut hidden: BTreeMap<Id, Id> = self
             .iter()
@@ -260,12 +276,12 @@ impl Secrets {
         people.extend(limited.map(|(id, _)| id));
         let mut names = Names::default();
         for id in &people {
-            names.add(*id, all_names(project, *id));
+            names.add(*id, project.names_of(*id));
         }
         let mut namesakes: BTreeMap<Id, BTreeSet<Id>> = BTreeMap::new();
         if !people.is_empty() {
             for (id, _) in project.persons().filter(|(id, _)| !people.contains(id)) {
-                for name in all_names(project, id) {
+                for name in project.names_of(id) {
                     for hidden in names.found_in(name) {
                         namesakes.entry(hidden).or_default().insert(id);
                     }
@@ -332,24 +348,8 @@ impl Secrets {
     }
 }
 
-/// Every name somebody is known under, also a married one.
-fn all_names(project: &Project, id: Id) -> Vec<&str> {
-    let mut names = Vec::new();
-    if let Some(person) = project.person(id) {
-        names.extend([&*person.name, &*person.given, &*person.surname]);
-        names.extend(person.variants.iter().map(String::as_str));
-    }
-    let claims = project.claims_about(id).into_iter();
-    names.extend(
-        claims
-            .filter(|(_, c)| c.kind == ClaimKind::Name && c.certainty != Certainty::Refuted)
-            .map(|(_, c)| c.value.as_str()),
-    );
-    names
-}
-
 /// All strings in `value`, one after the other.
-fn collect(value: &Value, text: &mut String) {
+pub fn collect(value: &Value, text: &mut String) {
     match value {
         Value::String(s) => {
             text.push_str(s);
