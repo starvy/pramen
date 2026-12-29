@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs what CI runs. Parts whose tool is not installed are skipped and listed at the end.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+skipped=()
+step() {
+    printf '\n== %s\n' "$*"
+    "$@"
+}
+
+step cargo fmt --all --check
+step cargo clippy --all-targets -- -D warnings
+step cargo test
+
+# pramen-web targets wasm32, so the commands above leave it out.
+step cargo clippy -p pramen-web --target wasm32-unknown-unknown -- -D warnings
+if command -v trunk >/dev/null; then
+    (cd crates/pramen-web && step trunk build --release)
+else
+    skipped+=("web build: install trunk 0.22, see https://trunkrs.dev")
+fi
+
+if command -v cargo-deny >/dev/null; then
+    step cargo deny check
+else
+    skipped+=("licences and advisories: cargo install --locked cargo-deny")
+fi
+
+echo
+if ((${#skipped[@]})); then
+    printf 'SKIPPED %s\n' "${skipped[@]}"
+    echo 'Everything else passed.'
+else
+    echo 'All checks passed.'
+fi
