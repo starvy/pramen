@@ -178,11 +178,55 @@ fn checks_find_what_a_genealogist_would() {
 }
 
 #[test]
+fn checks_know_the_order_of_a_life() {
+    let claim = |person: &str, kind: &str, date: &str| {
+        json!({"op": "create", "kind": "claim", "data":
+        {"person": person, "kind": kind, "date": date, "certainty": "probable", "records": ["R1"]}})
+    };
+    let mut f = Fixture::family();
+    let mut wedding = claim("P2", "marriage", "1739");
+    wedding["data"]["other"] = json!("P3");
+    f.apply(json!([
+        claim("P1", "baptism", "1740-03-02"),
+        claim("P2", "death", "1739-06"),
+        claim("P2", "burial", "1739-06"),
+        wedding,
+        // Died in childbed. Only the baptism of the child is known.
+        {"op": "create", "kind": "person", "data": {"name": "Anna"}},
+        {"op": "create", "kind": "claim", "data": {"person": "P5", "kind": "parent", "other": "P3", "certainty": "probable", "records": ["R1"]}},
+        claim("P5", "baptism", "1742-12-28"),
+        claim("P3", "death", "1742-12-27")
+    ]))
+    .unwrap();
+    assert_eq!(check(&f.project), []);
+    f.apply(json!([
+        {"op": "update", "id": "C5", "set": {"date": "1730"}},
+        {"op": "update", "id": "C7", "set": {"date": "1738"}},
+        {"op": "update", "id": "C8", "set": {"date": "1741"}},
+        {"op": "update", "id": "C10", "set": {"date": "1743-02"}}
+    ]))
+    .unwrap();
+    let findings = check(&f.project);
+    for expected in [
+        "baptised before birth",
+        "buried before death",
+        "after death",
+        "after the parent's death",
+    ] {
+        assert!(
+            findings.iter().any(|x| x.message.contains(expected)),
+            "{expected}: {findings:#?}"
+        );
+    }
+}
+
+#[test]
 fn refuted_claims_are_kept_but_not_believed() {
     let mut f = Fixture::family();
     f.apply(json!([
         {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "birth", "date": "1735", "certainty": "refuted", "records": ["R1"]}},
-        {"op": "update", "id": "C4", "set": {"certainty": "refuted"}}
+        {"op": "update", "id": "C4", "set": {"certainty": "refuted"}},
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "parent", "other": "P1", "certainty": "refuted", "note": "Mixed up."}}
     ]))
     .unwrap();
     assert!(check(&f.project).is_empty());

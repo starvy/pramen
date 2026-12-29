@@ -17,7 +17,8 @@ pub struct PartialDate {
     pub day: Option<u8>,
 }
 
-/// A full year, month and day, only ever used as a bound for comparison.
+/// A full year, month and day, only ever used as a bound for comparison. The day may be one off the
+/// calendar, 0 or 32, for "the day before" and "the day after".
 pub type Bound = (i32, u8, u8);
 
 impl PartialDate {
@@ -60,7 +61,10 @@ impl HistoricalDate {
                 let (y, m, day) = d.earliest();
                 Some((y - ABOUT_YEARS, m, day))
             }
-            Self::After(d) => Some(d.latest()),
+            Self::After(d) => {
+                let (y, m, day) = d.latest();
+                Some((y, m, day + 1))
+            }
             Self::Before(_) => None,
         }
     }
@@ -73,7 +77,10 @@ impl HistoricalDate {
                 let (y, m, day) = d.latest();
                 Some((y + ABOUT_YEARS, m, day))
             }
-            Self::Before(d) => Some(d.earliest()),
+            Self::Before(d) => {
+                let (y, m, day) = d.earliest();
+                Some((y, m, day - 1))
+            }
             Self::After(_) => None,
         }
     }
@@ -265,7 +272,9 @@ mod tests {
         assert!(date("about 1810").is_compatible(date("1812-10-19")));
         assert!(date("before 1650").is_compatible(date("1600")));
         assert!(date("before 1650").is_compatible(date("after 1500")));
-        assert!(!date("before 1650").is_compatible(date("1650-05")));
+        assert!(!date("before 1650").is_compatible(date("1650")));
+        assert!(!date("after 1700").is_compatible(date("1700")));
+        assert!(date("after 1700").is_compatible(date("1701-01-01")));
         assert!(!date("1775-04-17").is_compatible(date("1773-01-27")));
         assert!(!date("about 1764").is_compatible(date("1773")));
     }

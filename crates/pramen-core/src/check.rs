@@ -47,6 +47,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (id, _) in project.persons() {
         check_lifespan(project, id, &mut findings);
+        check_order(project, id, &mut findings);
         check_conflicts(project, id, &mut findings);
         check_parents(project, id, &mut findings);
     }
@@ -85,6 +86,49 @@ fn check_lifespan(project: &Project, id: Id, findings: &mut Vec<Finding>) {
         );
     } else if let Some(age) = least_years(born, died).filter(|age| *age > MAX_AGE) {
         report(Severity::Suspicious, format!("lived at least {age} years"));
+    }
+}
+
+/// Events in an order that is not possible.
+fn check_order(project: &Project, id: Id, findings: &mut Vec<Finding>) {
+    let mut report = |about, message| {
+        findings.push(Finding {
+            severity: Severity::Contradiction,
+            about,
+            message,
+        });
+    };
+    let reversed = |first, second| most_years(first, second).is_some_and(|years| years < 0);
+    for (first, second, message) in [
+        (
+            ClaimKind::Birth,
+            ClaimKind::Baptism,
+            "baptised before birth",
+        ),
+        (ClaimKind::Death, ClaimKind::Burial, "buried before death"),
+    ] {
+        let dates = project.date_of(id, first).zip(project.date_of(id, second));
+        if let Some((a, b)) = dates.filter(|(a, b)| reversed(*a, *b)) {
+            report(vec![id], format!("{message}: {b}, {a}"));
+        }
+    }
+    for (claim_id, claim) in project.claims_about(id) {
+        let believed = claim.kind == ClaimKind::Marriage && claim.certainty != Certainty::Refuted;
+        let Some(married) = claim.date.filter(|_| believed) else {
+            continue;
+        };
+        if let Some(died) = project.died(id).filter(|died| reversed(married, *died)) {
+            report(
+                vec![id, claim_id],
+                format!("married ({married}) after death ({died})"),
+            );
+        }
+        if let Some(born) = project.born(id).filter(|born| reversed(*born, married)) {
+            report(
+                vec![id, claim_id],
+                format!("married ({married}) before birth ({born})"),
+            );
+        }
     }
 }
 
@@ -173,9 +217,21 @@ fn check_parents(project: &Project, child: Id, findings: &mut Vec<Finding>) {
             }
         }
         if let Some(parent_died) = project.died(parent) {
-            // A father may die during the pregnancy; a mother cannot.
-            let years = most_years(born, parent_died);
-            if years.is_some_and(|y| y < if mother { 0 } else { -1 }) {
+            // A father may die during the pregnancy; a mother cannot, but at the birth, and be dead when
+            // the child is baptised.
+            let only_baptised = project.date_of(child, ClaimKind::Birth).is_none();
+            let impossible = if mother && only_baptised {
+                let month_later = parent_died.latest().map(|(y, m, d)| match m {
+                    12 => (y + 1, 1, d),
+                    m => (y, m + 1, d),
+                });
+                born.earliest()
+                    .zip(month_later)
+                    .is_some_and(|(baptised, limit)| baptised > limit)
+            } else {
+                most_years(born, parent_died).is_some_and(|y| y < if mother { 0 } else { -1 })
+            };
+            if impossible {
                 report(
                     Severity::Contradiction,
                     format!("born ({born}) after the parent's death ({parent_died})"),

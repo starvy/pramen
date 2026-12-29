@@ -498,7 +498,10 @@ impl Batch<'_> {
                 }
             }
             if let Entity::Claim(c) = entity {
-                let parent = c.other.filter(|_| c.kind == ClaimKind::Parent);
+                // A refuted link is worth keeping, even an impossible one.
+                let believed =
+                    c.kind == ClaimKind::Parent && c.certainty != crate::model::Certainty::Refuted;
+                let parent = c.other.filter(|_| believed);
                 if parent.is_some_and(|p| project.ancestors(p).contains_key(&c.person)) {
                     return Err(ChangeError::Entity {
                         id: c.person,
