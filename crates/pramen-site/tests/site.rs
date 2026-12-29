@@ -59,8 +59,8 @@ fn family() -> TempDir {
         json!([
             {"op": "create", "kind": "person", "ref": "$karel", "data": {"name": "Karel Tajný", "sex": "male", "note": "tajné"}},
             {"op": "create", "kind": "person", "ref": "$josef", "data": {"name": "Josef Novák", "sex": "male", "note": "Father of Karel Tajný."}},
-            {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Deaths, Lhota"}},
-            {"op": "create", "kind": "record", "ref": "$death", "data": {"source": "$book", "kind": "death", "title": "Death of Josef Novák", "date": "1970", "parts": [{"scan": 1}]}},
+            {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Deaths, Lhota", "url": "javascript:alert(1)"}},
+            {"op": "create", "kind": "record", "ref": "$death", "data": {"source": "$book", "kind": "death", "title": "Death of Josef Novák", "date": "1970", "parts": [{"scan": 1}], "url": "https://archive.example/1"}},
             {"op": "create", "kind": "record", "ref": "$birth", "data": {"source": "$book", "kind": "birth", "title": "tajné", "people": [{"name": "Karel", "person": "$karel"}], "parts": [{"scan": 1}], "visible_to": ["public"]}},
             {"op": "create", "kind": "claim", "data": {"person": "$josef", "kind": "death", "date": "1970", "certainty": "certain", "records": ["$death"]}},
             {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "birth", "date": "1961-07-08", "certainty": "certain", "records": ["$birth"], "value": "tajné"}},
@@ -126,6 +126,8 @@ fn nothing_about_the_living_or_the_hidden_is_written() {
     for hidden in ["ajn", "Karel", "1961", "\"P1", "R2", "T2", "T3", "F2", "F3"] {
         assert!(!text.contains(hidden), "`{hidden}` got out: {text}");
     }
+    // Nor is an address that would run as a script.
+    assert!(!text.contains("javascript") && text.contains("https://archive.example/1"));
     let people = fs::read_to_string(site.path().join("data/people.json")).unwrap();
     let people: Vec<Value> = serde_json::from_str(&people).unwrap();
     assert_eq!(

@@ -334,6 +334,14 @@ pub fn data(project: &Project, root: Id, images: &Images, updated: String) -> Da
     }
 }
 
+/// An address that may become a link. Agents and imported files write them too, and a browser would run
+/// `javascript:…`.
+fn web(url: &str) -> String {
+    let start = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let web = start.starts_with("https://") || start.starts_with("http://");
+    if web { url.to_owned() } else { String::new() }
+}
+
 struct Export<'a> {
     project: &'a Project,
     ids: Ids,
@@ -454,7 +462,7 @@ impl Export<'_> {
             date: r.date,
             date_text: r.date_text.clone(),
             page: r.page.clone(),
-            url: r.url.clone(),
+            url: web(&r.url),
             language: r.language.clone(),
             transcription: r.transcription.clone(),
             translations: r.translations.clone(),
@@ -474,7 +482,7 @@ impl Export<'_> {
             quality: s.quality,
             repository: s.repository.clone(),
             call_number: s.call_number.clone(),
-            url: s.url.clone(),
+            url: web(&s.url),
             rights: s.rights.clone(),
             date: s.date,
             places: self.all(s.places.iter().copied()),
