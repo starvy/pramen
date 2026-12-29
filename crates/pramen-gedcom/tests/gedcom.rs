@@ -440,7 +440,8 @@ fn unknown_and_private_things_are_kept_and_listed() {
          1 _DOG Rex\n2 DATE 1990\n1 _UID 123\n1 NOTE @N1@\n1 RESN confidential\n1 SSN 1234\n1 CONF\n\
          1 OBJE\n2 FILE C:\\pictures\\portrait.jpg\n1 OBJE\n2 FILE C:\\pictures\\mill.jpg\n1 OCCU $x\n\
          1 ASSO @I2@\n2 RELA godfather\n1 FAMC @F9@\n\
-         0 @I2@ INDI\n1 NAME Petr /Dvořák/\n1 ALIA @I1@\n\
+         0 @I2@ INDI\n1 NAME Petr /Dvořák/\n1 ALIA @I1@\n1 ALIA $y\n\
+         0 @F1@ FAM\n1 HUSB @I2@\n1 RESN confidential\n1 NOTE Only for me\n\
          0 @X1@ _LOC\n1 NAME Lhota",
     );
     let jan = person(&project, "Jan Novák");
@@ -464,6 +465,11 @@ fn unknown_and_private_things_are_kept_and_listed() {
     }
     assert_eq!(project.files().next().unwrap().1.people[0].person, jan);
     assert_eq!(project.questions().next().unwrap().1.persons.len(), 2);
+    let public = project.seen_by(&Viewer::Member {
+        groups: BTreeSet::new(),
+    });
+    let public = serde_json::to_string(&public.export()).unwrap();
+    assert!(!public.contains("Only for me"), "{public}");
     for line in [
         "INDI._UID: bookkeeping of the other program",
         "INDI.CONF: states nothing: no text, date, place or `Y`",
@@ -728,7 +734,7 @@ fn deep_wide_and_endless_files() {
     );
 }
 
-/// One long note that everybody shares must not fill the memory.
+/// One long note that everybody shares must not fill the memory, nor many citations that many children share.
 #[test]
 fn shared_text_is_not_copied_without_end() {
     let mut text = format!("0 HEAD\n0 @N1@ NOTE {}\n", "x".repeat(1 << 20));
@@ -739,6 +745,20 @@ fn shared_text_is_not_copied_without_end() {
     let size = serde_json::to_string(&import.ops).unwrap().len();
     assert!(size < 8 * text.len(), "{size}");
     assert!(import.report.text(Some(3)).contains("shared by too many"));
+
+    let long = "x".repeat(200_000);
+    let mut text = format!("0 HEAD\n0 @H@ INDI\n1 NAME {long}\n");
+    let mut family = "0 @F@ FAM\n1 HUSB @H@\n".to_owned();
+    for n in 0..2000 {
+        write!(text, "1 SOUR s\n2 PAGE {n}\n").unwrap();
+        write!(family, "1 CHIL @I{n}@\n1 SOUR s\n2 PAGE {n}\n").unwrap();
+    }
+    for n in 0..2000 {
+        writeln!(text, "0 @I{n}@ INDI").unwrap();
+    }
+    text += &family;
+    let size = serde_json::to_string(&read(&text).ops).unwrap().len();
+    assert!(size < 5_000_000, "{size}");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! GEDZIP: a GEDCOM file and its pictures in one zip archive. And which paths may be followed at all.
 
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use pramen_core::model::File;
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -10,6 +10,8 @@ use crate::{MAX_TEXT, ReadError};
 const TEXT_NAME: &str = "gedcom.ged";
 /// Largest picture or document that is unpacked.
 const MAX_FILE: u64 = 1 << 30;
+/// How many times the size of the archive its files may have together; photographs hardly shrink at all.
+const MAX_RATIO: u64 = 50;
 
 /// What a family tree has a reason to refer to. A file from a stranger must not make us copy anything else
 /// that happens to lie beside it.
@@ -24,16 +26,24 @@ pub fn is_gedzip(bytes: &[u8]) -> bool {
 }
 
 #[derive(Debug)]
-pub struct Gedzip<R>(ZipArchive<R>);
+pub struct Gedzip<R> {
+    archive: ZipArchive<R>,
+    /// Bytes that may still be unpacked, or a small archive would fill the disk.
+    left: u64,
+}
 
 impl<R: Read + Seek> Gedzip<R> {
-    pub fn open(archive: R) -> Result<Self, ReadError> {
-        Ok(Self(ZipArchive::new(archive)?))
+    pub fn open(mut archive: R) -> Result<Self, ReadError> {
+        let size = archive.seek(SeekFrom::End(0))?;
+        Ok(Self {
+            archive: ZipArchive::new(archive)?,
+            left: size.saturating_mul(MAX_RATIO) + (100 << 20),
+        })
     }
 
     /// The bytes of `gedcom.ged`.
     pub fn gedcom(&mut self) -> Result<Vec<u8>, ReadError> {
-        let entry = self.0.by_name(TEXT_NAME).map_err(|e| match e {
+        let entry = self.archive.by_name(TEXT_NAME).map_err(|e| match e {
             zip::result::ZipError::FileNotFound => ReadError::NoGedcom,
             e => e.into(),
         })?;
@@ -48,10 +58,15 @@ impl<R: Read + Seek> Gedzip<R> {
 
     /// Unpacks one entry into `to`. `false` if there is none of this name or it is far too large.
     pub fn unpack(&mut self, path: &str, to: &mut impl Write) -> Result<bool, ReadError> {
-        let Ok(entry) = self.0.by_name(path) else {
+        let Ok(entry) = self.archive.by_name(path) else {
             return Ok(false);
         };
-        Ok(std::io::copy(&mut entry.take(MAX_FILE), to)? < MAX_FILE)
+        let size = std::io::copy(&mut entry.take(MAX_FILE.min(self.left)), to)?;
+        self.left -= size;
+        if self.left == 0 {
+            return Err(ReadError::Bomb);
+        }
+        Ok(size < MAX_FILE)
     }
 }
 
@@ -172,6 +187,8 @@ mod tests {
         assert!(archive.unpack("media/mill.jpg", &mut picture).unwrap());
         assert_eq!(picture, b"picture");
         assert!(!archive.unpack("../mill.jpg", &mut picture).unwrap());
+        archive.left = 7;
+        assert!(archive.unpack("media/mill.jpg", &mut picture).is_err());
         assert!(Gedzip::open(Cursor::new(b"PK\x03\x04junk")).is_err());
     }
 }

@@ -46,4 +46,4 @@ An export contains what a published website would ([ADR 9](adr/0009-what-the-pub
 
 ## Files from strangers
 
-The depth of the tree is at most 100. Text has at most 512 MB, and shared notes are not copied beyond a multiple of the size of the file. Paths never lead out of the folder, to hidden files or to anything but pictures and documents.
+The depth of the tree is at most 100. Text has at most 512 MB, the files of an archive together at most 50 times its size and 100 MB, and shared notes and citations are not copied beyond a multiple of the size of the file. Paths never lead out of the folder, to hidden files or to anything but pictures and documents.

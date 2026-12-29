@@ -6,7 +6,7 @@
 //! that rest on records. `docs/gedcom.md` says what becomes what.
 //!
 //! Files come from strangers. Any input gives a result or an error; the depth of the tree, the size of a
-//! file and the text copied from shared notes are bounded.
+//! file, what is unpacked and what is copied from shared notes and citations are bounded.
 
 mod calendar;
 mod date;
@@ -73,6 +73,10 @@ pub enum ReadError {
     Zip(#[from] zip::result::ZipError),
     #[error("the archive has no `gedcom.ged`")]
     NoGedcom,
+    #[error(
+        "the files in the archive are far larger than the archive itself; nothing was imported"
+    )]
+    Bomb,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

@@ -11,7 +11,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::{
     Fate, MAX_TEXT, ReadError, Report,
-    evidence::{Detail, Fields, Importer, append, certainty, push, set, short},
+    evidence::{Detail, Fields, Importer, append, certainty, plain, push, set, short},
     labels,
     text::{self, Decoded},
     tree::{self, Node, line_no},
@@ -310,7 +310,7 @@ impl<'a> Importer<'a, '_> {
         }
         for other in others {
             let mut detail = Detail {
-                cites: detail.cites.clone(),
+                cites: self.share("INDI.NAME", other.line, &detail.cites),
                 ..Detail::default()
             };
             let value = read_name(other).full;
@@ -352,7 +352,7 @@ impl<'a> Importer<'a, '_> {
         if name.full.is_empty() {
             self.lost("INDI", node, "an empty name");
         } else if kind.is_empty() && detail.cites.is_empty() && detail.fields.is_empty() {
-            push(fields, "variants", name.full.into());
+            push(fields, "variants", plain(&name.full).into());
         } else {
             set(&mut detail.fields, "value", &name.full);
             if !kind.is_empty() {
@@ -438,7 +438,7 @@ impl<'a> Importer<'a, '_> {
             // Older programs put another name there.
             let name = read_name(node).full;
             if !name.is_empty() {
-                push(fields, "variants", name.into());
+                push(fields, "variants", plain(&name).into());
             }
             return;
         }
@@ -848,7 +848,7 @@ impl<'a> Families<'a, '_> {
                 detail.fields.insert("visible_to".into(), hidden.clone());
             }
             if detail.cites.is_empty() {
-                detail.cites.clone_from(&own.cites);
+                detail.cites = all.share("FAM", event.line, &own.cites);
             }
             match *couple {
                 [one, other] => {
@@ -935,7 +935,7 @@ impl<'a> Families<'a, '_> {
                 continue;
             }
             if detail.cites.is_empty() {
-                detail.cites.clone_from(&family.cites);
+                detail.cites = self.all.share("FAM.CHIL", line, &family.cites);
             }
             if let Some(hidden) = hidden {
                 detail.fields.insert("visible_to".into(), hidden.clone());
@@ -981,6 +981,12 @@ impl<'a> Families<'a, '_> {
                     own.fields.insert("visible_to".into(), hidden);
                 }
                 all.claim(one, ClaimKind::Partner, own);
+            }
+            // On the person everybody would see it.
+            (&[one], None) if hidden.is_some() && !said.is_empty() => {
+                set(&mut own.fields, "value", "Partnership");
+                own.fields.extend(hidden.map(|h| ("visible_to".into(), h)));
+                all.claim(one, ClaimKind::Event, own);
             }
             (&[one], None) => {
                 append(all.fields(one), "note", &said);

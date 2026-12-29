@@ -84,7 +84,7 @@ pub struct Importer<'a, 'm> {
 
 /// Text from a file for a field. A text like `$x` would be taken for a reference inside the batch; a space
 /// after it prevents that.
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let text = text.trim();
     let handle = text.starts_with('$') && !text.contains(char::is_whitespace);
     if handle {
@@ -301,7 +301,7 @@ impl<'a, 'm> Importer<'a, 'm> {
         };
         let name = ["NAME", "TITL", "ABBR"].iter().map(|tag| node.get(tag));
         let name = name.chain([node.text()]).find(|text| !text.is_empty());
-        short(&name.unwrap_or(xref).replace('/', ""))
+        short(name.unwrap_or(xref)).replace('/', "")
     }
 
     /// The record a pointer means, if it exists and is of the right kind.
@@ -323,11 +323,22 @@ impl<'a, 'm> Importer<'a, 'm> {
         found
     }
 
-    /// Counts text that is copied out of a shared record. A small file could otherwise become a huge project.
+    /// Counts what is copied to more than one place. A small file could otherwise become a huge project.
     fn afford(&mut self, length: usize) -> bool {
         let left = self.budget.checked_sub(length);
         self.budget = left.unwrap_or(self.budget);
         left.is_some()
+    }
+
+    /// Citations of a family or a name, for one more claim that rests on them.
+    pub fn share(&mut self, path: &str, line: usize, cites: &[Cited]) -> Vec<Cited> {
+        // What a list of records needs for each.
+        if self.afford(cites.iter().map(|c| 10 + c.role.len()).sum()) {
+            return cites.to_vec();
+        }
+        let why = "too many citations for so many; they stand at the first ones";
+        self.report.add(Fate::Lost, path, why, line_no(line));
+        Vec::new()
     }
 
     pub fn note(&mut self, path: &str, node: &'a Node<'a>) -> String {
@@ -474,9 +485,9 @@ impl<'a, 'm> Importer<'a, 'm> {
             }
             return (format!("{role}: {}", node.get("PHRASE")), None);
         };
-        let name = self.text_of(person, "name").replace(['[', ']'], "");
+        let name = short(self.text_of(person, "name")).replace(['[', ']'], "");
         (
-            format!("{role}: [{}]({})", short(&name), self.handle(person)),
+            format!("{role}: [{name}]({})", self.handle(person)),
             Some(person),
         )
     }
@@ -764,7 +775,7 @@ impl<'a, 'm> Importer<'a, 'm> {
             return;
         }
         let mut mention = json!({
-            "name": self.text_of(person, "name"),
+            "name": short(self.text_of(person, "name")),
             "person": self.handle(person),
         });
         if !cited.role.is_empty() {
