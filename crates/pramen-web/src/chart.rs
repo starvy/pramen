@@ -60,8 +60,8 @@ impl Line {
 pub struct Card {
     pub id: Id,
     pub name: String,
-    /// In years; the days are in `lifespan`.
-    pub years: String,
+    /// To the day or in years, as somebody wants to see it; the days are in `lifespan` as well.
+    pub dates: String,
     pub lifespan: String,
     pub line: Line,
     /// Whether every link between this person and the centre is certain.
@@ -88,7 +88,7 @@ pub struct Row {
     /// What they are to the one they are listed under: `sister`, `wife`, `son`.
     pub relation: String,
     pub name: String,
-    pub years: String,
+    pub dates: String,
     pub line: Line,
     pub certainty: Certainty,
     pub depth: usize,
@@ -240,9 +240,33 @@ fn walk(project: &Project, key: String, id: Id, certainty: Certainty, found: &mu
     found.insert(key, (id, certainty));
 }
 
-/// The chart of `centre`, with the relatives of everybody in `unfolded` and, if `gaps`, room for the parents
-/// who are missing.
-pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool) -> Option<Chart> {
+/// How much the chart shows of everybody.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Detail {
+    /// Room for the parents who are missing.
+    pub gaps: bool,
+    /// Years instead of days.
+    pub years: bool,
+}
+
+impl Detail {
+    fn dates(self, born: Option<HistoricalDate>, died: Option<HistoricalDate>) -> String {
+        if self.years {
+            text::years(born, died)
+        } else {
+            text::lifespan(born, died)
+        }
+    }
+}
+
+/// The chart of `centre`, with the relatives of everybody in `unfolded`.
+pub fn chart(
+    project: &Project,
+    centre: Id,
+    unfolded: &BTreeSet<Id>,
+    detail: Detail,
+) -> Option<Chart> {
+    let gaps = detail.gaps;
     project.person(centre)?;
     let mut pedigree = Pedigree::new();
     walk(
@@ -264,6 +288,7 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool)
                 project,
                 unfolded,
                 line,
+                detail,
                 path: vec![*id],
                 rows: Vec::new(),
             };
@@ -275,7 +300,7 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool)
             let card = Card {
                 id: *id,
                 name: person_name(project, *id),
-                years: text::years(born, died),
+                dates: detail.dates(born, died),
                 lifespan: text::lifespan(born, died),
                 line,
                 proven,
@@ -361,17 +386,17 @@ fn take_gaps(layout: &mut Layout, pedigree: &Pedigree) -> Vec<Gap> {
     gaps
 }
 
-/// Face, name and years with the space around them.
+/// Face, name and dates with the space around them.
 fn card_width(card: &Card) -> f64 {
-    text_width(&card.name, 18.0).max(text_width(&card.years, 14.0)) + 72.0
+    text_width(&card.name, 18.0).max(text_width(&card.dates, 13.0)) + 72.0
 }
 
 /// Room for a card of the given width and the tray under it. The tray widens the card, if it has to.
 fn size(card: &Card, width: f64) -> Size {
     let rows = card.rows.iter().map(|r| {
-        let below = format!("{}, {}", r.relation, r.years);
+        let below = format!("{}, {}", r.relation, r.dates);
         let fold = if r.fold.inside > 0 { FOLD } else { 0.0 };
-        let words = text_width(&r.name, 15.0).max(text_width(&below, 13.5));
+        let words = text_width(&r.name, 15.0).max(text_width(&below, 12.0));
         row_left(r.depth) + words + fold + 56.0
     });
     let tray = if card.rows.is_empty() {
@@ -506,6 +531,7 @@ struct Listing<'a> {
     project: &'a Project,
     unfolded: &'a BTreeSet<Id>,
     line: Line,
+    detail: Detail,
     /// Whose relatives are being listed, so that cousins who married do not lead in circles.
     path: Vec<Id>,
     rows: Vec<Row>,
@@ -529,7 +555,9 @@ impl Listing<'_> {
                 id: k.id,
                 relation: text::relative(k.relation, sex).to_owned(),
                 name: person_name(self.project, k.id),
-                years: text::years(self.project.born(k.id), self.project.died(k.id)),
+                dates: self
+                    .detail
+                    .dates(self.project.born(k.id), self.project.died(k.id)),
                 line: if partner { Line::Outside } else { self.line },
                 certainty: k.certainty,
                 depth,
@@ -618,7 +646,7 @@ mod tests {
     }
 
     fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>) -> Chart {
-        super::chart(project, centre, unfolded, false).unwrap()
+        super::chart(project, centre, unfolded, Detail::default()).unwrap()
     }
 
     /// `relation name` with two spaces for each level.
@@ -667,7 +695,7 @@ mod tests {
             ["wife Dorota Černá", "  son Matěj Novák"]
         );
         // Closed ones say how much there is.
-        let closed = super::chart(&project, id("P1"), &BTreeSet::new(), false).unwrap();
+        let closed = super::chart(&project, id("P1"), &BTreeSet::new(), Detail::default()).unwrap();
         let jan = closed.cards.iter().find(|c| c.id == id("P1")).unwrap();
         assert_eq!((jan.fold.inside, jan.rows.len()), (3, 0));
     }
@@ -699,7 +727,16 @@ mod tests {
     fn missing_parents_have_a_place_but_are_nobody() {
         let project = project();
         let closed = chart(&project, id("P1"), &BTreeSet::new());
-        let chart = super::chart(&project, id("P1"), &BTreeSet::new(), true).unwrap();
+        let chart = super::chart(
+            &project,
+            id("P1"),
+            &BTreeSet::new(),
+            Detail {
+                gaps: true,
+                years: false,
+            },
+        )
+        .unwrap();
         assert_eq!(chart.cards.len(), closed.cards.len());
         assert_eq!(chart.layout.nodes.len(), chart.cards.len());
         assert_eq!(chart.links.len(), chart.layout.links.len());

@@ -55,11 +55,24 @@ impl Canvas {
     }
 
     /// A point of the window as one of the frame.
-    pub fn inside(self, x: i32, y: i32) -> (f64, f64) {
+    pub fn inside(self, x: impl Into<f64>, y: impl Into<f64>) -> (f64, f64) {
         self.frame.get_untracked().map_or((0.0, 0.0), |el| {
             let rect = el.get_bounding_client_rect();
-            (f64::from(x) - rect.left(), f64::from(y) - rect.top())
+            (x.into() - rect.left(), y.into() - rect.top())
         })
+    }
+
+    /// A point of the content as one of the window.
+    pub fn outside(self, (x, y): (f64, f64)) -> (f64, f64) {
+        let view = self.view.get_untracked();
+        let corner = self.frame.get_untracked().map_or((0.0, 0.0), |el| {
+            let rect = el.get_bounding_client_rect();
+            (rect.left(), rect.top())
+        });
+        (
+            x.mul_add(view.scale, view.x) + corner.0,
+            y.mul_add(view.scale, view.y) + corner.1,
+        )
     }
 
     /// Zooms so that what is at a point of the frame stays there.

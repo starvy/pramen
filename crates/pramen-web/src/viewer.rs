@@ -10,7 +10,9 @@ use web_sys::HtmlImageElement;
 use crate::{
     app::State,
     canvas::{Canvas, View},
+    flight::{Flight, Pace, ease, play},
     icon::{Icon, icon},
+    journey::{Fact, Skip, Stage, followed},
     model::{self, Sight, sized},
     record::{Picture, words},
     route::href,
@@ -29,6 +31,8 @@ const MARGIN: f64 = 0.94;
 pub struct Shown {
     pub all: Arc<Vec<Sight>>,
     pub at: usize,
+    /// What somebody followed to get here.
+    pub fact: Option<Fact>,
 }
 
 /// The entry of one of `all`, which opens in the viewer. The link stays a link for another tab.
@@ -42,7 +46,11 @@ pub fn Close(all: Arc<Vec<Sight>>, at: usize, side: u32) -> impl IntoView {
         }
         e.prevent_default();
         let all = Arc::clone(&all);
-        state.shown.set(Some(Shown { all, at }));
+        state.shown.set(Some(Shown {
+            all,
+            at,
+            fact: None,
+        }));
     };
     sight.map(|sight| {
         view! {
@@ -107,6 +115,7 @@ pub fn Viewer() -> impl IntoView {
             }
         });
     };
+    let reached = Memo::new(move |_| state.journey.with(|j| j.as_ref().map(|j| j.stage)));
     let on_key = move |e: ev::KeyboardEvent| {
         match e.key().as_str() {
             "PageUp" => step(-1),
@@ -129,12 +138,18 @@ pub fn Viewer() -> impl IntoView {
         <dialog
             class="viewer"
             node_ref=dialog
-            on:close=move |_| state.shown.set(None)
+            class:rising=move || matches!(reached.get(), Some(Stage::Upstream | Stage::Rising(_)))
+            class:closing=move || reached.get() == Some(Stage::Closing)
+            on:close=move |_| {
+                state.journey.set(None);
+                state.shown.set(None);
+            }
             on:keydown=on_key
         >
             {move || sight.get().map(|sight| view! { <Page sight dialog /> })}
             {arrow(-1, word::previous(), "step before", |(at, _)| at > 0)}
             {arrow(1, word::next_one(), "step after", |(at, all)| at + 1 < all)}
+            <Skip />
         </dialog>
     }
 }
@@ -158,7 +173,13 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
         ratio.set(Some(
             f64::from(img.natural_height()) / f64::from(img.natural_width().max(1)),
         ));
-        show(entry);
+        match state
+            .journey
+            .with_untracked(|j| j.as_ref().map(|j| j.stage))
+        {
+            Some(Stage::Rising(from)) => arrive(state, canvas, entry, ratio, from),
+            _ => show(entry),
+        }
     };
     let on_key = move |e: ev::KeyboardEvent| {
         match e.key().as_str() {
@@ -169,7 +190,10 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
         e.prevent_default();
     };
     let failed = RwSignal::new(false);
-    let beside = beside(state, sight.about);
+    let travelling = Memo::new(move |_| state.journey.with(Option::is_some));
+    let fact = state.shown.with_untracked(|s| s.as_ref()?.fact.clone());
+    let underline = fact.as_ref().map(Fact::underline);
+    let beside = beside(state, sight.about, fact);
     let has_words = beside.is_some();
     let reading = RwSignal::new(true);
     let place = move || {
@@ -234,12 +258,15 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
             on:dragstart=|e| e.prevent_default()
         >
             <div class="paper" class:ready=move || ratio.get().is_some() style=move || view.get().transform()>
-                <img src=sized(&sight.page, 2000) alt=sight.title on:load=on_load on:error=move |_| failed.set(true) />
+                <img src=sized(&sight.page, 2000) alt=sight.title on:load=on_load on:error=move |_| {
+                    failed.set(true);
+                    state.journey.set(None);
+                } />
                 // The same once more with all its pixels, for a close look.
-                {move || ratio.get().map(|_| view! {
+                {move || (ratio.get().is_some() && !travelling.get()).then(|| view! {
                     <img class="sharp" class:there=sharp src=sized(&sight.page, 5000) alt="" on:load=move |_| sharp.set(true) />
                 })}
-                {sight.region.is_some().then(|| view! { <div class="entry-frame" style=place></div> })}
+                {sight.region.is_some().then(|| view! { <div class="entry-frame" style=place>{underline.map(|class| view! { <i class=class></i> })}</div> })}
             </div>
             {move || failed.get().then(|| view! { <p class="missing">{word::no_image()}</p> })}
         </div>
@@ -247,8 +274,58 @@ fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
     }
 }
 
-/// What a record says, if anything of it was read.
-fn beside(state: State, about: Id) -> Option<AnyView> {
+/// The page comes up from a point of the window, stays for a moment, and the eye goes down to the entry.
+fn arrive(
+    state: State,
+    canvas: Canvas,
+    entry: Region,
+    ratio: RwSignal<Option<f64>>,
+    (x, y): (f64, f64),
+) {
+    /// Width of the page when it appears, in pixels.
+    const SMALL: f64 = 40.0;
+    let (view, frame) = (canvas.view, canvas.size());
+    let ratio = ratio.get_untracked().unwrap_or(1.0);
+    let (x, y) = canvas.inside(x, y);
+    let point = View {
+        x: x - SMALL / 2.0,
+        y: y - SMALL * ratio / 2.0,
+        scale: SMALL / PAGE,
+    };
+    let whole = fit(Region::FULL, ratio, frame);
+    let near = fit(entry, ratio, frame);
+    let pace = move || {
+        if view.is_disposed() {
+            Pace::Stop
+        } else {
+            state.pace()
+        }
+    };
+    let up = Flight::new(point, whole, frame);
+    let down = Flight::new(whole, near, frame);
+    let seconds = down.length().mul_add(0.5, 0.9).clamp(1.2, 2.2);
+    let end = move || state.journey.set(None);
+    let close = move || {
+        state.set_stage(Stage::Closing);
+        play(seconds, pace, move |t| view.set(down.at(ease(t))), end);
+    };
+    let look = move || play(0.45, pace, |_| (), close);
+    view.set(point);
+    // Out of the water at once, and slower and slower.
+    let rise = |t: f64| 1.0 - (1.0 - t).powi(3);
+    play(1.1, pace, move |t| view.set(up.at(rise(t))), look);
+}
+
+/// What was followed here, and what a record says, if anything of it was read.
+fn beside(state: State, about: Id, fact: Option<Fact>) -> Option<AnyView> {
+    let says = says(state, about);
+    if says.is_none() && fact.is_none() {
+        return None;
+    }
+    Some(view! { {fact.map(followed)}{says} }.into_any())
+}
+
+fn says(state: State, about: Id) -> Option<AnyView> {
     if about.kind != Kind::Record {
         return None;
     }

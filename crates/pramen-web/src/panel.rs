@@ -16,6 +16,7 @@ use crate::{
     },
     face::{Face, portrait},
     icon::{Icon, icon},
+    journey::{follow_fact, follow_person},
     model::{
         self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, Sight,
         SourceView,
@@ -60,7 +61,7 @@ pub fn Panel() -> impl IntoView {
     let open = Memo::new(move |_| shown.get().is_some());
     view! {
         <Show when=move || open.get()>
-            <aside class="panel" node_ref=element tabindex="-1">
+            <aside class="panel" class:away=move || state.journey.with(Option::is_some) node_ref=element tabindex="-1">
                 <button class="close" title=word::close() aria-label=word::close() on:click=move |_| state.close_panel()>
                     {icon(Icon::Cross)}
                 </button>
@@ -191,6 +192,7 @@ fn person_heading(state: State, p: &PersonView) -> AnyView {
             Some((file, project.file(file)?.title.clone()))
         })
     });
+    let follow = follow_person(&p);
     let under = view! {
         {line("lifespan", p.person.dates)}
         {line("relation", p.relation)}
@@ -198,6 +200,7 @@ fn person_heading(state: State, p: &PersonView) -> AnyView {
         {variants(&p.variants)}
     };
     let actions = view! {
+        {follow}
         {move || (state.chart.with(|c| c.as_ref().map(|c| c.centre)) != Some(id)).then(|| view! {
             <a class="plain-button" href=Page::Tree(Some(id)).href()>{word::centre()}</a>
         })}
@@ -456,6 +459,11 @@ fn sign(state: State, on: Id, c: &ClaimView) -> AnyView {
 fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
     let is_parent = c.kind == pramen_core::model::ClaimKind::Parent;
     let edit = format!("{}: {}", word::edit(), text::claim(c.kind));
+    let who = state.with_untracked(|p| {
+        let lines = state.lines;
+        Some(lines.with_untracked(|lines| model::relative(p, lines, on)))
+    });
+    let follow = who.and_then(|who| follow_fact(&who, &c));
     view! {
             <div>
                 {(!is_parent).then(|| view! { <span class="what">{text::claim(c.kind)}</span> })}
@@ -469,7 +477,10 @@ fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
                 {(!c.note.is_empty()).then(|| view! { <p class="reasoning">{prose(c.note)}</p> })}
                 <RecordList records=c.records />
             </div>
-            <EditButton on what=What::Fact(c.id) label=edit />
+            <div class="beside-fact">
+                {follow}
+                <EditButton on what=What::Fact(c.id) label=edit />
+            </div>
     }
 }
 

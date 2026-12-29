@@ -22,6 +22,8 @@ pub enum Icon {
     Pause,
     /// Everything there is.
     Whole,
+    /// A line that ends in a spring.
+    Source,
 }
 
 impl Icon {
@@ -43,6 +45,9 @@ impl Icon {
             Self::Pause => "M7 4v12M13 4v12",
             Self::Whole => "M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4",
             Self::Text => "M3.5 5h13M3.5 10h13M3.5 15h8",
+            Self::Source => {
+                "M1.5 4c5 0 2.5 9 7 9M18.5 13a5 5 0 1 1-10 0a5 5 0 1 1 10 0M13.5 13h.01"
+            }
             Self::Undo => "M4 8h8.5a4 4 0 0 1 0 8H8M7.5 4.5L4 8l3.5 3.5",
         }
     }

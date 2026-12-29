@@ -389,7 +389,12 @@ mod tests {
             last
         })
         .unwrap();
-        let chart = chart(&project, fixture::id("P1"), &BTreeSet::new(), false);
+        let chart = chart(
+            &project,
+            fixture::id("P1"),
+            &BTreeSet::new(),
+            crate::chart::Detail::default(),
+        );
         Scene::new(&project, &Lines::new(chart.as_ref()), None).unwrap()
     }
 

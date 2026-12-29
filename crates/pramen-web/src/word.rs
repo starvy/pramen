@@ -59,6 +59,7 @@ words! {
     zoom_in
     zoom_out
     show_gaps
+    exact_dates
     reset
     doubt_line
     doubt_line_help
@@ -84,6 +85,8 @@ words! {
     narrow
     chapters
     look_closer
+    to_the_source
+    skip
     page_label
     the_entry
     words_beside

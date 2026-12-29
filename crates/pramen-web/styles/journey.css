@@ -1,0 +1,39 @@
+/* From a fact to its page. Only opacity and transform move, so that the graphics card does the work. */
+.mist { position: absolute; inset: 0; background: var(--paper); opacity: 0.86; animation: settle 0.45s ease-out; }
+@keyframes settle { from { opacity: 0; } }
+.chart:has(.mist) .generations, body:has(.mist) .bar { opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.way .lines g, .way .stop { opacity: 0; transition: opacity 0.35s ease-out; }
+.way .lines g.lit, .way .stop.lit { opacity: 1; }
+.way .fold { display: none; }
+.chart:has(.mist) a[aria-current]::before { background: none; box-shadow: none; }
+/* light on water: a glint that runs along the line and fades behind it */
+.lines .gleam { stroke: #fff; stroke-width: 2.5; stroke-linecap: round; opacity: 0.4; }
+.light { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--c), 0 0 0 9px color-mix(in oklab, var(--c) 18%, transparent), 0 0 0 18px color-mix(in oklab, var(--c) 7%, transparent); transition: opacity 0.3s ease-out; }
+.light.out { opacity: 0; }
+/* where it stops, water rises */
+.spring { position: absolute; }
+.spring b { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border: 1.5px solid var(--c); border-radius: 50%; opacity: 0; animation: spread 1.8s cubic-bezier(0.2, 0.55, 0.4, 1) infinite; }
+.spring b:nth-child(2) { animation-delay: 0.3s; }
+.spring b:nth-child(3) { animation-delay: 0.6s; }
+@keyframes spread { from { transform: scale(0.35); opacity: 0; } 15% { opacity: 0.8; } to { transform: scale(4.5); opacity: 0; } }
+
+.skip { position: fixed; inset: 0; z-index: 45; }
+.skip button { position: absolute; left: 50%; bottom: 1.5rem; translate: -50% 0; min-height: 2.25rem; padding: 0 1rem; background: rgb(255 255 255 / 0.8); border: 0; border-radius: 1.2rem; box-shadow: var(--lies); color: var(--soft); font-size: var(--small); font-weight: 500; animation: settle 0.4s 0.6s ease-out backwards; }
+.skip button:hover { color: var(--ink); }
+
+/* the page comes up out of the tree, and what belongs around it follows */
+/* the tree stays in sight until there is a page to look at */
+.viewer.rising:not(:has(.paper.ready)) { background: none; }
+.viewer.rising:has(.paper.ready), .viewer.closing { animation: cloud 0.9s ease-out; }
+@keyframes cloud { from { background: rgb(246 244 239 / 0); } }
+.viewer header { transition: opacity 0.5s; }
+.viewer .stage { transition: background 0.6s; }
+.viewer:is(.rising, .closing) .stage { background: none; }
+.rising .stage { overflow: visible; }
+.rising :is(header, .entry-frame), .viewer:is(.rising, .closing) :is(.beside, .step) { opacity: 0; }
+.viewer:is(.rising, .closing) .beside { translate: 1.5rem 0; }
+.viewer:is(.rising, .closing) .paper { box-shadow: 0 24px 80px rgb(40 32 20 / 0.24); transition: none; }
+/* the line of the family ends under the entry */
+.underline { position: absolute; left: 0; right: 0; bottom: -5px; border-bottom: 5px solid var(--c); clip-path: inset(0); transition: clip-path 0.9s 0.1s cubic-bezier(0.3, 0, 0.2, 1); }
+.underline.dashed { border-bottom-style: dashed; }
+.viewer:is(.rising, .closing) .underline { clip-path: inset(0 100% 0 0); }

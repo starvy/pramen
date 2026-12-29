@@ -1103,7 +1103,15 @@ mod tests {
     };
 
     fn lines(project: &Project) -> Lines {
-        Lines::new(chart(project, id("P1"), &BTreeSet::new(), false).as_ref())
+        Lines::new(
+            chart(
+                project,
+                id("P1"),
+                &BTreeSet::new(),
+                crate::chart::Detail::default(),
+            )
+            .as_ref(),
+        )
     }
 
     #[test]

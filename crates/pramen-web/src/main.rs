@@ -18,10 +18,12 @@ mod editor;
 mod face;
 #[cfg(test)]
 mod fixture;
+mod flight;
 mod form;
 mod gallery;
 mod history;
 mod icon;
+mod journey;
 mod language;
 mod layout;
 mod markdown;

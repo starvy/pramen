@@ -10,11 +10,14 @@ use web_sys::{HtmlElement, KeyboardEvent, PointerEvent};
 use crate::{
     app::State,
     canvas::{Canvas, View},
-    chart::{Branch, CARD, Card, Chart, Doubt, Fold, GAP, Gap, ROW, Row, row_left, row_top},
+    chart::{
+        Branch, CARD, Card, Chart, Detail, Doubt, Fold, GAP, Gap, ROW, Row, row_left, row_top,
+    },
     class::class,
     edit::Role,
     editor::What,
     face::Face,
+    journey::Upstream,
     layout::{Link, Node},
     presence::AtWork,
     route::{Page, Route, href},
@@ -147,7 +150,7 @@ fn Drawing() -> impl IntoView {
     });
     // Who was unfolded last. The chart grows around them, or around the centre when data arrives.
     let held = StoredValue::new(None::<Id>);
-    Effect::new(move |before: Option<(Places, bool)>| {
+    Effect::new(move |before: Option<(Places, Detail)>| {
         let (now, gaps) = state.chart.with(|c| {
             let chart = c.as_ref();
             (
@@ -155,12 +158,16 @@ fn Drawing() -> impl IntoView {
                 chart.is_some_and(|c| !c.gaps.is_empty()),
             )
         });
-        let Some((before, had_gaps)) = before else {
-            return (now, gaps);
+        let detail = Detail {
+            gaps,
+            years: state.years.get(),
+        };
+        let Some((before, had)) = before else {
+            return (now, detail);
         };
         let centre = |p: &Places| p.get("").map(|p| p.0);
-        // Places for missing parents push everybody apart, so the opening view is found anew.
-        let grown = gaps != had_gaps && opened.get_value() == Some(view.get_untracked());
+        // Places for missing parents and longer dates push everybody apart, so the opening view is found anew.
+        let grown = detail != had && opened.get_value() == Some(view.get_untracked());
         if centre(&before) == centre(&now) && !grown {
             let hold = |key: &String| Some((before.get(key)?, now.get(key)?));
             let held = held.get_value();
@@ -178,7 +185,7 @@ fn Drawing() -> impl IntoView {
         } else {
             reset();
         }
-        (now, gaps)
+        (now, detail)
     });
     let toggle = move |id: Id| {
         // A row is held by the card it is listed under.
@@ -318,6 +325,7 @@ fn Drawing() -> impl IntoView {
             >
                 {move || state.chart.with(|c| c.as_ref().map(|c| sheet(c, selected)))}
             </div>
+            <Upstream canvas />
             <div class="generations" aria-hidden="true">
                 {move || state.chart.with(|c| c.as_ref().map(|c| generations(c, view)))}
             </div>
@@ -342,6 +350,14 @@ fn Drawing() -> impl IntoView {
                 on:click=move |_| state.gaps.set(Some(!gaps.get_untracked()))
             >
                 <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="6.5" r="3" /><path d="M2.5 16.5c.5-3.5 2.6-5 5.5-5s5 1.5 5.5 5M15 4.5v6M12 7.5h6" /></svg>
+            </button>
+            <button
+                title=word::exact_dates()
+                aria-label=word::exact_dates()
+                aria-pressed=move || (!state.years.get()).to_string()
+                on:click=move |_| state.years.update(|years| *years = !*years)
+            >
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v11h-13zM3.5 9h13M7 3.5v3M13 3.5v3" /></svg>
             </button>
         </div>
             {move || elsewhere(state)}
@@ -452,7 +468,7 @@ fn explain(tip: Tip) -> impl IntoView {
 }
 
 /// The line through a person: their face sits on its beginning, the name above it and the years below.
-fn stem(node: &Node, card: &Card, proven: bool) -> impl IntoView + use<> {
+pub fn stem(node: &Node, card: &Card, proven: bool) -> impl IntoView + use<> {
     view! {
         <path
             class=class(card.line.class(), &[("doubtful", !proven)])
@@ -462,7 +478,7 @@ fn stem(node: &Node, card: &Card, proven: bool) -> impl IntoView + use<> {
     }
 }
 
-fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
+pub fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
     let d = curve(link.from, link.to);
     let why = Why::link(branch.certainty);
     let look = [("doubtful", !branch.proven), ("dashed", why.is_some())];
@@ -489,7 +505,7 @@ fn fold_button(id: Id, name: &str, fold: Fold) -> Option<impl IntoView + use<>> 
     })
 }
 
-fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
+pub fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     let id = card.id;
     let state = expect_context::<State>();
     let title = [card.name.as_str(), card.lifespan.as_str()].join("\n");
@@ -512,7 +528,7 @@ fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView
                 </span>
                 <span class="words" title=title.trim_end().to_owned()>
                     <span class="name">{card.name.clone()}</span>
-                    <span class="dates">{card.years.clone()}</span>
+                    <span class="dates">{card.dates.clone()}</span>
                 </span>
             </a>
             {fold_button(id, &card.name, card.fold)}
@@ -532,7 +548,7 @@ fn row(node: &Node, card: &Card, n: usize, selected: Memo<Option<Id>>) -> impl I
         .parent
         .map(|parent| row_top(n) - row_top(parent) - ROW / 2.0);
     let why = Why::link(row.certainty);
-    let below = [row.relation.as_str(), row.years.as_str()];
+    let below = [row.relation.as_str(), row.dates.as_str()];
     let below = below.into_iter().filter(|s| !s.is_empty());
     view! {
         <div

@@ -11,12 +11,13 @@ use wasm_bindgen::JsCast;
 use crate::{
     api::{self, ChangeEntry, Failure, Presence},
     atlas::Atlas,
-    chart::{Chart, Lines, chart},
+    chart::{Chart, Detail, Lines, chart},
     edit,
     editor::{Open, What},
     gallery::Gallery,
     history::History,
     icon::{Icon, icon},
+    journey::{Journey, Skip},
     language::{Choice, get, switch},
     model,
     panel::Panel,
@@ -35,6 +36,8 @@ use crate::{
 
 /// Where the browser remembers that somebody was editing.
 const EDITING: &str = "pramen.editing";
+/// And that they would rather see years in the tree.
+const YEARS: &str = "pramen.years";
 
 /// Ancestors in a tree that is still being entered.
 const SMALL: usize = 15;
@@ -50,6 +53,8 @@ pub struct State {
     pub unfolded: RwSignal<BTreeSet<Id>>,
     /// Whether the tree shows where parents are missing; a small tree does so unless told otherwise.
     pub gaps: RwSignal<Option<bool>>,
+    /// Whether the tree shows years instead of exact dates.
+    pub years: RwSignal<bool>,
     pub chart: Memo<Option<Chart>>,
     pub lines: Memo<Lines>,
     pub findings: Memo<Vec<Finding>>,
@@ -68,6 +73,12 @@ pub struct State {
     pub open: RwSignal<Option<Open>>,
     /// The page or picture that is looked at closely.
     pub shown: RwSignal<Option<Shown>>,
+    /// On the way from a fact to its page.
+    pub journey: RwSignal<Option<Journey>>,
+    /// Whether somebody would rather be there already.
+    pub hurry: RwSignal<bool>,
+    /// Whether the page they are on the way to has been fetched.
+    pub fetched: RwSignal<bool>,
     /// Whether something was typed into the open form.
     pub typed: RwSignal<bool>,
     /// A story that is not saved yet.
@@ -108,7 +119,8 @@ impl State {
         });
         let unfolded = RwSignal::new(BTreeSet::new());
         let gaps = RwSignal::new(None);
-        let editing = RwSignal::new(remembered().is_some());
+        let years = RwSignal::new(remembers(YEARS));
+        let editing = RwSignal::new(remembers(EDITING));
         let agents = RwSignal::new(Vec::new());
         let concerned = Memo::new(move |_| {
             project.with(|p| {
@@ -124,7 +136,11 @@ impl State {
                 let centre = chosen.or(p.root)?;
                 let small = || p.ancestors(centre).len() < SMALL;
                 let gaps = editing.get() && gaps.get().unwrap_or_else(small);
-                unfolded.with(|unfolded| chart(p, centre, unfolded, gaps))
+                let detail = Detail {
+                    gaps,
+                    years: years.get(),
+                };
+                unfolded.with(|unfolded| chart(p, centre, unfolded, detail))
             })
         });
         Self {
@@ -133,6 +149,7 @@ impl State {
             centre,
             unfolded,
             gaps,
+            years,
             chart,
             lines: Memo::new(move |_| chart.with(|c| Lines::new(c.as_ref()))),
             findings: Memo::new(move |_| {
@@ -147,6 +164,9 @@ impl State {
             editing,
             open: RwSignal::new(None),
             shown: RwSignal::new(None),
+            journey: RwSignal::new(None),
+            hurry: RwSignal::new(false),
+            fetched: RwSignal::new(false),
             typed: RwSignal::new(false),
             draft: RwSignal::new(None),
             failed: RwSignal::new(None),
@@ -390,17 +410,18 @@ fn storage() -> Option<web_sys::Storage> {
     window().local_storage().ok().flatten()
 }
 
-fn remembered() -> Option<String> {
-    storage()?.get_item(EDITING).ok().flatten()
+fn remembers(what: &str) -> bool {
+    let kept = storage().and_then(|s| s.get_item(what).ok().flatten());
+    kept.is_some()
 }
 
 /// A browser that keeps nothing starts with the plain view each time.
-fn remember(editing: bool) {
+fn remember(what: &str, on: bool) {
     let _ = storage().map(|s| {
-        if editing {
-            s.set_item(EDITING, "yes")
+        if on {
+            s.set_item(what, "yes")
         } else {
-            s.remove_item(EDITING)
+            s.remove_item(what)
         }
     });
 }
@@ -497,16 +518,27 @@ pub fn App(
         }
     });
     let _ = window_event_listener(ev::keydown, move |e| {
+        if state.journey.with_untracked(Option::is_some) {
+            if e.key() == "Escape" {
+                state.journey.set(None);
+            } else {
+                state.hurry.set(true);
+            }
+            return;
+        }
         let open = matches!(state.route.get_untracked(), Route::Panel(_));
-        let editing = state.open.with_untracked(Option::is_some);
-        if e.key() == "Escape" && open && !editing && !e.default_prevented() {
+        // Those close first, by themselves.
+        let above = state.open.with_untracked(Option::is_some)
+            || state.shown.with_untracked(Option::is_some);
+        if e.key() == "Escape" && open && !above && !e.default_prevented() {
             state.close_panel();
         }
     });
     Effect::new(move |_| {
         document().set_title(&title(state));
     });
-    Effect::new(move |_| remember(state.editing.get()));
+    Effect::new(move |_| remember(EDITING, state.editing.get()));
+    Effect::new(move |_| remember(YEARS, state.years.get()));
 
     // Another centre is the same chart, so it is not built again.
     // Both take the whole window.
@@ -541,6 +573,7 @@ pub fn App(
                 }}
             </main>
             <Panel />
+            <Skip />
             <Viewer />
         </Show>
         <div class="notice" role="status">

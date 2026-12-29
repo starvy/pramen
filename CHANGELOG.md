@@ -4,6 +4,17 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Follow a fact to its source: a light runs up the family's line to the person, the page of the old book rises where it stops, and the view goes down to the entry, with what it says beside it. A click or a key skips it, and whoever asked their computer for less movement gets to the entry at once.
+
+### Changed
+
+- The tree shows exact dates of birth and death; a switch beside the zoom goes back to years.
+- Pictures are kept by the browser and only drawn again when they changed, which makes the gallery and records faster.
+- The close look at a page has the paper colours of the rest of the app.
+- `pramen serve` opens in the browser at its plain address. The link with a key is there for shared computers, with `pramen serve --key`.
+
 ## [0.1.0] - 2026-12-29
 
 The first release.
