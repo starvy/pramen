@@ -270,6 +270,9 @@ fn find_understands_spelling_years_and_text() {
     assert!(find("lhota", Some(Kind::Source)).starts_with("S1 "));
     assert!(find("wenceslaus", None).starts_with("R1 "));
     assert!(find("Dvořák", None).starts_with("nothing found"));
+    // Only the birth is known, so they may have lived until about 1878.
+    assert!(find("Novák 1830", Some(Kind::Person)).starts_with("P1 "));
+    assert!(find("Novák 1880", Some(Kind::Person)).starts_with("nothing found"));
 }
 
 #[test]

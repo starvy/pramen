@@ -1,7 +1,10 @@
 //! Search over a project in memory: names by sound, everything else by text.
 
+use std::ops::RangeInclusive;
+
 use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Project,
+    check::MAX_AGE,
     model::ClaimKind,
     name::{fold, key},
 };
@@ -9,7 +12,8 @@ use serde_json::Value;
 
 /// Ids matching every word of the query, best first.
 ///
-/// A four-digit number matches a person alive in that year. Other words match a name in any spelling, or
+/// A four-digit number matches a person alive in that year, or perhaps alive if their birth or death is
+/// not known. Other words match a name in any spelling, or
 /// text without regard to case and accents.
 pub fn find(project: &Project, query: &str, kind: Option<Kind>) -> Vec<Id> {
     let words: Vec<Word> = query.split_whitespace().map(Word::new).collect();
@@ -53,12 +57,11 @@ impl Word {
             .any(|n| !self.key.is_empty() && key(n) == self.key)
         {
             Some(3)
-        } else if self.year.is_some_and(|y| {
-            text.years
-                .is_some_and(|(from, to)| (from..=to).contains(&y))
-        }) {
+        } else if self.year.is_some_and(|y| text.known.contains(&y)) {
             Some(2)
-        } else if text.body.contains(&self.folded) {
+        } else if self.year.is_some_and(|y| text.possible.contains(&y))
+            || text.body.contains(&self.folded)
+        {
             Some(1)
         } else {
             None
@@ -69,7 +72,10 @@ impl Word {
 struct Text {
     /// Single words of a person's names.
     names: Vec<String>,
-    years: Option<(i32, i32)>,
+    /// Years in which a person certainly lived.
+    known: RangeInclusive<i32>,
+    /// The same if the other end of the life is not known.
+    possible: RangeInclusive<i32>,
     body: String,
 }
 
@@ -77,7 +83,7 @@ impl Text {
     fn of(project: &Project, id: Id, entity: &Entity) -> Self {
         let mut body = String::new();
         collect_strings(&entity.to_json(), &mut body);
-        let (names, years) = match entity {
+        let (names, born, died) = match entity {
             Entity::Person(p) => {
                 let claims = project.claims_about(id).into_iter();
                 let other = claims.filter(|(_, c)| c.kind == ClaimKind::Name);
@@ -90,11 +96,23 @@ impl Text {
                     .collect();
                 let born = project.born(id).map(HistoricalDate::year);
                 let died = project.died(id).map(HistoricalDate::year);
-                (words, born.or(died).zip(died.or(born)))
+                (words, born, died)
             }
-            _ => (Vec::new(), None),
+            _ => (Vec::new(), None, None),
         };
-        Self { names, years, body }
+        #[allow(clippy::reversed_empty_ranges)] // no year at all
+        let (known, possible) = match (born, died) {
+            (Some(born), Some(died)) => (born..=died, born..=died),
+            (Some(born), None) => (born..=born, born..=born + MAX_AGE),
+            (None, Some(died)) => (died..=died, died - MAX_AGE..=died),
+            (None, None) => (1..=0, 1..=0),
+        };
+        Self {
+            names,
+            known,
+            possible,
+            body,
+        }
     }
 }
 

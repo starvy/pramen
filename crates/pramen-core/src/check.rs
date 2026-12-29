@@ -37,7 +37,7 @@ pub struct Finding {
     pub message: String,
 }
 
-const MAX_AGE: i32 = 105;
+pub const MAX_AGE: i32 = 105;
 const PARENT_MIN_AGE: i32 = 14;
 const MOTHER_MAX_AGE: i32 = 50;
 const FATHER_MAX_AGE: i32 = 75;
