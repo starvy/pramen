@@ -63,17 +63,25 @@ pub fn or_form(
 
 /// Opens a form. Gone while one is open, so there is one thing to do at a time.
 #[component]
-pub fn EditButton(on: Id, what: What, label: String) -> impl IntoView {
+pub fn EditButton(
+    on: Id,
+    what: What,
+    label: String,
+    /// With a word beside the pencil, for a row of buttons.
+    #[prop(optional)]
+    worded: bool,
+) -> impl IntoView {
     let state = expect_context::<State>();
     view! {
         <button
-            class="edit"
+            class=if worded { "plain-button" } else { "edit" }
             hidden=move || state.is_closed()
             title=label.clone()
             aria-label=label
             on:click=move |_| state.open_form(on, what)
         >
             {icon(Icon::Pencil)}
+            {worded.then(word::edit)}
         </button>
     }
 }

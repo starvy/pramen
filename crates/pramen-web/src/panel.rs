@@ -13,6 +13,7 @@ use crate::{
         AddButton, DeleteForm, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm,
         What, or_form,
     },
+    face::{Face, portrait},
     icon::{Icon, icon},
     model::{
         self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, Sight,
@@ -21,7 +22,7 @@ use crate::{
     pictures::{FileForm, MarksForm, Uploader, place_of},
     questions::QuestionForm,
     record::{
-        Audience, Badge, Citation, Files, Links, Lookups, PersonLink, PlaceName, RecordBody,
+        Audience, Badge, Citation, Files, Links, Lookups, Mark, PersonLink, PlaceName, RecordBody,
         RecordList, prose,
     },
     research::{RecordForm, SourceForm},
@@ -127,15 +128,27 @@ fn follow<T: Clone + PartialEq + Send + Sync + 'static>(
     .into_any()
 }
 
-/// Name, dates and what else belongs at the top.
-fn heading(over: impl IntoView, title: String, under: impl IntoView) -> impl IntoView {
+/// What kind of thing it is, its name, dates and what else belongs at the top, and what can be done with it.
+fn heading(
+    over: String,
+    title: String,
+    under: impl IntoView,
+    actions: impl IntoView,
+) -> impl IntoView {
     view! {
         <header>
-            {over}
+            {line("over", over)}
             <h1>{title}</h1>
             {under}
+            <div class="actions">{actions}</div>
         </header>
     }
+}
+
+fn variants(list: &[String]) -> Option<impl IntoView + use<>> {
+    (!list.is_empty()).then(|| {
+        view! { <p class="variants">{word::also_written()}" "<em>{list.join(", ")}</em></p> }
+    })
 }
 
 fn line(class: &'static str, body: String) -> Option<impl IntoView> {
@@ -161,20 +174,39 @@ fn adding(
 fn person_heading(state: State, p: &PersonView) -> AnyView {
     let id = p.person.id;
     let p = p.clone();
+    let face = move || view! { <Face person=id line=p.person.line side=240 /> };
+    // Their portrait leads to the whole photograph.
+    let picture = Memo::new(move |_| {
+        state.with(|project| {
+            let file = portrait(project, id)?;
+            Some((file, project.file(file)?.title.clone()))
+        })
+    });
     let under = view! {
         {line("lifespan", p.person.dates)}
         {line("relation", p.relation)}
         <Audience of=p.audience />
-        {(!p.variants.is_empty()).then(|| view! {
-            <p class="variants">{word::also_written()}" "<em>{p.variants.join(", ")}</em></p>
-        })}
-        {note(p.note)}
-        {move || (state.chart.with(|c| c.as_ref().map(|c| c.centre)) != Some(id)).then(|| view! {
-            <p class="act"><a href=Page::Tree(Some(id)).href()>{word::centre()}</a></p>
-        })}
+        {variants(&p.variants)}
     };
-    let edit = view! { <EditButton on=id what=What::Entry label=text::edit(&p.person.name) /> };
-    heading(edit, p.person.name, under).into_any()
+    let actions = view! {
+        {move || (state.chart.with(|c| c.as_ref().map(|c| c.centre)) != Some(id)).then(|| view! {
+            <a class="plain-button" href=Page::Tree(Some(id)).href()>{word::centre()}</a>
+        })}
+        <EditButton on=id what=What::Entry label=text::edit(&p.person.name) worded=true />
+    };
+    view! {
+        <div class="headed">
+            {move || match picture.get() {
+                Some((file, title)) => view! {
+                    <a class="portrait" href=href(file) title=title.clone() aria-label=title>{face()}</a>
+                }.into_any(),
+                None => view! { <span class="portrait">{face()}</span> }.into_any(),
+            }}
+            {heading(String::new(), p.person.name, under, actions)}
+        </div>
+        {note(p.note)}
+    }
+    .into_any()
 }
 
 /// The relatives that can be added, and the form for one of them.
@@ -222,8 +254,14 @@ fn rare(state: State, id: Id) -> impl IntoView {
 
 fn person_view(state: State, p: PersonView) -> impl IntoView {
     let nothing = p.life.is_empty() && p.work.is_empty();
-    let bare = p.photos.is_empty();
     let id = p.person.id;
+    // One photograph that is the portrait already is not shown twice.
+    let photos: Vec<Id> = p.photos.iter().map(|f| f.id).collect();
+    let bare = Memo::new(move |_| match photos.as_slice() {
+        [] => true,
+        [only] => state.with(|project| portrait(project, id)) == Some(*only),
+        _ => false,
+    });
     let shown = p.clone();
     let claim = move |c: ClaimView| claim(state, id, c);
     view! {
@@ -242,6 +280,13 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                     <ul>{p.findings.into_iter().map(|f| view! { <li>{f}</li> }).collect_view()}</ul>
                 </section>
             })}
+            <section class="photos" hidden=move || bare.get() && !state.editing.get()>
+                <h2 class="hidden">{word::photos()}</h2>
+                {(!p.photos.is_empty()).then(|| view! {
+                    <div class="strip" hidden=bare><Files files=p.photos /></div>
+                })}
+                <Show when=move || state.editing.get()><Uploader person=id /></Show>
+            </section>
             {nothing.then(|| view! { <p class="gone">{word::nothing_known()}</p> })}
             {claims(word::life(), p.life, claim)}
             {claims(word::work_and_places(), p.work, claim)}
@@ -260,11 +305,6 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                 {partners(state, id, p.partners)}
                 {children(state, id, p.children)}
                 {add_relatives(state, id)}
-            </section>
-            <section hidden=move || bare && !state.editing.get()>
-                <h2>{word::photos()}</h2>
-                {(!p.photos.is_empty()).then(|| view! { <Files files=p.photos /> })}
-                <Show when=move || state.editing.get()><Uploader person=id /></Show>
             </section>
             {(!p.stories.is_empty()).then(|| view! {
                 <section><h2>{word::stories()}</h2><Links links=p.stories /></section>
@@ -296,7 +336,7 @@ fn claims<V: IntoView + 'static>(
         view! {
             <section>
                 <h2>{heading}</h2>
-                <ul class="claims">{list.into_iter().map(claim).collect_view()}</ul>
+                <ul class="claims life">{list.into_iter().map(claim).collect_view()}</ul>
             </section>
         }
     })
@@ -336,7 +376,8 @@ fn statement(c: &ClaimView) -> impl IntoView + use<> {
 /// A fact, or the form to correct it.
 fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
     let id = c.id;
-    let refuted = c.certainty == Certainty::Refuted;
+    let certainty = c.certainty;
+    let refuted = certainty == Certainty::Refuted;
     let shown = move || {
         let c = c.clone();
         let form = move || view! { <RecordForm record=None person=Some(on) fact=Some(id) /> };
@@ -347,7 +388,7 @@ fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
         .into_any()
     };
     view! {
-        <li class="claim" class:refuted=refuted>
+        <li class=format!("claim is-{}", certainty.as_str()) class:refuted=refuted>
             {or_form(
                 state,
                 on,
@@ -360,32 +401,59 @@ fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
     }
 }
 
-fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
-    let refuted = c.certainty == Certainty::Refuted;
-    let is_parent = c.kind == pramen_core::model::ClaimKind::Parent;
-    let bare = c.records.is_empty();
-    let edit = format!("{}: {}", word::edit(), text::claim(c.kind));
-    let prove = text::add_record_for(text::claim(c.kind));
-    let id = c.id;
+/// The one remark about how well a fact is known; none where it is certain and a record says so.
+///
+/// Without a record nothing is more than probable, so "no record yet" says that too. The mark before it still
+/// shows how sure it is, and somebody who edits can add the record there.
+fn sign(state: State, on: Id, c: &ClaimView) -> AnyView {
+    let (id, kind, certainty) = (c.id, c.kind, c.certainty);
+    if !c.records.is_empty() || certainty == Certainty::Refuted {
+        return (certainty != Certainty::Certain)
+            .then(|| view! { <Badge certainty /> })
+            .into_any();
+    }
+    let words = move || {
+        if certainty == Certainty::Possible && state.is_closed() {
+            text::certainty(certainty)
+        } else {
+            word::no_record()
+        }
+    };
+    let help = format!(
+        "{}: {}. {}",
+        text::certainty(certainty),
+        text::certainty_help(certainty).trim_end_matches('.'),
+        word::no_record_help()
+    );
     view! {
-            {(!is_parent).then(|| view! { <span class="what">{text::claim(c.kind)}</span> })}
+        <button
+            class=format!("unproven badge is-{}", certainty.as_str())
+            title=help
+            aria-label=move || if state.is_closed() {
+                format!("{}, {}", text::certainty(certainty), word::no_record())
+            } else {
+                text::add_record_for(text::claim(kind))
+            }
+            disabled=move || state.is_closed()
+            on:click=move |_| state.open_form(on, What::NewRecord(Some(id)))
+        >
+            <Mark certainty />
+            {words}
+        </button>
+    }
+    .into_any()
+}
+
+fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
+    let is_parent = c.kind == pramen_core::model::ClaimKind::Parent;
+    let edit = format!("{}: {}", word::edit(), text::claim(c.kind));
+    view! {
             <div>
+                {(!is_parent).then(|| view! { <span class="what">{text::claim(c.kind)}</span> })}
                 <p class="statement">
                     <span class="said">{statement(&c)}</span>
                     " "
-                    <Badge certainty=c.certainty />
-                    " "
-                    {(bare && !refuted).then(|| view! {
-                        <button
-                            class="unproven"
-                            title=word::no_record_help()
-                            aria-label=prove
-                            disabled=move || state.is_closed()
-                            on:click=move |_| state.open_form(on, What::NewRecord(Some(id)))
-                        >
-                            {word::no_record()}
-                        </button>
-                    })}
+                    {sign(state, on, &c)}
                     " "
                     <Audience of=c.audience />
                 </p>
@@ -483,9 +551,8 @@ fn record_view(state: State, record: model::RecordView, users: Vec<Relative>) ->
 }
 
 fn record_entry(record: model::RecordView, users: Vec<Relative>) -> impl IntoView {
-    let over = view! {
-        <EditButton on=record.id what=What::Entry label=text::edit(&record.title) />
-        <p class="over">{text::record(record.kind)}</p>
+    let edit = view! {
+        <EditButton on=record.id what=What::Entry label=text::edit(&record.title) worded=true />
     };
     let written = (!record.date_text.is_empty()).then(|| text::as_written(&record.date_text));
     let date: Vec<String> = record
@@ -499,7 +566,7 @@ fn record_entry(record: model::RecordView, users: Vec<Relative>) -> impl IntoVie
         <Audience of=record.audience.clone() />
     };
     view! {
-        {heading(over, record.title.clone(), under)}
+        {heading(text::record(record.kind).to_owned(), record.title.clone(), under, edit)}
         <RecordBody record whole=true />
         {relatives(word::concerns(), users)}
     }
@@ -527,21 +594,22 @@ fn source_heading(s: SourceView) -> impl IntoView {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(", ");
-    let over = view! {
-        <EditButton on=s.source.id what=What::Entry label=text::edit(&s.source.title) />
-        <p class="over">{text::quality(s.source.quality)}</p>
-    };
     let under = view! {
         {line("lifespan", s.date.map(text::date).unwrap_or_default())}
         {line("relation", place)}
         {places(s.places)}
-        {note(s.note)}
-        {(!s.rights.is_empty()).then(|| view! { <p class="note">{word::rights()}": "{s.rights}</p> })}
-        {crate::markdown::is_web(&s.source.url).then(|| view! {
-            <p class="act"><a href=s.source.url target="_blank" rel="noreferrer noopener">{word::open_source()}</a></p>
-        })}
     };
-    heading(over, s.source.title, under)
+    let actions = view! {
+        {crate::markdown::is_web(&s.source.url).then(|| view! {
+            <a class="plain-button" href=s.source.url target="_blank" rel="noreferrer noopener">{word::open_source()}</a>
+        })}
+        <EditButton on=s.source.id what=What::Entry label=text::edit(&s.source.title) worded=true />
+    };
+    view! {
+        {heading(text::quality(s.source.quality).to_owned(), s.source.title, under, actions)}
+        {note(s.note)}
+        {(!s.rights.is_empty()).then(|| view! { <p class="note soft">{word::rights()}": "{s.rights}</p> })}
+    }
 }
 
 /// Places in one line.
@@ -565,20 +633,18 @@ fn place_view(id: Id, p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
     };
     let under = view! {
         {places(p.around)}
-        {(!p.variants.is_empty()).then(|| view! {
-            <p class="variants">{word::also_written()}" "<em>{p.variants.join(", ")}</em></p>
-        })}
-        {note(p.note)}
-        {at.map(|[latitude, longitude]| {
-            let url = format!("https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}#map=13/{latitude}/{longitude}");
-            view! {
-                <p class="act"><a href=url target="_blank" rel="noreferrer noopener">{word::on_map()}</a></p>
-            }
-        })}
+        {variants(&p.variants)}
     };
+    let on_map = at.map(|[latitude, longitude]| {
+        let url = format!("https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}#map=13/{latitude}/{longitude}");
+        view! {
+            <a class="plain-button" href=url target="_blank" rel="noreferrer noopener">{word::on_map()}</a>
+        }
+    });
     view! {
         <article class=format!("entry {}", Line::Outside.class())>
-            {heading(view! { <p class="over">{kind}</p> }, p.name, under)}
+            {heading(kind, p.name, under, on_map)}
+            {note(p.note)}
             <Suggested on=id />
             {(!p.inside.is_empty()).then(|| view! {
                 <section>
@@ -613,8 +679,10 @@ fn file_heading(f: &FileView) -> AnyView {
         <Audience of=f.audience.clone() />
     };
     let title = f.card.title.clone();
-    let edit = view! { <EditButton on=f.card.id what=What::Entry label=text::edit(&title) /> };
-    heading(edit, title, under).into_any()
+    let edit = view! {
+        <EditButton on=f.card.id what=What::Entry label=text::edit(&title) worded=true />
+    };
+    heading(String::new(), title, under, edit).into_any()
 }
 
 /// The picture with the people on it, each a link in its box.
@@ -654,7 +722,8 @@ fn file_view(state: State, f: FileView) -> impl IntoView {
         or_form(state, id, What::Marks, move || marked(&picture), form).into_any()
     } else {
         let url = model::file_url(id);
-        view! { <p><a href=url download="">{word::open_file()}</a></p> }.into_any()
+        view! { <p><a class="plain-button" href=url download="">{word::open_file()}</a></p> }
+            .into_any()
     };
     let form = move || view! { <FileForm id /> }.into_any();
     let people = f.people.into_iter().map(|(person, _)| person).collect();

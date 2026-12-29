@@ -12,6 +12,7 @@ use crate::{
     app::State,
     editor::{What, or_form},
     face::Face,
+    icon::{Icon, icon},
     markdown::is_web,
     model::{
         FileCard, Link, LookupView, Named, PartView, PlaceLink, Prose, RecordView, Relative, Sight,
@@ -26,7 +27,7 @@ use crate::{
 
 /// Small mark that says how sure a claim is: filled, half, empty or crossed.
 #[component]
-pub fn Badge(certainty: Certainty) -> impl IntoView {
+pub fn Mark(certainty: Certainty) -> impl IntoView {
     let shape = match certainty {
         Certainty::Certain => {
             view! { <circle cx="8" cy="8" r="6" fill="currentColor" /> }.into_any()
@@ -38,11 +39,19 @@ pub fn Badge(certainty: Certainty) -> impl IntoView {
         Certainty::Refuted => view! { <path d="M5 5l6 6M11 5l-6 6" /> }.into_any(),
     };
     view! {
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" />
+            {shape}
+        </svg>
+    }
+}
+
+/// The mark with its word.
+#[component]
+pub fn Badge(certainty: Certainty) -> impl IntoView {
+    view! {
         <span class=format!("badge is-{}", certainty.as_str()) title=text::certainty_help(certainty)>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="6" />
-                {shape}
-            </svg>
+            <Mark certainty />
             {text::certainty(certainty)}
         </span>
     }
@@ -113,6 +122,21 @@ pub fn Picture(src: String, alt: String) -> impl IntoView {
         >
             <img src=src.clone() alt=alt.clone() loading="lazy" on:error=move |_| missing.set(true) />
         </Show>
+    }
+}
+
+/// A glimpse of the page beside the title of a record, or a sheet of paper if there is no image.
+#[component]
+fn Thumb(of: Option<String>) -> impl IntoView {
+    let missing = RwSignal::new(of.is_none());
+    view! {
+        <span class="thumb" aria-hidden="true">
+            {move || if missing.get() {
+                icon(Icon::Text).into_any()
+            } else {
+                view! { <img src=of.clone() alt="" loading="lazy" on:error=move |_| missing.set(true) /> }.into_any()
+            }}
+        </span>
     }
 }
 
@@ -219,10 +243,12 @@ fn named(people: Vec<Named>) -> Option<impl IntoView> {
                 <ul class="named">
                     {people.into_iter().map(|p| view! {
                         <li>
-                            <span class="as-written">{p.name}</span>
                             {(!p.role.is_empty()).then(|| view! { <span class="role">{text::role_in_record(&p.role)}</span> })}
+                            <div>
+                                <span class="as-written">{p.name}</span>
+                                {(!p.detail.is_empty()).then(|| view! { <span class="detail">{p.detail}</span> })}
+                            </div>
                             {p.person.map(|person| view! { <PersonLink person /> })}
-                            {(!p.detail.is_empty()).then(|| view! { <span class="detail">{p.detail}</span> })}
                         </li>
                     }).collect_view()}
                 </ul>
@@ -265,20 +291,20 @@ fn differently(record: Id, unsettled: Unsettled, whole: bool) -> impl IntoView {
     }
 }
 
-/// What a record says: in plain words, word for word, and translated.
+/// What a record says: word for word, in plain words, and translated.
 pub fn words(r: &RecordView) -> impl IntoView + use<> {
     let translations = r.translations.iter().map(|(code, body)| {
         let heading = text::translation(code);
         passage(heading, "translated", code.clone(), as_written(body))
     });
     view! {
-        {passage(word::summary().into(), "plain", String::new(), r.summary.clone())}
         {passage(
             text::in_language(word::transcription(), &r.language),
             "original",
             r.language.clone(),
             as_written(&r.transcription),
         )}
+        {passage(word::summary().into(), "plain", String::new(), r.summary.clone())}
         {translations.collect_view()}
     }
 }
@@ -322,6 +348,7 @@ pub fn RecordList(records: Vec<RecordView>) -> impl IntoView {
                         <li>
                             <details>
                                 <summary>
+                                    <Thumb of=r.parts.first().map(|p| sized(&p.image, 160)) />
                                     <span class="kind">{text::record(r.kind)}</span>
                                     <span class="title">{r.title.clone()}</span>
                                     <Audience of=r.audience.clone() />
