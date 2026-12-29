@@ -5,6 +5,7 @@ Made by `pramen site new`. It needs [Node](https://nodejs.org) 22.23 or newer an
 ```sh
 npm ci
 npm run dev       # look at it while you change it
+npm run check     # finds mistakes in the template
 npm run build     # the finished website, in dist
 ```
 

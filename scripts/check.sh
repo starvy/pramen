@@ -22,6 +22,12 @@ else
     skipped+=("web build: install trunk 0.22, see https://trunkrs.dev")
 fi
 
+if [[ $(node --version 2>/dev/null) =~ ^v(2[4-9]|[3-9][0-9])\. ]]; then
+    step scripts/check-site.sh
+else
+    skipped+=("website template: install Node 24")
+fi
+
 if command -v cargo-deny >/dev/null; then
     step cargo deny check
 else
