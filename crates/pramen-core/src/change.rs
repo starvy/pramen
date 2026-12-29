@@ -58,11 +58,17 @@ pub enum Op {
     },
     Delete {
         id: String,
+        /// Fail if the entity is no longer at this revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rev: Option<u32>,
     },
     /// Two entries turned out to be one person or place: everything about `id` moves to `into`.
     Merge {
         id: String,
         into: String,
+        /// Fail if the entity is no longer at this revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rev: Option<u32>,
     },
 }
 
@@ -133,6 +139,20 @@ pub enum ChangeError {
     Op { index: usize, message: String },
     #[error("{id}: {message}")]
     Entity { id: Id, message: String },
+}
+
+impl ChangeError {
+    /// The error in terms of the whole batch, if it came from operations at these `positions` of it.
+    #[must_use]
+    pub fn in_batch(self, positions: &[usize]) -> Self {
+        match self {
+            Self::Op { index, message } => Self::Op {
+                index: positions.get(index).copied().unwrap_or(index),
+                message,
+            },
+            Self::Entity { .. } => self,
+        }
+    }
 }
 
 /// What a batch did to a project in memory.
@@ -341,27 +361,34 @@ impl Batch<'_> {
             Op::Update { id, set, add, rev } => {
                 let id = resolve_id(id, &self.handles)?;
                 let mut body = current(self.project, id)?;
-                let actual = self.project.revision(id);
-                if let Some(expected) = rev.filter(|expected| *expected != actual) {
-                    return Err(format!(
-                        "{id} is at revision {actual}, not {expected}: somebody changed it. Read it again"
-                    ));
-                }
+                self.at_revision(id, *rev)?;
                 let set = resolve(Value::Object(set.clone()), &self.handles)?;
                 let add = resolve(Value::Object(add.clone()), &self.handles)?;
                 patch(&mut body, set, add)?;
                 self.put(id, Some(body))
             }
-            Op::Delete { id } => {
+            Op::Delete { id, rev } => {
                 let id = resolve_id(id, &self.handles)?;
                 current(self.project, id)?;
+                self.at_revision(id, *rev)?;
                 self.put(id, None)
             }
-            Op::Merge { id, into } => {
+            Op::Merge { id, into, rev } => {
                 let id = resolve_id(id, &self.handles)?;
                 let into = resolve_id(into, &self.handles)?;
+                self.at_revision(id, *rev)?;
                 self.merge(id, into)
             }
+        }
+    }
+
+    fn at_revision(&self, id: Id, expected: Option<u32>) -> Result<(), String> {
+        let actual = self.project.revision(id);
+        match expected.filter(|expected| *expected != actual) {
+            Some(expected) => Err(format!(
+                "{id} is at revision {actual}, not {expected}: somebody changed it. Read it again"
+            )),
+            None => Ok(()),
         }
     }
 
@@ -568,8 +595,10 @@ pub fn publishes(op: &Op) -> bool {
 /// Splits a batch by an agent into what it may do and what it can only suggest, because a person wrote or
 /// corrected it or has to decide it. Adding to a list takes nothing away and is allowed, except to those
 /// who may see it.
-pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
-    ops.into_iter().partition(|op| {
+///
+/// Each part comes with the positions its operations had in the batch, for [`ChangeError::in_batch`].
+pub fn split(project: &Project, ops: Vec<Op>) -> [(Vec<usize>, Vec<Op>); 2] {
+    let (direct, suggested) = ops.into_iter().enumerate().partition(|(_, op)| {
         let id = |text: &str| text.parse::<Id>().ok();
         let fixed = |id: Option<Id>| project.stored(id?).filter(|s| !s.fixed.is_empty());
         match op {
@@ -585,9 +614,9 @@ pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
                         !stored.fixed.contains(k) || body.get(k).unwrap_or(&Value::Null) == v
                     })
             }),
-            Op::Delete { id: text } => fixed(id(text)).is_none(),
+            Op::Delete { id: text, .. } => fixed(id(text)).is_none(),
             // It changes both entities and everything that refers to the first.
-            Op::Merge { id: text, into } => {
+            Op::Merge { id: text, into, .. } => {
                 let from = id(text);
                 let moved = from.into_iter().flat_map(|id| project.referrers(id));
                 [from, id(into)]
@@ -596,7 +625,8 @@ pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
                     .all(|id| fixed(id).is_none())
             }
         }
-    })
+    });
+    [direct, suggested].map(|part: Vec<(usize, Op)>| part.into_iter().unzip())
 }
 
 /// The same operations with real ids instead of refs, tied to the revisions they were made for.
@@ -604,28 +634,39 @@ pub fn pin(
     project: &Project,
     ops: &[Op],
     handles: &BTreeMap<String, Id>,
-) -> Result<Vec<Op>, String> {
+) -> Result<Vec<Op>, ChangeError> {
     let object = |fields: &Map<String, Value>| -> Result<Map<String, Value>, String> {
         match resolve(Value::Object(fields.clone()), handles)? {
             Value::Object(fields) => Ok(fields),
             _ => unreachable!("an object stays an object"),
         }
     };
-    ops.iter()
-        .map(|op| {
-            Ok(match op {
-                Op::Update { id, set, add, .. } => {
-                    let id = resolve_id(id, handles)?;
-                    Op::Update {
-                        id: id.to_string(),
-                        set: object(set)?,
-                        add: object(add)?,
-                        rev: Some(project.revision(id)),
-                    }
-                }
-                other => other.clone(),
-            })
+    let entity = |id: &str| -> Result<(String, Option<u32>), String> {
+        let id = resolve_id(id, handles)?;
+        Ok((id.to_string(), Some(project.revision(id))))
+    };
+    let pinned = |op: &Op| -> Result<Op, String> {
+        Ok(match op {
+            Op::Create { .. } => op.clone(),
+            Op::Update { id, set, add, .. } => {
+                let (id, rev) = entity(id)?;
+                let (set, add) = (object(set)?, object(add)?);
+                Op::Update { id, set, add, rev }
+            }
+            Op::Delete { id, .. } => {
+                let (id, rev) = entity(id)?;
+                Op::Delete { id, rev }
+            }
+            Op::Merge { id, into, .. } => {
+                let (id, rev) = entity(id)?;
+                let (into, _) = entity(into)?;
+                Op::Merge { id, into, rev }
+            }
         })
+    };
+    ops.iter()
+        .enumerate()
+        .map(|(index, op)| pinned(op).map_err(|message| ChangeError::Op { index, message }))
         .collect()
 }
 

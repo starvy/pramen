@@ -540,8 +540,8 @@ pub fn suggestion(s: &Suggestion) -> String {
                 let fields = fields.chain(add.iter().map(|(k, v)| format!("{k} + {v}")));
                 writeln!(out, "  {id}: {}", shorten(&join("; ", fields), 400))
             }
-            Op::Delete { id } => writeln!(out, "  {id}: delete"),
-            Op::Merge { id, into } => writeln!(out, "  {id}: merge into {into}"),
+            Op::Delete { id, .. } => writeln!(out, "  {id}: delete"),
+            Op::Merge { id, into, .. } => writeln!(out, "  {id}: merge into {into}"),
             Op::Create { kind, .. } => writeln!(out, "  new {kind}"),
         };
     }

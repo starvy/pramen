@@ -343,7 +343,7 @@ fn what_a_person_wrote_can_only_be_suggested() {
         {"op": "update", "id": "P2", "set": {"name": "Peter"}}
     ]))
     .unwrap();
-    let (direct, suggested) = split(&f.project, ops);
+    let [(_, direct), (_, suggested)] = split(&f.project, ops);
     assert_eq!((direct.len(), suggested.len()), (2, 2));
 }
 
@@ -368,8 +368,8 @@ fn neither_a_merge_nor_an_addition_changes_what_a_person_wrote() {
         {"op": "update", "id": "P2", "add": {"visible_to": ["cousins"]}}
     ]))
     .unwrap();
-    let (direct, suggested) = split(&f.project, ops);
-    assert_eq!((direct.len(), suggested.len()), (1, 3));
+    let [(direct, _), (suggested, _)] = split(&f.project, ops);
+    assert_eq!((direct, suggested), (vec![0], vec![1, 2, 3]));
 }
 
 #[test]

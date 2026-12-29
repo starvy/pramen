@@ -303,6 +303,44 @@ fn an_agent_only_suggests_to_change_what_a_person_wrote() {
 }
 
 #[test]
+fn a_suggestion_is_about_the_project_as_the_agent_saw_it() {
+    let (_dir, mut engine) = example();
+    let mut by = |kind, batch: Value, dry_run| {
+        engine.set_actor(actor(kind, "x"));
+        engine.apply(&ops(batch), "x", dry_run)
+    };
+    let person = json!({"op": "create", "kind": "person", "data": {"name": "Eva"}});
+    by(ActorKind::Human, json!([person, person]), false).unwrap();
+    let suggestions = json!([
+        {"op": "create", "kind": "person", "ref": "$eva", "data": {"name": "Eva Nováková"}},
+        {"op": "merge", "id": "P3", "into": "$eva"},
+        {"op": "delete", "id": "P4"}
+    ]);
+    let text = by(ActorKind::Agent, suggestions.clone(), true)
+        .unwrap()
+        .text(true);
+    assert!(text.starts_with("dry run"), "{text}");
+    let applied = by(ActorKind::Agent, suggestions, false).unwrap();
+    assert_eq!(applied.suggested, Some((1, 2)));
+
+    // Positions are those in the batch, not in the parts it was split into.
+    for (last, expected) in [("P99", "operation 2"), ("P4", "operation 1")] {
+        let batch = json!([
+            {"op": "delete", "id": "P3"},
+            {"op": "update", "id": if last == "P4" { "P98" } else { "P2" }, "set": {"note": "x"}},
+            {"op": "delete", "id": last}
+        ]);
+        let error = by(ActorKind::Agent, batch, false).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+
+    let note = json!([{"op": "update", "id": "P4", "set": {"note": "A day of work."}}]);
+    by(ActorKind::Human, note, false).unwrap();
+    let error = engine.accept(1, None).unwrap_err().to_string();
+    assert!(error.contains("P4 is at revision 2, not 1"), "{error}");
+}
+
+#[test]
 fn an_agent_cannot_undo_what_a_person_decided() {
     let (_dir, mut engine) = example();
     let mut by = |kind, batch: Value| {

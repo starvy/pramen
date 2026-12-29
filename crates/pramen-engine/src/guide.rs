@@ -23,7 +23,7 @@ Rules of the research:
 pub const APPLY: &str = r#"Create, update or delete entities in one atomic batch. Returns new ids and any contradictions the change causes.
 
 ops: {"op":"create","kind":K,"ref":"$x","data":{...}} | {"op":"update","id":"P1","set":{field:value or null},"add":{list_field:[items]},"rev":n} | {"op":"delete","id":"C2"} | {"op":"merge","id":"P7","into":"P3"} (two people or two places)
-`ref` is optional; "$x" stands for the new id anywhere in the batch, "[$x]" in text. `rev` is optional and protects against overwriting somebody else's edit.
+`ref` is optional; "$x" stands for the new id anywhere in the batch, "[$x]" in text. `rev` is optional, also for delete and merge, and protects against overwriting somebody else's edit.
 
 Fields (* required):
 person: name* given surname sex(male|female|unknown) variants[] living(true|false, only if known) note visible_to[]

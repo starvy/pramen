@@ -237,23 +237,31 @@ impl Engine {
             if let Some(seen) = seen {
                 unchanged(writer.project, ops, seen)?;
             }
-            let (direct, suggested) = if actor.kind == ActorKind::Human {
-                (ops.to_vec(), Vec::new())
+            let [(direct_at, direct), (suggested_at, suggested)] = if actor.kind == ActorKind::Human
+            {
+                [((0..ops.len()).collect(), ops.to_vec()), Default::default()]
             } else {
                 change::split(writer.project, ops.to_vec())
             };
             let by_person = actor.kind == ActorKind::Human;
             let (mut applied, done, mut counters) =
-                run(writer, &actor, reason, &direct, by_person, dry_run)?;
+                run(writer, &actor, reason, &direct, by_person, dry_run).map_err(|error| {
+                    match error {
+                        EngineError::Change(e) => e.in_batch(&direct_at).into(),
+                        other => other,
+                    }
+                })?;
             if !suggested.is_empty() {
-                let pinned = change::pin(writer.project, &suggested, &done.handles)
-                    .map_err(|message| ChangeError::Op { index: 0, message })?;
+                let in_batch = |e: ChangeError| e.in_batch(&suggested_at);
+                let pinned =
+                    change::pin(writer.project, &suggested, &done.handles).map_err(in_batch)?;
                 // Refused now rather than when the person has decided.
                 change::apply(writer.project, &pinned, |kind| {
                     let last = counters.entry(kind).or_default();
                     *last += 1;
                     *last
-                })?
+                })
+                .map_err(in_batch)?
                 .revert(writer.project);
                 let number = if dry_run {
                     0
@@ -330,7 +338,9 @@ impl Engine {
             if let Some(seen) = seen {
                 unchanged(writer.project, &suggestion.ops, seen)?;
                 for op in &mut suggestion.ops {
-                    if let Op::Update { rev, .. } = op {
+                    if let Op::Update { rev, .. } | Op::Delete { rev, .. } | Op::Merge { rev, .. } =
+                        op
+                    {
                         *rev = None;
                     }
                 }
@@ -610,8 +620,8 @@ type Counters = BTreeMap<Kind, u32>;
 fn unchanged(project: &Project, ops: &[Op], seen: &Seen) -> Result<()> {
     let touched = ops.iter().flat_map(|op| match op {
         Op::Create { .. } => vec![],
-        Op::Update { id, .. } | Op::Delete { id } => vec![id],
-        Op::Merge { id, into } => vec![id, into],
+        Op::Update { id, .. } | Op::Delete { id, .. } => vec![id],
+        Op::Merge { id, into, .. } => vec![id, into],
     });
     // Refs of the batch are no ids, and whatever else is none is refused later.
     for id in touched.filter_map(|id| id.parse().ok()) {
@@ -686,7 +696,10 @@ fn mentions(project: &Project, names: &FullNames) -> Vec<Id> {
 
 /// Operations that delete a person or file with everything that is only about it, and the ids that go.
 fn removal(project: &Project, id: Id) -> Result<(Vec<Op>, BTreeSet<Id>)> {
-    let delete = |id: Id| Op::Delete { id: id.to_string() };
+    let delete = |id: Id| Op::Delete {
+        id: id.to_string(),
+        rev: None,
+    };
     let mut ops = vec![delete(id)];
     let mut gone = BTreeSet::from([id]);
     for from in project.referrers(id) {
@@ -733,9 +746,9 @@ fn removal(project: &Project, id: Id) -> Result<(Vec<Op>, BTreeSet<Id>)> {
 impl Applied {
     pub fn text(&self, dry_run: bool) -> String {
         let mut out = match self.number {
-            None if self.suggested.is_some() && self.created.is_empty() => String::new(),
             Some(n) => format!("applied as #{n}\n"),
             None if dry_run => "dry run, nothing stored; ids are provisional\n".to_owned(),
+            None if self.suggested.is_some() => String::new(),
             None => "no effect: everything already had these values\n".to_owned(),
         };
         let mut list = |label: &str, items: Vec<String>| {
