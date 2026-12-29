@@ -10,6 +10,7 @@ mod atlas;
 mod canvas;
 mod chapters;
 mod chart;
+mod class;
 mod dates;
 mod diff;
 mod edit;

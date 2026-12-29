@@ -1,5 +1,6 @@
 {
   "name": "pramen",
+  "description": "Genealogy for AI agents: research a family tree in old records",
   "owner": { "name": "starvy" },
   "plugins": [
     {

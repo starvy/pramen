@@ -11,6 +11,7 @@ use crate::{
     app::State,
     canvas::{Canvas, View},
     chart::{Branch, CARD, Card, Chart, Doubt, Fold, GAP, Gap, ROW, Row, row_left, row_top},
+    class::class,
     edit::Role,
     editor::What,
     face::Face,
@@ -459,12 +460,10 @@ fn explain(tip: Tip) -> impl IntoView {
 fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
     let d = elbow(link.from, link.to);
     let why = Why::link(branch.certainty);
-    let class = branch.line.class();
+    let look = [("doubtful", !branch.proven), ("dashed", why.is_some())];
     view! {
         <path
-            class=class
-            class:doubtful=!branch.proven
-            class:dashed=why.is_some()
+            class=class(branch.line.class(), &look)
             stroke-width=pen(link.parent.len())
             d=d.clone()
         />
@@ -489,11 +488,14 @@ fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView
     let id = card.id;
     let state = expect_context::<State>();
     let title = [card.name.as_str(), card.lifespan.as_str()].join("\n");
+    let line = card.line;
     view! {
         <div
-            class=format!("card {}", card.line.class())
-            class:arrived=state.arrived.with_untracked(|a| a.contains(&id))
-            class:concerned=move || state.concerned.with(|c| c.contains(&id))
+            class=move || {
+                let arrived = state.arrived.with_untracked(|a| a.contains(&id));
+                let concerned = state.concerned.with(|c| c.contains(&id));
+                class("card", &[(line.class(), true), ("arrived", arrived), ("concerned", concerned)])
+            }
             style=format!("left:{:.1}px;top:{:.1}px;width:{:.1}px", node.x, node.y, node.width)
         >
             // Under the card in the page too, so that the card's shadow falls on it.
@@ -502,7 +504,7 @@ fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView
             })}
             <a href=href(id) aria-current=move || (selected.get() == Some(id)).then_some("true")>
                 <span class="ring" class:dashed=card.doubt.is_some() data-why=card.doubt.map(|d| Why::Card(d).name())>
-                    <Face person=id line=card.line />
+                    <Face person=id line />
                 </span>
                 <span class="words" title=title.trim_end().to_owned()>
                     <span class="name">{card.name.clone()}</span>
@@ -519,6 +521,7 @@ fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView
 fn row(node: &Node, card: &Card, n: usize, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     let row: &Row = &card.rows[n];
     let id = row.id;
+    let line = row.line;
     let state = expect_context::<State>();
     let left = row_left(row.depth);
     let arm = row
@@ -529,9 +532,11 @@ fn row(node: &Node, card: &Card, n: usize, selected: Memo<Option<Id>>) -> impl I
     let below = below.into_iter().filter(|s| !s.is_empty());
     view! {
         <div
-            class=format!("row {}", row.line.class())
-            class:arrived=state.arrived.with_untracked(|a| a.contains(&id))
-            class:concerned=move || state.concerned.with(|c| c.contains(&id))
+            class=move || {
+                let arrived = state.arrived.with_untracked(|a| a.contains(&id));
+                let concerned = state.concerned.with(|c| c.contains(&id));
+                class("row", &[(line.class(), true), ("arrived", arrived), ("concerned", concerned)])
+            }
             style=format!(
                 "left:{:.1}px;top:{:.1}px;width:{:.1}px;height:{ROW}px",
                 node.x + left,
@@ -542,7 +547,7 @@ fn row(node: &Node, card: &Card, n: usize, selected: Memo<Option<Id>>) -> impl I
             {arm.map(|arm| view! { <i class="arm" style=format!("height:{arm:.1}px")></i> })}
             <a href=href(id) aria-current=move || (selected.get() == Some(id)).then_some("true")>
                 <span class="ring" class:dashed=why.is_some() data-why=why.map(Why::name)>
-                    <Face person=id line=row.line side=64 />
+                    <Face person=id line side=64 />
                 </span>
                 <span class="words">
                     <span class="name" title=row.name.clone()>{row.name.clone()}</span>

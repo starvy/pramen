@@ -8,6 +8,7 @@ use pramen_core::{Id, Kind, model::Certainty};
 use crate::{
     app::State,
     chart::Line,
+    class::class,
     edit::Role,
     editor::{
         AddButton, DeleteForm, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm,
@@ -396,7 +397,7 @@ fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
         .into_any()
     };
     view! {
-        <li class=format!("claim is-{}", certainty.as_str()) class:refuted=refuted>
+        <li class=class("claim", &[(&format!("is-{}", certainty.as_str()), true), ("refuted", refuted)])>
             {or_form(
                 state,
                 on,

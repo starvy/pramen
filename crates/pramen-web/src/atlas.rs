@@ -9,6 +9,7 @@ use crate::{
     api,
     app::State,
     canvas::{Canvas, View},
+    class::class,
     face::Face,
     icon::{Icon, icon},
     model,
@@ -404,9 +405,10 @@ fn trails(scene: &Arc<Scene>, player: Player) -> impl IntoView + use<> {
         let trail = Memo::new(move |_| scene.trail(&m, player.now.get()));
         view! {
             <path
-                class=ink
-                class:open=move || trail.with(|t| t.as_ref().is_some_and(|(_, there)| !there))
-                class:old=move || { player.now.get() > by + 25.0 }
+                class=move || {
+                    let open = trail.with(|t| t.as_ref().is_some_and(|(_, there)| !there));
+                    class(ink.unwrap_or_default(), &[("open", open), ("old", player.now.get() > by + 25.0)])
+                }
                 d=move || trail.with(|t| t.as_ref().map(|(d, _)| d.clone()).unwrap_or_default())
             />
         }
@@ -444,7 +446,7 @@ fn spots(scene: &Scene, there: Memo<Year>, named: Memo<Names>) -> impl IntoView 
 /// People as dots. Each keeps their own, which glides from one village to the next.
 fn walkers(scene: &Arc<Scene>, there: Memo<Year>) -> impl IntoView + use<> {
     let dots = scene.people.iter().rev().map(|walker| {
-        let id = walker.id;
+        let (id, ink) = (walker.id, walker.line.class());
         let standing = Memo::new(move |_| there.with(|year| year.standing.get(&id).copied()));
         let places = Arc::clone(scene);
         // Who is not there yet, or no longer, fades where they last stood.
@@ -458,8 +460,7 @@ fn walkers(scene: &Arc<Scene>, there: Memo<Year>) -> impl IntoView + use<> {
         });
         view! {
             <g
-                class=format!("walker {}", walker.line.class())
-                class:off=move || standing.get().is_none()
+                class=move || class("walker", &[(ink, true), ("off", standing.get().is_none())])
                 style=move || { let (x, y) = last.get(); format!("transform:translate({x:.2}px,{y:.2}px)") }
             >
                 <g class="fix">

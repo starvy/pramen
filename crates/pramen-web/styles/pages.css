@@ -18,6 +18,7 @@
 .cover img { width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
 .cover .face { width: 8.5rem; height: 8.5rem; box-shadow: 0 0 0 4px var(--card), var(--lifted); }
 .cover .face + .face { margin-left: -1.1rem; }
+@media (max-width: 30rem) { .cover .face { width: 6.5rem; height: 6.5rem; } }
 .cover .initial { font: 400 6.5rem/1 var(--serif); color: color-mix(in oklab, var(--edge) 70%, transparent); }
 .story-card h2 { padding: 1.1rem 1.35rem 0; font: 600 1.3125rem/1.25 var(--serif); }
 .story-card h2 a:hover { text-decoration: none; }
