@@ -79,7 +79,12 @@ impl From<MediaError> for Problem {
             MediaError::UnknownContent => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        Self::new(status, error.to_string())
+        let detail = match error {
+            // Where the project lies on this computer is not for everybody with a token.
+            MediaError::Missing(_) => "its file is not in the media folder".to_owned(),
+            error => error.to_string(),
+        };
+        Self::new(status, detail)
     }
 }
 
