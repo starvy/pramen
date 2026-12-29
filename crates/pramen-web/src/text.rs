@@ -20,6 +20,26 @@ pub const OFFLINE: &str = "Not connected. Changes will appear once the server is
 pub const TREE: &str = "Tree";
 pub const STORIES: &str = "Stories";
 pub const GALLERY: &str = "Gallery";
+pub const MAP: &str = "Map";
+pub const MAP_LABEL: &str = "Where the family lived. Drag to move, scroll to zoom, space to play.";
+pub const NO_WAYS: &str = "Nobody is on the map yet";
+pub const NO_WAYS_HELP: &str =
+    "People appear here once something about them has a year and a place with a point on the map.";
+pub const NO_LAND: &str = "Put the land under the map";
+pub const LAND_TOO_SMALL: &str = "Some places lie outside the land";
+pub const NO_LAND_HELP: &str = "Hills, rivers and towns are downloaded once and stay in the folder of the project. Two public services learn the region, but no names and no places.";
+pub const DRAW_LAND: &str = "Download the land";
+pub const DRAWING_LAND: &str = "Drawing, this takes a minute or two…";
+pub const NO_RIVERS: &str =
+    "The hills are here, but the service for rivers and towns did not answer. Try again later.";
+pub const MAP_CREDIT: &str = "Heights: Terrain Tiles. Rivers and towns: ";
+pub const FOLLOW: &str = "Follow the family";
+pub const WHOLE_MAP: &str = "All places";
+pub const UNPLACED: &str = "Without a point on the map";
+pub const PLAY: &str = "Play";
+pub const PAUSE: &str = "Pause";
+pub const YEAR: &str = "Year";
+pub const AND: &str = " and ";
 pub const QUESTIONS: &str = "Questions";
 pub const RESEARCH: &str = "Research";
 pub const HISTORY: &str = "History";
@@ -823,6 +843,19 @@ pub fn removed(id: Id) -> String {
 
 pub fn searched_for(what: &str) -> String {
     format!("Search for {what}")
+}
+
+/// Before the name of whom it happened to.
+pub const fn happened(kind: ClaimKind) -> &'static str {
+    match kind {
+        ClaimKind::Birth => "Born:",
+        ClaimKind::Marriage => "Married:",
+        _ => "Died:",
+    }
+}
+
+pub fn kilometres(n: f64) -> String {
+    format!("{n} km")
 }
 
 pub const fn gallery_part(part: Part) -> &'static str {

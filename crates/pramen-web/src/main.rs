@@ -6,6 +6,7 @@
 
 mod api;
 mod app;
+mod atlas;
 mod canvas;
 mod chapters;
 mod chart;
@@ -29,6 +30,7 @@ mod questions;
 mod record;
 mod research;
 mod route;
+mod scene;
 mod search;
 mod stories;
 mod suggest;

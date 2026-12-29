@@ -11,6 +11,7 @@ pub enum Page {
     Story(Id),
     NewStory,
     Gallery,
+    Map,
     Questions,
     History,
 }
@@ -31,6 +32,7 @@ impl Route {
             "stories" => return Self::Page(Page::Stories),
             "stories/new" => return Self::Page(Page::NewStory),
             "gallery" => return Self::Page(Page::Gallery),
+            "map" => return Self::Page(Page::Map),
             "questions" => return Self::Page(Page::Questions),
             "history" => return Self::Page(Page::History),
             _ => {}
@@ -66,6 +68,7 @@ impl Page {
             Self::Story(id) => href(id),
             Self::NewStory => "#/stories/new".into(),
             Self::Gallery => "#/gallery".into(),
+            Self::Map => "#/map".into(),
             Self::Questions => "#/questions".into(),
             Self::History => "#/history".into(),
         }
@@ -89,6 +92,7 @@ mod tests {
             Page::Stories,
             Page::NewStory,
             Page::Gallery,
+            Page::Map,
             Page::Story(id("T2")),
             Page::Questions,
             Page::History,

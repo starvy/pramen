@@ -115,6 +115,21 @@ export interface Photo extends Image {
   note?: string;
 }
 
+/** `data/journey.json`: where people lived, as far as it is known. */
+export interface Stay { person: string; place: string; from: number; to: number }
+/** From the last year in the old place to the first in the new one. */
+export interface Move { people: string[]; from: string; to: string; after: number; by: number }
+export interface Event { kind: 'birth' | 'marriage' | 'death'; year: number; date: HistoricalDate; place: string; people: string[] }
+export interface Journey { stays: Stay[]; moves: Move[]; events: Event[] }
+
+/** `data/land.json`: what lies under the map, in units of the plane from `origin`. */
+export interface Landscape {
+  origin: [number, number];
+  sheets: { image: string; x: number; y: number; width: number; height: number }[];
+  rivers: { name: string; width: number; path: string; label?: [x: number, y: number, angle: number] }[];
+  towns: { name: string; x: number; y: number; rank: number }[];
+}
+
 export interface Story { id: string; title: string; language?: string; text: string; people?: string[] }
 
 export interface Lookup { sought: string; outcome: 'found' | 'not_found' | 'inconclusive'; source?: string; note?: string }

@@ -102,6 +102,7 @@ pramen site update ../novak-web       # new data and pictures, your changes to t
 | `pramen-engine` | Use cases shared by all interfaces. |
 | `pramen-media` | Files and scans on disk, and views of them. |
 | `pramen-archive` | Polite downloads from online archives. |
+| `pramen-map` | The land under the places: hills, rivers and towns, downloaded once. |
 | `pramen-gedcom` | GEDCOM 5.5.1 and 7.0, in and out, with a list of [what does not fit](docs/gedcom.md). |
 | `pramen-mcp` | MCP server for agents. |
 | `pramen-server` | Local web server: HTTP API, MCP over HTTP, media, UI. |

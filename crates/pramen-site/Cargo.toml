@@ -11,6 +11,7 @@ publish.workspace = true
 jiff.workspace = true
 pramen-core.workspace = true
 pramen-engine.workspace = true
+pramen-map.workspace = true
 pramen-media.workspace = true
 # Times of files would make every build of the same commit different.
 rust-embed = { version = "8", features = ["debug-embed", "deterministic-timestamps", "include-exclude"] }

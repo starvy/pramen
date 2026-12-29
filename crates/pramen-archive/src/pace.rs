@@ -91,6 +91,15 @@ pub struct Paces {
 }
 
 impl Paces {
+    /// Amazon hands out open data for as many requests as anybody makes; the hills of the map come from there.
+    const OPEN_DATA: (&str, Pace) = (
+        "s3.amazonaws.com",
+        Pace {
+            every: Pace::MIN_EVERY,
+            parallel: Pace::MAX_PARALLEL,
+        },
+    );
+
     /// `pramen/pace.json` in the user's configuration folder.
     pub fn of_user() -> Result<Self> {
         let folder = user_dir("XDG_CONFIG_HOME", ".config")?;
@@ -115,7 +124,10 @@ impl Paces {
 
     pub fn get(&self, host: &str) -> Result<Pace> {
         let host = checked(host)?;
-        Ok(self.all()?.get(&host).copied().unwrap_or(self.default))
+        Ok(self.all()?.get(&host).copied().unwrap_or_else(|| {
+            let (open, pace) = Self::OPEN_DATA;
+            if host == open { pace } else { self.default }
+        }))
     }
 
     pub fn set(&self, host: &str, pace: Pace) -> Result<()> {

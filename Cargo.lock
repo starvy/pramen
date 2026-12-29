@@ -1937,6 +1937,7 @@ dependencies = [
  "pramen-core",
  "pramen-engine",
  "pramen-gedcom",
+ "pramen-map",
  "pramen-mcp",
  "pramen-media",
  "pramen-server",
@@ -1984,6 +1985,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pramen-map"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "pramen-archive",
+ "pramen-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+]
+
+[[package]]
 name = "pramen-mcp"
 version = "0.1.0"
 dependencies = [
@@ -2021,8 +2035,10 @@ dependencies = [
  "axum",
  "futures",
  "image",
+ "pramen-archive",
  "pramen-core",
  "pramen-engine",
+ "pramen-map",
  "pramen-mcp",
  "pramen-media",
  "rust-embed",
@@ -2044,6 +2060,7 @@ dependencies = [
  "jiff",
  "pramen-core",
  "pramen-engine",
+ "pramen-map",
  "pramen-media",
  "rust-embed",
  "serde",

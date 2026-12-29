@@ -1,0 +1,91 @@
+---
+import '../styles/map.css';
+import landscape from '../../data/land.json';
+import { ancestors, ink, journey, label, link, media, named, places } from '../data.ts';
+import { long } from '../dates.ts';
+import { t } from '../i18n/index.ts';
+import Page from '../layouts/Page.astro';
+import { kilometre, project, type Point } from '../map.ts';
+import type { Landscape } from '../types.ts';
+
+const land = landscape as unknown as Landscape | null;
+const spots = [...new Set([...journey.stays, ...journey.events].map((s) => s.place))]
+  .map((id) => places.get(id)!)
+  .filter((p) => p?.at)
+  .map((p) => ({ id: p.id, name: p.name, lat: p.at![0], at: project(p.at!) }));
+const origin: Point = land?.origin ?? [Math.min(...spots.map((s) => s.at[0])), Math.min(...spots.map((s) => s.at[1]))];
+const at = Object.fromEntries(spots.map((s) => [s.id, [s.at[0] - origin[0], s.at[1] - origin[1]] as Point]));
+// Ancestors come last, so that they lie on top.
+const walkers = named
+  .map((p) => ({ id: p.id, name: p.name!, own: ancestors.has(p.id), stays: journey.stays.filter((s) => s.person === p.id && at[s.place]) }))
+  .filter((p) => p.stays.length)
+  .sort((a, b) => Number(a.own) - Number(b.own));
+const moves = journey.moves.filter((m) => at[m.from] && at[m.to]);
+const events = journey.events.filter((e) => at[e.place]);
+const years = [...journey.stays.flatMap((s) => [s.from, s.to]), ...events.map((e) => e.year)];
+const [first, last] = [Math.min(...years), Math.max(...years)];
+const inYear = (year: number) => walkers.filter((p) => p.stays.some((s) => s.from <= year && year <= s.to)).length;
+let fullest = first;
+for (let year = first; year <= last; year++) if (inYear(year) > inYear(fullest)) fullest = year;
+
+const across = (year: number) => `left:${(((year - first) / Math.max(1, last - first)) * 100).toFixed(2)}%`;
+const marks = [...new Set(events.map((e) => `${e.year} ${ink(e.people[0])}`))].map((m) => m.split(' '));
+const every = [10, 25, 50, 100, 200].find((n) => (last - first) / n <= 9) ?? 500;
+const ticks: number[] = [];
+for (let year = Math.ceil((first + 1) / every) * every; year <= last; year += every) ticks.push(year);
+const data = { first, last, km: spots.length ? kilometre(spots[0].lat) : 1, at, moves, walkers: walkers.map((p) => p.stays), pause: t.pause, play: t.play, kilometres: t.km(0) };
+---
+<Page title={t.map} section="map" wide>
+  <h1 class="hidden">{t.map}</h1>
+  <div class="atlas" data-year={fullest}>
+    <div class="plane" tabindex="0" role="group" aria-label={t.mapLabel}>
+      <div class="ground">{land?.sheets.map((s) => <img src={media(`map/${s.image}`)} alt="" style={`left:${s.x}px;top:${s.y}px;width:${s.width}px;height:${s.height}px`} />)}</div>
+      <svg class="land">
+        <g class="world">
+          <g class="rivers" aria-hidden="true">{land?.rivers.map((r) => <path d={r.path} stroke-width={r.width} />)}</g>
+          <g aria-hidden="true">
+            {land?.towns.map((c) => <g class:list={['town', { city: c.rank === 0 }]} transform={`translate(${c.x} ${c.y})`} data-at={`${c.x} ${c.y}`}><g class="fix"><circle r="2.5" /><text x="7" y="4">{c.name}</text></g></g>)}
+            {land?.rivers.filter((r) => r.label).map((r) => <g class="water" transform={`translate(${r.label![0]} ${r.label![1]})`} data-at={`${r.label![0]} ${r.label![1]}`}><text class="fix" style={`--turn:${r.label![2]}deg`} dy="-4">{r.name}</text></g>)}
+          </g>
+          <g class="trails" aria-hidden="true">{moves.map((m) => <path class={`ink-${ink(m.people[0])}`} />)}</g>
+          {spots.map((s) => <g class="place" data-id={s.id} transform={`translate(${at[s.id].join(' ')})`}><g class="fix"><circle class="spot" r="4.5" /><a href={link(s.id)}><text>{s.name}</text></a></g></g>)}
+          {walkers.map((p) => <g class={`walker off ink-${ink(p.id)}`}><g class="fix"><a href={link(p.id)} aria-label={p.name}><circle r={p.own ? 6.5 : 4}><title>{p.name}</title></circle></a></g></g>)}
+        </g>
+      </svg>
+      <div class="now">
+        <p class="year" aria-hidden="true">{fullest}</p>
+        <ol>
+          {events.toReversed().map((e) => (
+            <li class={`ink-${ink(e.people[0])}`} data-year={e.year}>
+              <span class="when">{long(e.date)}, {places.get(e.place)!.name}</span>
+              <span class="what">{t.claim[e.kind]}: {e.people.map((id, n) => <>{n > 0 && ` ${t.and} `}<a href={link(id)}>{label(id)}</a></>)}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      {land && <p class="credit">{t.mapCredit} <a href="https://www.openstreetmap.org/copyright" rel="noopener">© OpenStreetMap</a></p>}
+      <p class="scale" aria-hidden="true"><i></i><span></span></p>
+      <div class="dock">
+        <button data-do="follow" title={t.follow} aria-label={t.follow} aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 6.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0M3.5 17.5c.6-4 3-6 6.5-6s5.9 2 6.5 6" /></svg></button>
+        <button data-do="whole" title={t.wholeMap} aria-label={t.wholeMap}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" /></svg></button>
+        <button data-do="in" title={t.zoomIn} aria-label={t.zoomIn}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
+        <button data-do="out" title={t.zoomOut} aria-label={t.zoomOut}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12" /></svg></button>
+      </div>
+    </div>
+    <div class="time">
+      <button class="run" title={t.play} aria-label={t.play}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path class="go" d="M6 3.5l10 6.5-10 6.5z" /><path class="halt" d="M7 4v12M13 4v12" /></svg>
+      </button>
+      <div class="years">
+        {ticks.map((year) => <span class="tick" style={across(year)}>{year}</span>)}
+        {marks.map(([year, color]) => <i class={`ink-${color}`} style={across(Number(year))} />)}
+        <div class="head"></div>
+        <input type="range" min={first} max={last} value={fullest} aria-label={t.year} />
+      </div>
+    </div>
+    <script type="application/json" class="data" set:html={JSON.stringify(data).replaceAll('<', '\\u003c')} />
+  </div>
+  <script>
+    import '../scripts/map.ts';
+  </script>
+</Page>

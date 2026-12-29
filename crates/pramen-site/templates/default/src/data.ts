@@ -1,5 +1,6 @@
 /** The data of the family, by id, with what the pages have in common. */
 import claimList from '../data/claims.json';
+import journeyData from '../data/journey.json';
 import personList from '../data/people.json';
 import photoList from '../data/photos.json';
 import placeList from '../data/places.json';
@@ -13,7 +14,7 @@ import template from '../template.json';
 import { lifespan, order, years } from './dates.ts';
 import { lang, t } from './i18n/index.ts';
 import { couple, inkOf, type Ink, type Members } from './tree.ts';
-import type { Claim, Person, Photo, Place, Question, Source, SourceRecord, Story } from './types.ts';
+import type { Claim, Journey, Person, Photo, Place, Question, Source, SourceRecord, Story } from './types.ts';
 
 if (!template.formats.includes(site.format)) {
   throw new Error(`The data is in format ${site.format}, but this template reads ${template.formats.join(', ')}. The README of a new website describes the new format.`);
@@ -29,6 +30,7 @@ export const places = index<Place>(placeList);
 export const photos = index<Photo>(photoList);
 export const stories = index<Story>(storyList);
 export const questions = index<Question>(questionList);
+export const journey = journeyData as unknown as Journey;
 
 export const title = settings.title || site.title || t.title;
 export const root = site.root;

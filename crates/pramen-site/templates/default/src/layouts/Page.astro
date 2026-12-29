@@ -3,7 +3,7 @@ import '@fontsource-variable/literata/wght.css';
 import '@fontsource-variable/literata/wght-italic.css';
 import '@fontsource-variable/source-sans-3/wght.css';
 import '../styles/base.css';
-import { places, questions, records, stories, title as site, updated, url } from '../data.ts';
+import { journey, places, questions, records, stories, title as site, updated, url } from '../data.ts';
 import { long } from '../dates.ts';
 import { lang, t } from '../i18n/index.ts';
 import settings from '../../settings.json';
@@ -12,6 +12,7 @@ interface Props { title?: string; section?: string; wide?: boolean }
 const { title, section, wide = false } = Astro.props;
 const sections = [
   ['tree', t.tree, true],
+  ['map', t.map, journey.stays.some((s) => places.get(s.place)?.at)],
   ['stories', t.stories, stories.size > 0],
   ['people', t.people, true],
   ['records', t.records, records.size > 0],

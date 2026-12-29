@@ -6,12 +6,13 @@ use std::path::PathBuf;
 use axum::{
     Router,
     extract::State,
-    http::header,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
 use pramen_core::{Id, Project, Region};
 use pramen_engine::{EngineError, Session};
+use pramen_map::Atlas;
 use pramen_media::{Media, MediaError, ViewOptions};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
@@ -24,6 +25,7 @@ use crate::{
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/map/{sheet}", get(sheet))
         .route("/files/{file}", get(file))
         .route("/records/{record}/{part}", get(record_image))
         .route("/scans/{source}/{scan}", get(scan_image))
@@ -102,6 +104,24 @@ async fn scan_image(
         Ok((media.scan(source, scan)?, None))
     })
     .await
+}
+
+/// A drawing of the land. It shows where the family lived, so it needs a signed-in browser like everything.
+async fn sheet(
+    State(app): State<App>,
+    By(by): By,
+    Path(name): Path<String>,
+) -> Result<Response, Problem> {
+    let path = app
+        .run(by, move |engine| {
+            Ok(Atlas::of_project(engine.dir()).image(&name))
+        })
+        .await?;
+    let path = path.ok_or_else(|| Problem::new(StatusCode::NOT_FOUND, "no such sheet"))?;
+    let content = tokio::fs::read(&path)
+        .await
+        .map_err(|_| MediaError::Missing(path))?;
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], content).into_response())
 }
 
 /// The original, unaltered; with `side` a smaller picture of it.

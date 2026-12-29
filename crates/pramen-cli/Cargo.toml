@@ -25,6 +25,7 @@ pramen-archive.workspace = true
 pramen-core.workspace = true
 pramen-engine.workspace = true
 pramen-gedcom.workspace = true
+pramen-map.workspace = true
 pramen-mcp.workspace = true
 pramen-media.workspace = true
 pramen-server.workspace = true

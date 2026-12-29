@@ -10,6 +10,7 @@ use wasm_bindgen::JsCast;
 
 use crate::{
     api::{self, ChangeEntry, Failure, Presence},
+    atlas::Atlas,
     chart::{Chart, Lines, chart},
     edit,
     editor::{Open, What},
@@ -410,6 +411,7 @@ fn title(state: State) -> String {
             state.with(|p| model::mention(p, id)).map(|m| m.label)
         }
         Route::Page(Page::Stories | Page::NewStory) => Some(text::STORIES.to_owned()),
+        Route::Page(Page::Map) => Some(text::MAP.to_owned()),
         Route::Page(Page::Gallery) => Some(text::GALLERY.to_owned()),
         Route::Page(Page::Questions) => Some(text::QUESTIONS.to_owned()),
         Route::Page(Page::History) => Some(text::HISTORY.to_owned()),
@@ -500,7 +502,9 @@ pub fn App() -> impl IntoView {
     Effect::new(move |_| remember(state.editing.get()));
 
     // Another centre is the same chart, so it is not built again.
+    // Both take the whole window.
     let is_tree = Memo::new(move |_| matches!(state.page.get(), Page::Tree(_)));
+    let is_drawing = Memo::new(move |_| matches!(state.page.get(), Page::Tree(_) | Page::Map));
     // A page starts at its top, except where a route leads to something on it.
     Effect::new(move |_| {
         state.page.track();
@@ -512,7 +516,7 @@ pub fn App() -> impl IntoView {
     view! {
         <Show when=move || loaded.get() fallback=move || view! { <Opening state /> }>
             <Masthead state />
-            <main class=move || if is_tree.get() { "is-tree" } else { "is-page" }>
+            <main class=move || if is_drawing.get() { "is-tree" } else { "is-page" }>
                 {move || if is_tree.get() {
                     view! { <Tree /> }.into_any()
                 } else {
@@ -520,6 +524,7 @@ pub fn App() -> impl IntoView {
                         Page::Story(id) => view! { <Story id /> }.into_any(),
                         Page::Stories => view! { <Stories /> }.into_any(),
                         Page::NewStory => view! { <NewStory /> }.into_any(),
+                        Page::Map => view! { <Atlas /> }.into_any(),
                         Page::Gallery => view! { <Gallery /> }.into_any(),
                         Page::History => view! { <History /> }.into_any(),
                         _ => view! { <Questions /> }.into_any(),
@@ -592,6 +597,7 @@ fn Masthead(state: State) -> impl IntoView {
             <a class="title" href=Page::Tree(None).href()>{move || state.with(|p| p.title.clone())}</a>
             <nav aria-label=text::SECTIONS>
                 {tab(|state| Page::Tree(state.centre.get()), text::TREE)}
+                {tab(|_| Page::Map, text::MAP)}
                 {tab(|_| Page::Stories, text::STORIES)}
                 {tab(|_| Page::Gallery, text::GALLERY)}
             </nav>

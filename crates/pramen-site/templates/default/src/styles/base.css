@@ -54,6 +54,10 @@ button { cursor: pointer; }
 .skip { position: absolute; left: var(--gutter); top: -4rem; z-index: 9; padding: 0.6rem 1rem; background: var(--card); }
 .skip:focus { top: 0.6rem; }
 
+/* The tree and the map take the whole window. */
+.wide { height: 100dvh; overflow: hidden; }
+.wide main { position: relative; display: flex; flex-direction: column; min-height: 0; }
+
 /* frame */
 .masthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2.5rem; padding: 0.9rem var(--gutter); border-bottom: 1px solid var(--rule); }
 .masthead .title { font: 700 1.375rem/1.3 var(--serif); letter-spacing: -0.015em; text-decoration: none; }
@@ -227,18 +231,6 @@ figcaption .rights { display: block; }
 .cast ul { display: grid; gap: 0.3rem; }
 
 /* places */
-.atlas { margin-top: 2.5rem; }
-.atlas figcaption { max-width: var(--measure); }
-.map { display: block; width: 100%; background: var(--card); border: 1px solid var(--rule); border-radius: 4px; }
-.map.small { display: none; }
-.map .grid { stroke: var(--faint); stroke-width: 1; }
-.map a { text-decoration: none; }
-.map g path { stroke: var(--c); }
-.map circle { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
-.map text { font: 600 16px/1 var(--serif); fill: var(--ink); stroke: var(--card); stroke-width: 4; paint-order: stroke; }
-.map a:hover text { text-decoration: underline; }
-.map .scale path { stroke: var(--soft); stroke-width: 1.5; }
-.map .scale text { font: 400 14px/1 var(--sans); fill: var(--soft); }
 .gazetteer { margin-top: 2rem; }
 .gazetteer li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) auto; gap: 0 1.5rem; padding: 0.55rem 0; border-top: 1px solid var(--faint); }
 .gazetteer a { font: 600 1.0625rem/1.5 var(--serif); }
@@ -274,8 +266,6 @@ figcaption .rights { display: block; }
   .claims > div, .evidence, .lookups li { grid-template-columns: minmax(0, 1fr); }
   .gazetteer li { grid-template-columns: minmax(0, 1fr) auto; }
   .gazetteer li .soft:nth-child(2) { grid-row: 2; font-size: var(--small); }
-  .map.large { display: none; }
-  .map.small { display: block; }
   .prose { font-size: 1.1875rem; }
 }
 @media print {

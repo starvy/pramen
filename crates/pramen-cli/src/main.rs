@@ -19,6 +19,7 @@ use anyhow::{Context as _, Result};
 use clap::{CommandFactory as _, Parser, Subcommand, builder::FalseyValueParser};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
 use pramen_engine::{Engine, Restored, guide};
+use pramen_map::Atlas;
 use pramen_media::Media;
 
 /// The one place where anybody asks how old their pramen is.
@@ -179,6 +180,9 @@ enum Command {
     /// Make a website of the project that can be hosted anywhere.
     #[command(subcommand)]
     Site(site::SiteCommand),
+    /// Download the land under the places of the project, once: hills, rivers and towns. The services that
+    /// have it learn the region, but none of the places.
+    Map,
     /// Print the rules of research and the format of operations.
     Guide,
     /// Serve the project to an AI agent over MCP on standard input and output.
@@ -356,6 +360,7 @@ fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static s
             None => serde_json::to_string_pretty(&engine.project()?.export())? + "\n",
         },
         Command::Site(command) => return site::run(engine, &command),
+        Command::Map => map(&mut engine)?,
         Command::Mcp => {
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
         }
@@ -363,6 +368,22 @@ fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static s
         Command::Serve { port } => return serve(engine, port, agent),
     };
     print(&text)
+}
+
+fn map(engine: &mut Engine) -> Result<String> {
+    let atlas = Atlas::of_project(engine.dir());
+    let access = pramen_archive::Access::of_user()?;
+    let progress = |step: &str| eprintln!("{step}");
+    let (land, problem) = atlas.draw(&*engine.project()?, access, progress)?;
+    if let Some(problem) = problem {
+        eprintln!("without all rivers and towns, try again later: {problem}");
+    }
+    Ok(format!(
+        "drew {} sheets with {} rivers and {} towns; data: Terrain Tiles and © OpenStreetMap contributors\n",
+        land.sheets.len(),
+        land.rivers.len(),
+        land.towns.len()
+    ))
 }
 
 fn serve(engine: Engine, port: u16, agent: bool) -> Result<()> {

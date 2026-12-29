@@ -1,0 +1,20 @@
+[package]
+name = "pramen-map"
+description = "The land under the places of a family: hills, rivers and towns, downloaded once."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+pramen-archive.workspace = true
+pramen-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

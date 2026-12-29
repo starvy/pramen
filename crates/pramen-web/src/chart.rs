@@ -179,7 +179,7 @@ impl Chart {
 }
 
 /// Close enough to reserve space without asking the browser.
-fn text_width(s: &str, px: f64) -> f64 {
+pub fn text_width(s: &str, px: f64) -> f64 {
     s.chars()
         .map(|c| match c {
             'm' | 'w' | 'M' | 'W' | '–' => 0.9,

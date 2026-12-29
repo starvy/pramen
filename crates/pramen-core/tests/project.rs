@@ -622,3 +622,46 @@ fn an_agent_can_only_suggest_to_publish() {
     let [(_, direct), (_, suggested)] = split(&f.project, ops);
     assert_eq!((direct.len(), suggested.len()), (1, 2));
 }
+
+#[test]
+fn the_way_of_a_family_is_worked_out_from_its_claims() {
+    let mut f = Fixture::family();
+    f.apply(json!([
+        {"op": "create", "kind": "place", "ref": "$lhota", "data": {"name": "Lhota", "at": [50.1, 15.9]}},
+        {"op": "create", "kind": "place", "ref": "$mill", "data": {"name": "The mill", "within": "$lhota"}},
+        {"op": "create", "kind": "place", "ref": "$kunov", "data": {"name": "Kunov", "at": [50.3, 16.1]}},
+        {"op": "create", "kind": "place", "ref": "$far", "data": {"name": "Nobody knows where"}},
+        {"op": "update", "id": "C1", "set": {"place": "$mill"}},
+        {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "residence", "date": "1760", "place": "$kunov", "certainty": "certain", "records": ["R1"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "residence", "date": "1750", "place": "$far", "certainty": "certain", "records": ["R1"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "death", "date": "about 1790", "place": "$kunov", "certainty": "probable", "note": "Told."}},
+        {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "residence", "date": "1770", "place": "$lhota", "certainty": "refuted", "records": ["R1"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "residence", "date": "1755", "place": "$kunov", "certainty": "certain", "records": ["R1"]}}
+    ]))
+    .unwrap();
+    let journey = f.project.journey();
+    let way = |person: &str| {
+        let own = journey.stays.iter().filter(|s| s.person == id(person));
+        own.map(|s| (s.place.to_string(), s.from, s.to))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        way("P1"),
+        [("G1".into(), 1740, 1760), ("G3".into(), 1760, 1790)]
+    );
+    // The father lived where his child was born.
+    assert_eq!(
+        way("P2"),
+        [("G1".into(), 1740, 1755), ("G3".into(), 1755, 1755)]
+    );
+    // They went together.
+    let [moved] = &journey.moves[..] else {
+        panic!("{:?}", journey.moves)
+    };
+    assert_eq!((moved.people.len(), moved.after, moved.by), (2, 1740, 1755));
+    // Only what is exact is an event.
+    assert_eq!(journey.events.len(), 1);
+    assert_eq!(journey.years(), Some((1740, 1790)));
+    assert_eq!(journey.place(id("P1"), 1750), Some(id("G1")));
+    assert_eq!(journey.place(id("P1"), 1796), None);
+}

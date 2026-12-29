@@ -11,6 +11,7 @@ use axum::{
 };
 use pramen_core::Id;
 use pramen_engine::{EngineError, StoreError};
+use pramen_map::MapError;
 use pramen_media::MediaError;
 use serde_json::json;
 
@@ -88,6 +89,20 @@ impl From<MediaError> for Problem {
     }
 }
 
+impl From<MapError> for Problem {
+    fn from(error: MapError) -> Self {
+        let status = match &error {
+            MapError::NoPlaces => StatusCode::UNPROCESSABLE_ENTITY,
+            // The fault is with the service or the connection.
+            MapError::Download(_) | MapError::Tile(_) | MapError::Answer(_) => {
+                StatusCode::BAD_GATEWAY
+            }
+            MapError::Io { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        Self::new(status, error.to_string())
+    }
+}
+
 #[derive(FromRequestParts)]
 #[from_request(via(axum::extract::Path), rejection(Problem))]
 pub struct Path<T>(pub T);
@@ -114,7 +129,7 @@ from_rejection!(JsonRejection, PathRejection, QueryRejection);
 
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        let detail = if self.status.is_server_error() {
+        let detail = if self.status == StatusCode::INTERNAL_SERVER_ERROR {
             // The cause may name files of this computer; whoever runs the server finds it in the log.
             tracing::error!("{}", self.detail);
             "something went wrong inside pramen; its log says what".to_owned()

@@ -169,6 +169,50 @@ fn nothing_about_the_living_or_the_hidden_is_written() {
 }
 
 #[test]
+fn the_map_does_not_tell_where_the_living_were() {
+    let project = family();
+    apply(
+        &project,
+        json!([
+            {"op": "create", "kind": "place", "ref": "$lhota", "data": {"name": "Lhota", "at": [50.1, 15.9]}},
+            {"op": "create", "kind": "place", "ref": "$far", "data": {"name": "Daleko", "at": [40.7, -74.0]}},
+            {"op": "update", "id": "C1", "set": {"place": "$lhota"}},
+            {"op": "update", "id": "C2", "set": {"place": "$far"}}
+        ]),
+    );
+    let sheet = |image: &str, x: f64, width: f64| json!({"image": image, "x": x, "y": -1e5, "width": width, "height": 2e5});
+    let folder = project.path().join("map");
+    fs::create_dir(&folder).unwrap();
+    let [x, y] = pramen_core::geo::project([50.1, 15.9]);
+    let sheets = [
+        sheet("sheet-0.jpg", -1e5, 2e5),
+        sheet("sheet-1.jpg", -10.0, 20.0),
+        sheet("sheet-2.jpg", -7e4, 1e4),
+    ];
+    let land = json!({"format": 1, "origin": [x, y], "sheets": sheets, "rivers": [], "towns": [{"name": "New York", "x": -65500, "y": 0, "rank": 0}]});
+    fs::write(folder.join("map.json"), land.to_string()).unwrap();
+    for n in 0..3 {
+        fs::write(folder.join(format!("sheet-{n}.jpg")), "").unwrap();
+    }
+
+    let (site, _) = website(&project);
+    let read = |name: &str| fs::read_to_string(site.path().join("data").join(name)).unwrap();
+    // The father was where Karel was born, but that would tell where Karel was born.
+    let journey: Value = serde_json::from_str(&read("journey.json")).unwrap();
+    assert_eq!(
+        journey["stays"],
+        json!([{"person": "P2", "place": "G1", "from": 1970, "to": 1970}])
+    );
+    let land = read("land.json");
+    assert!(
+        land.contains("sheet-1.jpg") && !land.contains("York"),
+        "{land}"
+    );
+    let drawings = fs::read_dir(site.path().join("public/media/map")).unwrap();
+    assert_eq!(drawings.count(), 1);
+}
+
+#[test]
 fn an_update_takes_back_pictures_and_leaves_the_template_alone() {
     let project = family();
     allow(&project, "R1", &json!(["public"]));

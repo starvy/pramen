@@ -27,6 +27,42 @@ pub struct Data {
     pub photos: Vec<Photo>,
     pub stories: Vec<Story>,
     pub questions: Vec<Question>,
+    pub journey: Journey,
+}
+
+/// Who lived where and when, as far as it is known, see [`pramen_core::journey`].
+#[derive(Debug, Clone, Serialize)]
+pub struct Journey {
+    pub stays: Vec<Stay>,
+    pub moves: Vec<Move>,
+    pub events: Vec<Event>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Stay {
+    pub person: String,
+    pub place: String,
+    pub from: i32,
+    pub to: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Move {
+    pub people: Vec<String>,
+    pub from: String,
+    pub to: String,
+    /// The last year in the old place and the first in the new one.
+    pub after: i32,
+    pub by: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Event {
+    pub kind: ClaimKind,
+    pub year: i32,
+    pub date: HistoricalDate,
+    pub place: String,
+    pub people: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -331,6 +367,7 @@ pub fn data(project: &Project, root: Id, images: &Images, updated: String) -> Da
             .questions()
             .map(|(id, q)| e.question(id, q))
             .collect(),
+        journey: e.journey(),
     }
 }
 
@@ -501,6 +538,47 @@ impl Export<'_> {
             at: p.at,
             note: p.note.clone(),
             claims: self.from(id, Kind::Claim),
+        }
+    }
+
+    /// Worked out without those who may be alive. Leaving them out of the result alone would not do, because
+    /// where a child was born says where the parents lived.
+    fn journey(&self) -> Journey {
+        let mut known = self.project.clone();
+        let claims = self.project.claims();
+        for (id, _) in claims.filter(|(_, c)| touches_nameless(self.project, c)) {
+            known.put(id, None);
+        }
+        let journey = known.journey();
+        let named = |id: &Id| self.project.person(*id).is_some_and(|p| !is_nameless(p));
+        let stays = journey.stays.iter().filter(|s| named(&s.person));
+        let moves = journey.moves.iter().map(|m| Move {
+            people: self.all(m.people.iter().copied().filter(named)),
+            from: self.of(m.from),
+            to: self.of(m.to),
+            after: m.after,
+            by: m.by,
+        });
+        let events = journey.events.iter().filter(|e| e.people.iter().all(named));
+        Journey {
+            stays: stays
+                .map(|s| Stay {
+                    person: self.of(s.person),
+                    place: self.of(s.place),
+                    from: s.from,
+                    to: s.to,
+                })
+                .collect(),
+            moves: moves.filter(|m| !m.people.is_empty()).collect(),
+            events: events
+                .map(|e| Event {
+                    kind: e.kind,
+                    year: e.year,
+                    date: e.date,
+                    place: self.of(e.place),
+                    people: self.all(e.people.iter().copied()),
+                })
+                .collect(),
         }
     }
 

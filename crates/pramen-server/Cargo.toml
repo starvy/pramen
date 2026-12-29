@@ -12,9 +12,11 @@ publish.workspace = true
 embed-web = ["dep:rust-embed"]
 
 [dependencies]
+pramen-archive.workspace = true
 pramen-core.workspace = true
 pramen-engine.workspace = true
 pramen-mcp.workspace = true
+pramen-map.workspace = true
 pramen-media.workspace = true
 axum.workspace = true
 futures.workspace = true

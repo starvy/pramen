@@ -339,6 +339,22 @@
         "responses": { "200": { "description": "Text.", "content": { "text/plain": {} } }, "default": { "$ref": "#/components/responses/Problem" } }
       }
     },
+    "/map": {
+      "get": {
+        "summary": "The land under the places: sheets, whose drawings are at `/media/map/{image}`, rivers and towns",
+        "responses": {
+          "200": { "description": "`null` if it has not been downloaded.", "content": { "application/json": { "schema": { "type": ["object", "null"] } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "summary": "Download the land, which takes up to a few minutes; only for a person in the browser",
+        "responses": {
+          "200": { "description": "The land, and in `problem` why rivers and towns are missing, if they are.", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/setup": {
       "get": {
         "summary": "Paths for connecting an agent on this computer; only for a person in the browser",

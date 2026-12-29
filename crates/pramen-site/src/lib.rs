@@ -11,7 +11,7 @@ mod report;
 mod template;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -19,9 +19,11 @@ use std::{
 use jiff::ZonedDateTime;
 use pramen_core::{
     HistoricalDate, Id, Kind, LIFETIME, Project, Viewer,
+    geo::{self, Landscape},
     model::{File, Part},
 };
 use pramen_engine::{Engine, EngineError};
+use pramen_map::Atlas;
 use pramen_media::{Media, MediaError, ViewOptions, view};
 use serde::Serialize;
 
@@ -145,6 +147,7 @@ struct Public {
     project: Project,
     root: Id,
     media: Media,
+    atlas: Atlas,
     /// Files that are cut-outs of records and may be shown as such, though not as pictures of their own.
     cuttings: BTreeMap<Id, File>,
     /// Images of the records whose cut-outs are shown without a decision about each.
@@ -180,6 +183,7 @@ fn public(mut engine: Engine, entries: Entries) -> Result<Public> {
     Ok(Public {
         root: project.root.ok_or(SiteError::NoRoot(root))?,
         media: Media::of_project(engine.dir()),
+        atlas: Atlas::of_project(engine.dir()),
         project,
         cuttings,
         old,
@@ -211,6 +215,8 @@ fn write(public: &Public, dir: &Path) -> Result<Written> {
     list(&folder, "photos", &data.photos)?;
     list(&folder, "stories", &data.stories)?;
     list(&folder, "questions", &data.questions)?;
+    save(&folder, "journey", &json(&data.journey))?;
+    save(&folder, "land", &json(&land(public, &data, &media)?))?;
 
     // Everything old goes, above all what may no longer be shown.
     for (from, to) in [(folder, dir.join(DATA)), (media, dir.join(MEDIA))] {
@@ -230,6 +236,29 @@ fn write(public: &Public, dir: &Path) -> Result<Written> {
         images: images.values().map(Vec::len).sum(),
         missing,
     })
+}
+
+/// Copies the drawings of the land around the places on the map of the website.
+fn land(public: &Public, data: &data::Data, media: &Path) -> Result<Option<Landscape>> {
+    let journey = &data.journey;
+    let stays = journey.stays.iter().map(|s| &s.place);
+    let shown: BTreeSet<&String> = stays
+        .chain(journey.events.iter().map(|e| &e.place))
+        .collect();
+    let places = data.places.iter().filter(|p| shown.contains(&p.id));
+    let points: Vec<[f64; 2]> = places.filter_map(|p| p.at.map(geo::project)).collect();
+    let Some(land) = public.atlas.read().map(|land| land.only(&points)) else {
+        return Ok(None);
+    };
+    let folder = media.join("map");
+    fs::create_dir(&folder).map_err(at(&folder))?;
+    for sheet in &land.sheets {
+        let Some(from) = public.atlas.image(&sheet.image) else {
+            continue;
+        };
+        fs::copy(&from, folder.join(&sheet.image)).map_err(at(&from))?;
+    }
+    Ok(Some(land))
 }
 
 /// One item on a line, so that a diff of two exports can be read.

@@ -1,0 +1,83 @@
+.atlas { flex: 1; margin: 0; min-height: 0; display: flex; flex-direction: column; }
+.plane { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #ece1c8; cursor: grab; touch-action: none; user-select: none; }
+.plane:active { cursor: grabbing; }
+.plane:focus-visible { outline-offset: -4px; }
+.ground { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ground img { position: absolute; max-width: none; }
+.land { position: absolute; inset: 0; width: 100%; height: 100%; }
+.land .fix { transform: scale(var(--k)); }
+.rivers path { fill: none; stroke: #7fa3ad; vector-effect: non-scaling-stroke; stroke-linejoin: round; opacity: 0.85; }
+.land text { font-family: var(--serif); paint-order: stroke; stroke: rgb(245 238 224 / 0.75); stroke-width: 3; stroke-linejoin: round; }
+.land .off { opacity: 0; pointer-events: none; }
+.land .water text { transform: scale(var(--k)) rotate(var(--turn)); text-anchor: middle; font-size: 13px; font-style: italic; fill: #3f7280; }
+.town text { font-size: 13px; fill: #6d5e48; }
+.town.city text { font-size: 14px; }
+.town circle { fill: #8a7757; }
+
+.trails path { fill: none; stroke: var(--c); stroke-width: 4; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.trails path.open { stroke-dasharray: 1 9; }
+.trails path.old { opacity: 0.5; }
+
+.land .place text { font: 500 14px var(--serif); fill: var(--soft); stroke: rgb(250 244 231 / 0.92); stroke-width: 5; }
+.place a { text-decoration: none; }
+.place a:hover text { text-decoration: underline; }
+.place .spot { fill: var(--soft); stroke: var(--paper); stroke-width: 1.5; }
+.place:not(.past) { opacity: 0.5; }
+.land .place.lived-in text { font-weight: 700; font-size: 17px; fill: var(--ink); }
+.place.lived-in .spot { opacity: 0; }
+
+.walker { transition: transform 1.3s ease-in-out, opacity 0.6s; }
+.walker circle { fill: var(--c); stroke: var(--card); stroke-width: 1.8; transition: transform 0.5s ease-out; }
+.walker a:hover circle, .walker a:focus-visible circle { stroke: var(--ink); stroke-width: 2.5; }
+
+.now { position: absolute; inset: 0 auto 0 0; width: 27rem; padding: 1rem 6rem 0 var(--gutter); overflow: hidden; pointer-events: none; background: linear-gradient(90deg, rgb(245 238 224 / 0.96) 65%, rgb(245 238 224 / 0)); }
+.now a { pointer-events: auto; }
+.now .year { font: 700 7.5rem/1 var(--serif); letter-spacing: -0.045em; font-variant-numeric: lining-nums tabular-nums; margin-left: -0.05em; }
+.now ol { display: grid; gap: 0.9rem; margin-top: 1rem; }
+.now li { padding-left: 0.85rem; border-left: 4px solid var(--c); opacity: 0.6; transition: opacity 0.5s; }
+.now li.new { opacity: 1; }
+.now .when { display: block; font-size: 0.875rem; color: var(--soft); }
+.now .what { display: block; line-height: 1.35; }
+.now .what a { font-family: var(--serif); font-weight: 600; text-decoration: none; }
+.now .what a:hover { text-decoration: underline; }
+
+.atlas .dock { position: absolute; right: 1.25rem; top: 1.25rem; display: grid; padding: 0.25rem; background: var(--card); border: 1px solid var(--rule); border-radius: 0.6rem; }
+.dock button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; background: none; border: 0; border-radius: 0.4rem; color: var(--soft); }
+.dock button:hover { background: var(--faint); color: var(--ink); }
+.dock button[aria-pressed=true] { background: var(--ink); color: var(--card); }
+.atlas .scale { position: absolute; right: 1.5rem; bottom: 2.1rem; font-size: 0.8125rem; color: var(--soft); text-align: right; }
+.scale i { display: block; height: 5px; margin-left: auto; border: 1.5px solid var(--soft); border-top: 0; }
+.credit { position: absolute; right: 1.5rem; bottom: 0.6rem; font-size: 0.75rem; color: var(--soft); }
+
+.time { flex: none; display: flex; align-items: center; gap: 1.75rem; padding: 0.75rem calc(var(--gutter) + 0.5rem) 0.75rem var(--gutter); background: var(--card); border-top: 1px solid var(--rule); }
+.run { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; padding: 0; background: var(--ink); color: var(--card); border: 0; border-radius: 50%; }
+.run:hover { background: #443a2e; }
+.run .icon { width: 1.5rem; height: 1.5rem; }
+.years { position: relative; flex: 1; height: 3.5rem; }
+.years::before { content: ''; position: absolute; inset: 1.1rem 0 auto; border-top: 1px solid var(--rule); }
+.years i { position: absolute; top: 0.6rem; width: 4px; height: 1rem; margin-left: -2px; border-radius: 2px; background: var(--c); opacity: 0.8; }
+.years i.ink-0 { top: 0.1rem; } .years i.ink-1 { top: 0.45rem; } .years i.ink-2 { top: 0.8rem; } .years i.ink-3 { top: 1.15rem; }
+.years .tick { position: absolute; bottom: 0; translate: -50% 0; font-size: 0.8125rem; color: var(--soft); }
+.years .head { position: absolute; top: -0.25rem; bottom: 1.2rem; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 2px; }
+.years .head::before { content: ''; position: absolute; left: 50%; top: -0.3rem; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: var(--ink); }
+.years input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.years:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 6px; border-radius: 4px; }
+
+@media (max-width: 45rem) {
+  .now { inset: 0 0 auto; width: auto; padding: 0.4rem 4.5rem 1.5rem 1.25rem; background: linear-gradient(rgb(245 238 224 / 0.94) 60%, rgb(245 238 224 / 0)); }
+  .now .year { font-size: 3.5rem; }
+  .now ol { margin-top: 0.25rem; }
+  .js .now li:not(.latest) { display: none; }
+  .atlas .dock { right: 0.75rem; top: 0.75rem; }
+  .time { gap: 1rem; padding-block: 0.6rem; }
+  .run { width: 3rem; height: 3rem; }
+}
+
+.dock svg, .run svg { width: 1.25rem; height: 1.25rem; }
+.run svg { width: 1.5rem; height: 1.5rem; }
+.run .halt, .run.on .go { display: none; }
+.run.on .halt { display: inline; }
+
+/* Without a script it is a list of what happened. */
+html:not(.js) :is(.time, .dock, .scale, .land, .ground, .now .year) { display: none; }
+html:not(.js) .now { overflow: auto; pointer-events: auto; }

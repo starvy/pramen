@@ -127,8 +127,15 @@ export const en = {
 
   // places
   placesLead: 'Where the family was born, lived and died.',
-  mapLabel: 'Map of the places',
-  mapHelp: 'The larger the circle, the more is known from there. Lines lead from where a parent was born to where the child was born, in the colour of the branch.',
+  map: 'Map',
+  mapLabel: 'Where the family lived. Drag to move, scroll to zoom, space to play.',
+  mapCredit: 'Heights: Terrain Tiles. Rivers and towns:',
+  play: 'Play',
+  pause: 'Pause',
+  follow: 'Follow the family',
+  wholeMap: 'All places',
+  year: 'Year',
+  and: 'and',
   km: (n: number) => `${n} km`,
   noPlaces: 'No places yet.',
   happened: 'What happened here',

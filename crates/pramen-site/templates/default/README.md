@@ -39,7 +39,7 @@ What is on the web can be copied and cannot be taken back.
 | `src/styles/base.css` | Colours and fonts are at the top. `tree.css` is for the tree. |
 | `src/i18n` | Every word, one file for each language. To add one, translate `en.ts` and name it in `index.ts`. |
 | `src/pages` | One file for each kind of page. |
-| `src/tree.ts`, `src/map.ts` | Where everything stands in the tree and on the map. |
+| `src/tree.ts`, `src/map.ts` | Where everything stands in the tree and on the map. `src/scripts` move it. |
 | `src/data.ts` | Reads the data and knows the address of everything. |
 
 Another template is a folder that reads the same data, with any generator. It needs `template.json` with a `name` and the data `formats` it can read; `pramen site new DIR --template FOLDER` copies it without `node_modules`, `dist`, `.astro`, `.git`, `data` and `public/media`. When a new pramen writes a format that a website does not list, it refuses to update it and changes nothing.
@@ -69,6 +69,8 @@ Files in `data`, each a list except `site.json`. `src/types.ts` has the same as 
 | `places.json` | `id`, `name`, `kind`, `within` (larger place), `variants`, `at` (latitude, longitude), `note` (*text*), `claims` |
 | `photos.json` | An image with `id`, `title`, `date`, `place`, `people` (`person`, `region` as `x,y,width,height` in parts of the picture), `source`, `rights`, `note` (*text*) |
 | `stories.json` | `id`, `title`, `language`, `text` (*text*), `people` |
+| `journey.json` | `stays` (`person`, `place`, `from`, `to`: years), `moves` (`people`, `from`, `to`: places; `after`, `by`: years), `events` (`kind`, `year`, `date`, `place`, `people`); worked out from the claims |
+| `land.json` | What lies under the map, or `null`: `origin`, `sheets` (`image` in `public/media/map`), `rivers`, `towns`. Units are those of Web Mercator at zoom level 10, counted from `origin` |
 | `questions.json` | `id`, `title`, `status` (`open`, `resolved`, `abandoned`), `text` (*text*), `people`, `for` and `against` (records), `next` (steps), `answer` (*text*), `lookups` (`sought`, `outcome`: `found`, `not_found`, `inconclusive`; `source`, `note`) |
 
 Kinds of claims: `birth`, `baptism`, `name`, `marriage`, `divorce`, `death`, `burial`, `parent`, `partner`, `origin`, `residence`, `occupation`, `military`, `event`. Kinds of records and types of names are in `src/types.ts`.

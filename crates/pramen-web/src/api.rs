@@ -6,6 +6,7 @@ use gloo_net::http::{Request, RequestBuilder, Response};
 use pramen_core::{
     Actor, Finding, Id, Op, Project,
     change::{ChangeSet, Suggestion},
+    geo::Landscape,
     project::Export,
 };
 use serde::{Deserialize, Serialize};
@@ -140,6 +141,23 @@ async fn send(url: &str, body: &impl Serialize) -> Answer<Response> {
             .await,
     )
     .await
+}
+
+/// The land under the places, if it was downloaded.
+pub async fn map() -> Answer<Option<Landscape>> {
+    get("api/v1/map").await
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Drawn {
+    pub land: Landscape,
+    /// Why rivers and towns are missing.
+    pub problem: Option<String>,
+}
+
+/// Has the server download and draw the land.
+pub async fn draw_map() -> Answer<Drawn> {
+    read(answer(post("api/v1/map").send().await).await?).await
 }
 
 /// Where the program and the project are on this computer.

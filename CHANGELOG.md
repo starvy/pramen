@@ -10,6 +10,7 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 - Every change with author and reason, undo, daily backups with `restore`, and `erase` for what has to disappear for good.
 - An MCP server and a command line with the same operations. Agents only suggest changes to what a person wrote.
 - A browser app: tree, people, stories in chapters with cut-outs of the records, a gallery, a close look at every page, questions, editing behind a switch, and a history in which anything can be taken back.
+- A map that plays through time: who lived where, and how the family moved. `pramen map` downloads hills, rivers and towns of the region once; a family scattered over countries gets a sheet for each region. The website has the map too, without anything about those who may be alive.
 - An HTTP API and MCP over HTTP, for programs with a token.
 - Search in any spelling of a name and in all texts, in the browser too, and checks for contradictions.
 - Polite downloads of scans, page numbers turned into scans, views of a single entry, and many scans, or the same parts of them, on one sheet.

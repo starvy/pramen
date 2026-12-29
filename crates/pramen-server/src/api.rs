@@ -11,13 +11,16 @@ use axum::{
     response::IntoResponse,
     routing::{get, post, put},
 };
+use pramen_archive::Access;
 use pramen_core::{
-    Actor, ActorKind, ChangeSet, Finding, Id, Kind, Op, change::Suggestion, project::Export,
+    Actor, ActorKind, ChangeSet, Finding, Id, Kind, Op, change::Suggestion, geo::Landscape,
+    project::Export,
 };
 use pramen_engine::{Applied, EngineError, Entry, Location, Seen, guide};
+use pramen_map::Atlas;
 use pramen_media::Media;
 use serde::{Deserialize, Serialize};
-use tokio::sync::watch;
+use tokio::sync::{Mutex, watch};
 
 use crate::{
     App,
@@ -51,6 +54,7 @@ pub fn routes(stopped: watch::Receiver<bool>) -> Router<App> {
             "/files",
             post(upload).layer(DefaultBodyLimit::max(LARGEST_FILE)),
         )
+        .route("/map", get(map).post(draw_map))
         .merge(reading::routes())
         .route("/guide", get(the_guide))
         .route("/setup", get(setup))
@@ -107,6 +111,45 @@ async fn setup(State(app): State<App>, By(by): By) -> Answer<Setup> {
 async fn project(State(app): State<App>, By(by): By) -> Answer<Export> {
     app.run(by, |engine| Ok(Json(engine.project()?.export())))
         .await
+}
+
+/// The land under the places; nothing if it has not been downloaded.
+async fn map(State(app): State<App>, By(by): By) -> Answer<Option<Landscape>> {
+    app.run(by, |engine| {
+        Ok(Json(Atlas::of_project(engine.dir()).read()))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct Drawn {
+    land: Landscape,
+    /// Why rivers and towns are missing.
+    problem: Option<String>,
+}
+
+/// Downloads the land, which takes up to a few minutes. Only a person decides that a service on the internet
+/// is asked.
+async fn draw_map(State(app): State<App>, By(by): By) -> Answer<Drawn> {
+    static DRAWING: Mutex<()> = Mutex::const_new(());
+    if by.actor.kind != ActorKind::Human {
+        return Err(EngineError::PersonOnly("downloading a map through the browser app").into());
+    }
+    let _one = DRAWING.lock().await;
+    let (atlas, project) = app
+        .run(by, |engine| {
+            let atlas = Atlas::of_project(engine.dir());
+            Ok((atlas, engine.project()?.into_owned()))
+        })
+        .await?;
+    // Meanwhile the engine works for others.
+    let drawn =
+        tokio::task::spawn_blocking(move || atlas.draw(&project, Access::of_user()?, |_| {}));
+    let (land, problem) = drawn.await.map_err(Problem::internal)??;
+    Ok(Json(Drawn {
+        land,
+        problem: problem.map(|p| p.to_string()),
+    }))
 }
 
 #[derive(Deserialize)]
