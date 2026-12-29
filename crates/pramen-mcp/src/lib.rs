@@ -9,7 +9,7 @@ use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
 use pramen_engine::{Act, Engine, EngineError, Session, guide};
-use pramen_media::{Media, ViewOptions, view};
+use pramen_media::{Media, MediaError, ViewOptions, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
     handler::server::wrapper::Parameters,
@@ -24,6 +24,10 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use tokio::sync::Semaphore;
+
+/// Pictures that are made at the same time; a large scan takes hundreds of megabytes for a moment.
+static LOOKING: Semaphore = Semaphore::const_new(4);
 
 const DEFAULT_HITS: usize = 20;
 const DEFAULT_CHANGES: u32 = 10;
@@ -322,12 +326,14 @@ impl PramenServer {
             ..ViewOptions::default()
         };
         if let Some(side) = args.max_side {
-            options.max_side = side;
+            options.max_side = side.min(6000);
         }
         let session = self.session(&context)?;
         let engine = Arc::clone(&self.engine);
+        let turn = LOOKING.acquire().await.map_err(|e| e.to_string())?;
         tokio::task::spawn_blocking(move || {
-            let error = |e: pramen_media::MediaError| e.to_string();
+            let _turn = turn;
+            let error = |e: MediaError| e.to_string();
             let images = {
                 let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
                 engine.act_as(session);
@@ -342,6 +348,14 @@ impl PramenServer {
                     }
                     (None, Some(source), Some(scan)) => {
                         let source = parse(source)?;
+                        let project = engine.project().map_err(|e| e.to_string())?;
+                        project
+                            .source(source)
+                            .ok_or(MediaError::NoScan {
+                                source_id: source,
+                                scan,
+                            })
+                            .map_err(error)?;
                         engine.note(Act::Reading, &[source], Some(scan));
                         vec![media.scan(source, scan).map(|path| (path, None))]
                     }

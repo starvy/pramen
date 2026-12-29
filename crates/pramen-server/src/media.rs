@@ -14,6 +14,7 @@ use pramen_core::{Id, Project, Region};
 use pramen_engine::{EngineError, Session};
 use pramen_media::{Media, MediaError, ViewOptions};
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 use crate::{
     App,
@@ -33,6 +34,10 @@ struct Size {
     /// Longer side in pixels.
     side: Option<u32>,
 }
+
+/// Pictures that are made at the same time. A large one takes hundreds of megabytes for a moment, and a
+/// single program could ask for a hundred.
+static MAKING: Semaphore = Semaphore::const_new(4);
 
 type Image = (PathBuf, Option<Region>);
 
@@ -54,9 +59,14 @@ async fn image(
         max_side: size.side.unwrap_or(2000).clamp(16, 6000),
         ..ViewOptions::default()
     };
-    let view = tokio::task::spawn_blocking(move || pramen_media::view(&path, &options))
-        .await
-        .map_err(Problem::internal)??;
+    let turn = MAKING.acquire().await.map_err(Problem::internal)?;
+    let view = tokio::task::spawn_blocking(move || {
+        // It goes on when nobody waits for it any more, so it keeps its turn.
+        let _turn = turn;
+        pramen_media::view(&path, &options)
+    })
+    .await
+    .map_err(Problem::internal)??;
     Ok(([(header::CONTENT_TYPE, "image/jpeg")], view.jpeg).into_response())
 }
 
