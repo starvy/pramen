@@ -642,6 +642,9 @@ impl<'a> Families<'a, '_> {
                     } else {
                         phrase
                     };
+                    if text.eq_ignore_ascii_case("unknown") {
+                        continue;
+                    }
                     link.parentage = parentage(text).or_else(|| {
                         // Not a birth, but nothing we have a word for either.
                         all.changed("INDI.FAMC.PEDI", child, "taken as foster; see the note");

@@ -347,6 +347,14 @@ fn lines_obey_the_standard() {
             }
         }
         assert!(text.starts_with("0 HEAD\n") && text.ends_with("0 TRLR\n"));
+        // Not the standard but Gramps wants the family of a person before that of the birth.
+        for person in text.split("\n0 ") {
+            let of_birth = person.find("\n2 FAMC");
+            assert!(
+                of_birth.is_none_or(|at| person[..at].contains("\n1 FAMC")),
+                "{person}"
+            );
+        }
     }
 }
 
@@ -386,7 +394,7 @@ fn what_nobody_proved_does_not_look_proven() {
 #[test]
 fn families_become_links_of_the_right_kind() {
     let (project, report) = imported(
-        "0 @I1@ INDI\n1 NAME Karel /Novák/\n1 SEX M\n1 FAMC @F1@\n1 FAMC @F2@\n2 PEDI adopted\n1 FAMC @F3@\n2 PEDI step\n\
+        "0 @I1@ INDI\n1 NAME Karel /Novák/\n1 SEX M\n1 FAMC @F1@\n2 PEDI Unknown\n1 FAMC @F2@\n2 PEDI adopted\n1 FAMC @F3@\n2 PEDI step\n\
          0 @I2@ INDI\n1 NAME Jan /Novák/\n1 SEX M\n1 FAMS @F1@\n\
          0 @I3@ INDI\n1 NAME Eva //\n1 SEX F\n1 FAMS @F1@\n1 FAMS @F3@\n\
          0 @I4@ INDI\n1 NAME Petr /Dvořák/\n1 SEX M\n1 FAMS @F2@\n\

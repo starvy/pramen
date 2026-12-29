@@ -44,6 +44,8 @@ An export contains what a published website would ([ADR 9](adr/0009-what-the-pub
 | Story about people | Note of each |
 | Pages and scans, regions, other names of places, rights of access to records | Left out and listed |
 
+Gramps 6.0 reads such a 5.5.1 file and writes it again without losing people, families, dates, places, citations or pictures. It keeps `STAT challenged` only as a remark, so a parent who was only possible comes back as probable.
+
 ## Files from strangers
 
 The depth of the tree is at most 100. Text has at most 512 MB, the files of an archive together at most 50 times its size and 100 MB, and shared notes and citations are not copied beyond a multiple of the size of the file. Paths never lead out of the folder, to hidden files or to anything but pictures and documents.

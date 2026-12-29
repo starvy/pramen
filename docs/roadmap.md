@@ -8,17 +8,23 @@ Model, storage with history, suggestions, upgrades and backups; scans and downlo
 
 **Done when** a project of 50,000 people is comfortable to work with, and an agent can resume research from `brief` alone.
 
+**State:** done.
+
 ## 2. Website from a template
 
 `pramen site` exports the data and creates an [Astro](https://astro.build) project from a template: one good default, and others that people or agents add. Living people appear only as such until the owner decides otherwise, after a clear warning.
 
 **Done when** a finished family site with tree, map, stories and records is generated from a project alone.
 
+**State:** done, with one template.
+
 ## 3. Editor
 
 Adding and linking people, photographs, stories, suggestions and undo in the browser. A quiet sign of which agent is working and on what. A first start that ends with a question worth researching.
 
 **Done when** somebody who has never seen a terminal can enter their grandparents and review a day of agent work in ten minutes.
+
+**State:** built; nobody of that description has tried it yet.
 
 ## 4. Exchange, reading help, packages
 
@@ -28,9 +34,13 @@ Adding and linking people, photographs, stories, suggestions and undo in the bro
 
 **Done when** a tree survives a round trip through another program with its losses listed.
 
+**State:** done with an invented family and Gramps 6.0; there is no release yet.
+
 ## 5. Hosting
 
 Accounts and groups; self-hosted first. Connected families after that, with a security review of their own: what comes from others arrives as a suggestion.
+
+**State:** not begun. Everything is already read on behalf of a viewer, and tokens have rights.
 
 ## Not planned
 

@@ -371,6 +371,13 @@ impl Writer<'_> {
             Sex::Female => self.line(1, "SEX", "F"),
             Sex::Unknown => {}
         }
+        // Before the birth: Gramps invents a family if it reads of one there first.
+        for (family, child) in self.child_in.get(&id).cloned().unwrap_or_default() {
+            self.child_link(family, child);
+        }
+        for family in self.partner_in.get(&id).cloned().unwrap_or_default() {
+            self.line(1, "FAMS", &format!("@FAM{}@", family + 1));
+        }
         let claims = project.claims_about(id);
         let mut supported = self.births(id);
         for (claim_id, claim) in claims.iter().filter(|(_, c)| c.person == id) {
@@ -390,12 +397,6 @@ impl Writer<'_> {
         }
         for (_, (family, child)) in supported {
             self.link_event("BIRT", family, child);
-        }
-        for (family, child) in self.child_in.get(&id).cloned().unwrap_or_default() {
-            self.child_link(family, child);
-        }
-        for family in self.partner_in.get(&id).cloned().unwrap_or_default() {
-            self.line(1, "FAMS", &format!("@FAM{}@", family + 1));
         }
         let note = self.readable(&person.note);
         self.text(1, "NOTE", &note);
