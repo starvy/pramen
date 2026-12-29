@@ -597,10 +597,17 @@ fn only_those_clearly_dead_count_as_dead() {
         {"op": "create", "kind": "claim", "data": {"person": "$d", "kind": "birth", "date": "1800", "certainty": "probable", "note": "x"}},
         {"op": "create", "kind": "claim", "data": {"person": "$f", "kind": "birth", "date": "1900", "certainty": "probable", "note": "x"}},
         {"op": "create", "kind": "claim", "data": {"person": "$f", "kind": "birth", "date": "1980", "certainty": "possible", "note": "x"}},
-        {"op": "create", "kind": "claim", "data": {"person": "P5", "kind": "parent", "other": "$g", "certainty": "possible", "note": "x"}}
+        {"op": "create", "kind": "claim", "data": {"person": "P5", "kind": "parent", "other": "$g", "certainty": "possible", "note": "x"}},
+        {"op": "create", "kind": "person", "ref": "$h", "data": {"name": "Perhaps born 1900"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$h", "kind": "birth", "date": "1900", "certainty": "possible", "note": "x"}},
+        {"op": "create", "kind": "person", "ref": "$i", "data": {"name": "Perhaps born 1890"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$i", "kind": "birth", "date": "1890", "certainty": "possible", "note": "x"}}
     ]))
     .unwrap();
-    assert_eq!(living(&f), ["P1", "P2", "P4", "P7", "P9", "P10", "P12"]);
+    assert_eq!(
+        living(&f),
+        ["P1", "P2", "P4", "P7", "P9", "P10", "P12", "P14"]
+    );
 }
 
 #[test]

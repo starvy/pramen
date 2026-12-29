@@ -14,6 +14,15 @@ pub const LIFETIME: i32 = 110;
 const YOUNGEST_PARENT: i32 = 12;
 const OLDEST_PARENT: i32 = 90;
 const GAP_IN_COUPLE: i32 = 60;
+/// What a guess may be wrong by. Without guesses, ancestors who are only possible would count as living.
+const DOUBT: i32 = 20;
+
+const fn doubt(certainty: Certainty) -> i32 {
+    match certainty {
+        Certainty::Certain | Certainty::Probable => 0,
+        Certainty::Possible | Certainty::Refuted => DOUBT,
+    }
+}
 
 impl Project {
     /// People who may be alive in `year`: no death or burial is known and they are not clearly too old.
@@ -49,13 +58,13 @@ impl Project {
                 .iter()
                 .filter(|(_, c)| matches!(c.kind, ClaimKind::Birth | ClaimKind::Baptism))
                 .filter(|(_, c)| c.certainty != Certainty::Refuted)
-                .filter_map(|(_, c)| c.date)
-                .map(crate::HistoricalDate::latest)
+                .filter_map(|(_, c)| Some((c.date?, doubt(c.certainty))))
+                .map(|(date, doubt)| Some(date.latest()?.0 + doubt))
                 .collect();
             // Of contradicting dates the latest counts.
             let born = births.iter().copied().collect::<Option<Vec<_>>>();
             if let Some(latest) = born.and_then(|dates| dates.into_iter().max()) {
-                known.insert(id, latest.0);
+                known.insert(id, latest);
                 settled.insert(id);
                 continue;
             }
@@ -83,8 +92,8 @@ impl Project {
                 .into_iter()
                 .filter(|(_, claim, _)| self.claim(*claim).is_some_and(|c| c.parentage.is_birth()));
             let family = parents
-                .map(|(parent, _, _)| (parent, year - YOUNGEST_PARENT))
-                .chain(children.map(|(id, _, _)| (id, child)))
+                .map(|(parent, _, sure)| (parent, year - YOUNGEST_PARENT + doubt(sure)))
+                .chain(children.map(|(id, _, sure)| (id, child + doubt(sure))))
                 .chain(
                     self.partners(id)
                         .into_iter()
