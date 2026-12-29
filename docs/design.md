@@ -66,7 +66,7 @@ The local server listens on 127.0.0.1 only and lets in programs with a token and
 
 A person edits a copy that may be minutes old, while agents go on. So an edit from the browser names the revision of everything it changes (`Engine::edit`), and is refused with who changed it since. The form keeps what was typed and asks.
 
-People like to see that an agent is at work, and on what. The engine leaves one small file per agent in the folder `working` of the project whenever the agent has read or written something. It holds ids only, never what was searched for, belongs neither to the history nor to backups, and counts for two minutes. Without a fresh file, nothing is shown.
+People like to see that an agent is at work, and on what. The engine leaves one small file per agent in the folder `working` of the project whenever the agent has read or written something. It holds ids and which part of which scan the agent looked at, never what was searched for, belongs neither to the history nor to backups, and counts for two minutes. Without a fresh file, nothing is shown.
 
 ## Reading old handwriting
 

@@ -10,7 +10,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use pramen_core::{Actor, ActorKind, Id};
+use pramen_core::{Actor, ActorKind, Id, Region};
 use serde::{Deserialize, Serialize};
 
 /// Agents think between two calls, but one that said nothing for so long may as well be gone.
@@ -29,7 +29,7 @@ pub enum Act {
 }
 
 /// The last thing an agent did, a moment ago.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Presence {
     pub agent: String,
     pub act: Act,
@@ -38,10 +38,24 @@ pub struct Presence {
     /// Which scan of the source in `ids`.
     #[serde(default)]
     pub scan: Option<u32>,
+    /// The last one, if it looks at several.
+    #[serde(default)]
+    pub last: Option<u32>,
+    /// Which parts of the page, if not all of it.
+    #[serde(default)]
+    pub regions: Vec<Region>,
+}
+
+/// What of a source, record or file somebody looks at.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Look<'a> {
+    /// The first and the last scan of a source.
+    pub scans: Option<(u32, u32)>,
+    pub regions: &'a [Region],
 }
 
 /// Leaves word of what `actor` does, if it is an agent. Failing to is no reason to stop its work.
-pub(crate) fn note(project: &Path, actor: &Actor, act: Act, ids: &[Id], scan: Option<u32>) {
+pub(crate) fn note(project: &Path, actor: &Actor, act: Act, ids: &[Id], look: Look) {
     if actor.kind != ActorKind::Agent {
         return;
     }
@@ -49,7 +63,9 @@ pub(crate) fn note(project: &Path, actor: &Actor, act: Act, ids: &[Id], scan: Op
         agent: actor.name.clone(),
         act,
         ids: ids.iter().copied().take(MOST_IDS).collect(),
-        scan,
+        scan: look.scans.map(|(first, _)| first),
+        last: look.scans.filter(|(a, b)| a != b).map(|(_, last)| last),
+        regions: look.regions.iter().copied().take(MOST_IDS).collect(),
     };
     let _ = write(&folder(project), &presence);
 }

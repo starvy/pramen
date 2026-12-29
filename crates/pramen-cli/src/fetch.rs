@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result, bail};
 use clap::Args;
 use pramen_archive::{Access, Outcome, Pace, Paces, Scan};
 use pramen_core::Id;
-use pramen_engine::{Act, Engine};
+use pramen_engine::{Act, Engine, Look};
 use pramen_media::Media;
 
 #[derive(Args)]
@@ -72,7 +72,11 @@ pub fn run(engine: &mut Engine, args: &FetchArgs) -> Result<()> {
     let engine = Mutex::new(engine);
     let outcome = |scan: &Scan, outcome: &Outcome<'_>| {
         let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
-        engine.note(Act::Fetching, &[source], Some(scan.number));
+        let look = Look {
+            scans: Some((scan.number, scan.number)),
+            regions: &[],
+        };
+        engine.note(Act::Fetching, &[source], look);
         print_outcome(scan, outcome);
     };
     let report = pramen_archive::fetch(&Access::of_user()?, &folder, &scans, &outcome)?;

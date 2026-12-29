@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, fmt};
 
 use gloo_net::http::{Request, RequestBuilder, Response};
 use pramen_core::{
-    Actor, Finding, Id, Op, Project,
+    Actor, Finding, Id, Op, Project, Region,
     change::{ChangeSet, Suggestion},
     geo::Landscape,
     project::Export,
@@ -38,13 +38,19 @@ pub enum Act {
 }
 
 /// An agent at work, and what it did last.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Presence {
     pub agent: String,
     pub act: Act,
     pub ids: Vec<Id>,
     /// Which scan of the source in `ids`.
     pub scan: Option<u32>,
+    /// The last one, if it looks at several.
+    #[serde(default)]
+    pub last: Option<u32>,
+    /// Which parts of the page, if not all of it.
+    #[serde(default)]
+    pub regions: Vec<Region>,
 }
 
 /// What a batch did.

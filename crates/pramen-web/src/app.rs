@@ -39,6 +39,8 @@ use crate::{
 const EDITING: &str = "pramen.editing";
 /// And that they would rather see years in the tree.
 const YEARS: &str = "pramen.years";
+/// And that they do not want to look over the shoulder of agents.
+const UNWATCHED: &str = "pramen.unwatched";
 
 /// Ancestors in a tree that is still being entered.
 const SMALL: usize = 15;
@@ -56,6 +58,8 @@ pub struct State {
     pub gaps: RwSignal<Option<bool>>,
     /// Whether the tree shows years instead of exact dates.
     pub years: RwSignal<bool>,
+    /// Whether the pages that agents read are put away.
+    pub unwatched: RwSignal<bool>,
     pub chart: Memo<Option<Chart>>,
     pub lines: Memo<Lines>,
     pub findings: Memo<Vec<Finding>>,
@@ -151,6 +155,7 @@ impl State {
             unfolded,
             gaps,
             years,
+            unwatched: RwSignal::new(remembers(UNWATCHED)),
             chart,
             lines: Memo::new(move |_| chart.with(|c| Lines::new(c.as_ref()))),
             findings: Memo::new(move |_| {
@@ -541,6 +546,7 @@ pub fn App(
     });
     Effect::new(move |_| remember(EDITING, state.editing.get()));
     Effect::new(move |_| remember(YEARS, state.years.get()));
+    Effect::new(move |_| remember(UNWATCHED, state.unwatched.get()));
 
     // Another centre is the same chart, so it is not built again.
     // Both take the whole window.

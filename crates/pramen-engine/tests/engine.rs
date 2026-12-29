@@ -9,7 +9,7 @@ use std::{
 };
 
 use pramen_core::{Actor, ActorKind, Entity, Id, Kind, Op, Viewer};
-use pramen_engine::{Act, Engine, EngineError, Scope, guide};
+use pramen_engine::{Act, Engine, EngineError, Look, Scope, guide};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -655,7 +655,12 @@ fn a_program_can_do_as_much_as_its_token_says() {
 fn agents_at_work_are_seen_and_people_are_not() {
     let (dir, mut engine) = example();
     engine.set_actor(actor(ActorKind::Agent, "../scout"));
-    engine.note(Act::Reading, &[id("S1")], Some(12));
+    let part: pramen_core::Region = "0,0.5,1,0.1".parse().unwrap();
+    let look = Look {
+        scans: Some((12, 14)),
+        regions: &[part],
+    };
+    engine.note(Act::Reading, &[id("S1")], look);
     engine.set_actor(actor(ActorKind::Human, "human"));
     engine.show_text(&[id("P1")]).unwrap();
 
@@ -663,7 +668,8 @@ fn agents_at_work_are_seen_and_people_are_not() {
     let names: Vec<_> = working.iter().map(|w| w.agent.as_str()).collect();
     assert_eq!(names, ["../scout", "tester"]);
     assert_eq!(working[0].ids, [id("S1")]);
-    assert_eq!(working[0].scan, Some(12));
+    assert_eq!((working[0].scan, working[0].last), (Some(12), Some(14)));
+    assert_eq!(working[0].regions, [part]);
     assert_eq!(working[1].act, Act::Writing);
     // Whatever an agent calls itself, it writes nowhere else.
     assert!(dir.path().join("working/---scout.json").is_file());

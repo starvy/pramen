@@ -553,8 +553,8 @@ pub fn suggests(who: &Actor) -> String {
 }
 
 /// Said after the name of an agent; the thing it works on follows if it is known.
-pub fn doing(act: Act, scan: Option<u32>, about: bool) -> String {
-    let path = match (act, scan, about) {
+pub fn doing(act: Act, scans: Option<(u32, u32)>, about: bool) -> String {
+    let path = match (act, scans, about) {
         (Act::Reading, Some(_), _) => "doing.reading_scan",
         (Act::Fetching, Some(_), _) => "doing.fetching_scan",
         (Act::Reading, ..) => "doing.reading",
@@ -563,7 +563,12 @@ pub fn doing(act: Act, scan: Option<u32>, about: bool) -> String {
         (Act::Writing, _, true) => "doing.writing_about",
         (Act::Writing, _, false) => "doing.writing",
     };
-    fill(path, &[("scan", &scan.unwrap_or_default())])
+    let scan = match scans {
+        Some((first, last)) if first != last => format!("{first}–{last}"),
+        Some((scan, _)) => scan.to_string(),
+        None => String::new(),
+    };
+    fill(path, &[("scan", &scan)])
 }
 
 pub fn just_changed(who: &str, reason: &str) -> String {

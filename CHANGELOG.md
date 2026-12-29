@@ -8,6 +8,7 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 
 - Follow a fact to its source: a light runs up the family's line to the person, the page of the old book rises where it stops, and the view goes down to the entry, with what it says beside it. A click or a key skips it, and whoever asked their computer for less movement gets to the entry at once.
 - A poster of the family, to print or to save as a picture: every ancestor adds to a stream, and the lines of the grandparents run side by side into one person. For everybody it leaves out the names of the living and what the family keeps for itself; there is one for the family with all of them.
+- Look over the shoulder of agents: beside the tree is the page each of them has open, with the light on the part it reads. A click opens it, and it can be put away.
 - A choice for each record and picture in the app: whether a website shows nothing of it, only the text, or text and picture. If something keeps it from the website all the same, that is said there.
 - A website says of a fact whose proof stays in the family that the family keeps the record of it, and nothing else about it.
 

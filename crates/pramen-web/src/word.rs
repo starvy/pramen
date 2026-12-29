@@ -60,6 +60,7 @@ words! {
     zoom_out
     show_gaps
     exact_dates
+    watch_page
     poster
     poster_title
     for_whom

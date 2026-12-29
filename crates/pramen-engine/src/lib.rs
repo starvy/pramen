@@ -35,7 +35,7 @@ pub use access::{Scope, Session, secret};
 pub use entries::Entry;
 pub use pramen_core::paging::Location;
 pub use pramen_store::{Restored, StoreError, Token};
-pub use presence::{Act, Presence};
+pub use presence::{Act, Look, Presence};
 pub use reading::{Busy, Example, Hint, Reserved};
 
 #[derive(Debug, thiserror::Error)]
@@ -288,8 +288,8 @@ impl Engine {
 
     /// Tells people who watch that the agent works on `ids`. What the engine is asked itself it notes on
     /// its own; this is for work it does not see, such as looking at the scans of a source.
-    pub fn note(&self, act: Act, ids: &[Id], scan: Option<u32>) {
-        presence::note(self.dir(), &self.session.actor, act, ids, scan);
+    pub fn note(&self, act: Act, ids: &[Id], look: Look) {
+        presence::note(self.dir(), &self.session.actor, act, ids, look);
     }
 
     /// Agents that did something in the last moments.
@@ -381,7 +381,7 @@ impl Engine {
         })?;
         let created = applied.created.iter().map(|(_, id)| *id);
         let ids: Vec<Id> = created.chain(applied.updated.iter().copied()).collect();
-        self.note(Act::Writing, &ids, None);
+        self.note(Act::Writing, &ids, Look::default());
         Ok(applied)
     }
 
@@ -618,7 +618,7 @@ impl Engine {
             None if source.kind == Kind::Source => return Err(EngineError::Missing(source)),
             None => return Err(EngineError::NotSource(source)),
         };
-        self.note(Act::Reading, &[source], None);
+        self.note(Act::Reading, &[source], Look::default());
         Ok(location)
     }
 
@@ -700,12 +700,12 @@ impl Engine {
             }
             render::entity(&mut out, &project, *id);
         }
-        self.note(Act::Reading, ids, None);
+        self.note(Act::Reading, ids, Look::default());
         Ok(out)
     }
 
     pub fn find_text(&mut self, query: &str, kind: Option<Kind>, limit: usize) -> Result<String> {
-        self.note(Act::Searching, &[], None);
+        self.note(Act::Searching, &[], Look::default());
         let project = self.project()?;
         let hits = find::find(&project, query, kind);
         let mut out = String::new();

@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context as _, Result, bail};
 use clap::Args;
 use pramen_core::{Id, Kind, Region};
-use pramen_engine::{Act, Engine};
+use pramen_engine::{Act, Engine, Look};
 use pramen_media::{Image, Media, ScanList, Scans, View, ViewOptions, sheet, view};
 
 #[derive(Args)]
@@ -77,10 +77,17 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
     let project = engine.project()?;
     let scan = args.scan.as_ref().map(ScanList::first);
     let part = args.region.first().copied();
+    let look = Look {
+        scans: args
+            .scan
+            .as_ref()
+            .map(|scans| (scans.first(), scans.last())),
+        regions: &args.region,
+    };
     if let (Kind::Source, Some(scans)) = (args.id.kind, &args.scan)
         && (!scans.is_single() || args.region.len() > 1)
     {
-        engine.note(Act::Reading, &[args.id], scan);
+        engine.note(Act::Reading, &[args.id], look);
         return several(&media, args, scans);
     }
     if args.region.len() > 1 {
@@ -106,7 +113,7 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
         }
         _ => bail!("only sources, records and files have images"),
     };
-    engine.note(Act::Reading, &[args.id], scan);
+    engine.note(Act::Reading, &[args.id], look);
     let mut text = String::new();
     let mut missing = Vec::new();
     for (n, image) in images.into_iter().enumerate() {

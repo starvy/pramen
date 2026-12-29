@@ -4,7 +4,7 @@ use pramen_core::{Finding, Id, Kind, Project, check};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{Act, Engine, EngineError, Result, find, render};
+use crate::{Act, Engine, EngineError, Look, Result, find, render};
 
 /// An entity with what somebody needs to change it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -33,7 +33,7 @@ fn entry(project: &Project, id: Id) -> Option<Entry> {
 impl Engine {
     pub fn entry(&mut self, id: Id) -> Result<Entry> {
         let entry = entry(&*self.project()?, id).ok_or(EngineError::Missing(id))?;
-        self.note(Act::Reading, &[id], None);
+        self.note(Act::Reading, &[id], Look::default());
         Ok(entry)
     }
 
@@ -46,7 +46,7 @@ impl Engine {
         offset: usize,
         limit: usize,
     ) -> Result<(usize, Vec<Entry>)> {
-        self.note(Act::Searching, &[], None);
+        self.note(Act::Searching, &[], Look::default());
         let project = self.project()?;
         let ids: Vec<Id> = if query.trim().is_empty() {
             let all = project.iter().map(|(id, _)| id);

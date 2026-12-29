@@ -363,7 +363,7 @@ fn Drawing() -> impl IntoView {
             <a href=Page::Poster.href() title=word::poster() aria-label=word::poster()>{icon(Icon::Poster)}</a>
         </div>
             {move || elsewhere(state)}
-            <AtWork />
+            <AtWork pages=true />
         </div>
     }
 }

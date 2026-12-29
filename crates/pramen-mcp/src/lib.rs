@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op, Region};
-use pramen_engine::{Act, Engine, EngineError, Session, guide};
+use pramen_engine::{Act, Engine, EngineError, Look, Session, guide};
 use pramen_media::{Image, Media, MediaError, ScanList, Scans, View, ViewOptions, sheet, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
@@ -419,7 +419,11 @@ impl PramenServer {
                         let record = parse(record)?;
                         let project = engine.project().map_err(|e| e.to_string())?;
                         let images = media.images(&project, record).map_err(error)?;
-                        engine.note(Act::Reading, &[record], None);
+                        let look = Look {
+                            scans: None,
+                            regions: &regions,
+                        };
+                        engine.note(Act::Reading, &[record], look);
                         images
                     }
                     (None, Some(source), Some(scans)) => {
@@ -432,7 +436,11 @@ impl PramenServer {
                                 scan,
                             })
                             .map_err(error)?;
-                        engine.note(Act::Reading, &[source], Some(scan));
+                        let look = Look {
+                            scans: Some((scan, scans.last())),
+                            regions: &regions,
+                        };
+                        engine.note(Act::Reading, &[source], look);
                         if !scans.is_single() || regions.len() > 1 {
                             let scans = media.scans_in(source, scans).map_err(error)?;
                             drop(engine);

@@ -22,6 +22,10 @@ impl ScanList {
         self.0.first().copied().unwrap_or_default()
     }
 
+    pub fn last(&self) -> u32 {
+        self.0.last().copied().unwrap_or_default()
+    }
+
     pub fn is_single(&self) -> bool {
         self.0.len() == 1
     }

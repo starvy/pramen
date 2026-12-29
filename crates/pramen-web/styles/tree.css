@@ -80,6 +80,22 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 .at-work b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .pulse { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--certain); animation: breathe 3.5s ease-in-out infinite; }
 .history .at-work { margin-top: 1rem; }
+/* over the shoulder of an agent: the page it has open, with the light on what it reads */
+.watch { max-width: min(28rem, 100%); overflow: hidden; }
+.watch-line { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.4rem 0.3rem 0.95rem; }
+.watch-line .at-work { flex: 1; padding-block: 0.35rem; }
+.watch-switch { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; background: none; border: 0; border-radius: var(--r-small); color: var(--soft); }
+.watch-switch[hidden] { display: none; }
+.watch-switch:hover { background: var(--faint); color: var(--ink); }
+.watch-switch svg { width: 1rem; transition: rotate var(--quick); }
+.watch-switch[aria-expanded="false"] svg { rotate: 180deg; }
+.desk { display: flex; gap: 3px; height: 13rem; overflow: hidden; background: var(--sunk); }
+.open-page { position: relative; flex: 1 1 0; min-width: 0; display: grid; place-items: center; padding: 0; background: none; border: 0; overflow: hidden; cursor: zoom-in; animation: turn 0.7s ease-out; }
+.open-page span { position: relative; display: block; }
+.open-page img { display: block; max-width: 100%; max-height: 13rem; }
+.open-page svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: none; fill: rgb(246 244 239 / 0.62); }
+@keyframes turn { from { opacity: 0; translate: 0.6rem 0; } }
+@media (max-width: 45rem) { .desk { height: 8rem; } .open-page img { max-height: 8rem; } }
 .card.concerned > a::after, .row.concerned > a::after { content: ''; position: absolute; inset: 0; border-radius: 9px; box-shadow: 0 0 0 2px color-mix(in oklab, var(--certain) 40%, transparent), 0 0 1.5rem color-mix(in oklab, var(--certain) 45%, transparent); pointer-events: none; animation: breathe 3.5s ease-in-out infinite; }
 .card.concerned > a::after { inset: -7px -6px -7px -8px; border-radius: var(--r-large); }
 .row > a { position: relative; }
@@ -102,7 +118,6 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 .tools .dot { fill: currentColor; }
 .elsewhere { display: flex; align-items: center; gap: 0.75rem; min-height: calc(2.25rem + 6px); padding: 0.3rem 0.9rem; font-size: var(--small); color: var(--soft); }
 .elsewhere a { font-weight: 600; color: var(--accent); }
-.bar .at-work { max-width: min(28rem, 100%); padding: 0.65rem 0.95rem; }
 
 /* beside the panel, not under it */
 @media (min-width: 45.01rem) { body:has(.panel) .bar { right: calc(min(33rem, 46vw) + 2.5rem); } }

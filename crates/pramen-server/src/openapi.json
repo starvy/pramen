@@ -413,7 +413,7 @@
       "get": {
         "summary": "Learn of every change at once",
         "responses": {
-          "200": { "description": "Server-sent events: `change` with the number of the newest change set, and `agents` with the agents at work, what each does (`reading`, `searching`, `fetching` or `writing`) and on which `ids`.", "content": { "text/event-stream": {} } },
+          "200": { "description": "Server-sent events: `change` with the number of the newest change set, and `agents` with the agents at work, what each does (`reading`, `searching`, `fetching` or `writing`) on which `ids`, and which `scan` (to `last`) and `regions` of the page it looks at.", "content": { "text/event-stream": {} } },
           "default": { "$ref": "#/components/responses/Problem" }
         }
       }

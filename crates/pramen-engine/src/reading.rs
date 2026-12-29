@@ -18,7 +18,7 @@ use pramen_store::Reservation;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::{Act, Engine, EngineError, Result, Scope, render};
+use crate::{Act, Engine, EngineError, Look, Result, Scope, render};
 
 /// Scans handed out at once. More would only keep others waiting.
 const MOST_SCANS: usize = 20;
@@ -97,7 +97,16 @@ impl Engine {
             }
             Ok::<_, EngineError>(Reserved { scans, busy })
         })?;
-        self.note(Act::Reading, &[source], reserved.scans.first().copied());
+        let ends = reserved
+            .scans
+            .first()
+            .copied()
+            .zip(reserved.scans.last().copied());
+        let look = Look {
+            scans: ends,
+            regions: &[],
+        };
+        self.note(Act::Reading, &[source], look);
         Ok(reserved)
     }
 
@@ -171,7 +180,7 @@ impl Engine {
             Ok(None)
         })?;
         if taken.is_none() {
-            self.note(Act::Reading, &[question], None);
+            self.note(Act::Reading, &[question], Look::default());
         }
         Ok(taken)
     }
@@ -227,7 +236,7 @@ impl Engine {
             }
             Ok::<_, EngineError>(entries)
         })?;
-        self.note(Act::Reading, &entries, None);
+        self.note(Act::Reading, &entries, Look::default());
         Ok(entries)
     }
 
