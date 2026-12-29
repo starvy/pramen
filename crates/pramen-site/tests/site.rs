@@ -31,14 +31,14 @@ fn apply(project: &TempDir, ops: Value) {
     open(project).apply(&ops, "test", false).unwrap();
 }
 
-fn allow(project: &TempDir, entity: &str, groups: Value) {
+fn allow(project: &TempDir, entity: &str, groups: &Value) {
     apply(
         project,
         json!([{"op": "update", "id": entity, "set": {"visible_to": groups}}]),
     );
 }
 
-fn photo(project: &TempDir, shade: u8, title: &str, person: &str, groups: Value) -> Value {
+fn photo(project: &TempDir, shade: u8, title: &str, person: &str, groups: &Value) -> Value {
     let path = project.path().join("new.jpg");
     image::GrayImage::from_pixel(1200, 40, image::Luma([shade]))
         .save(&path)
@@ -71,9 +71,9 @@ fn family() -> TempDir {
         ]),
     );
     let photos = json!([
-        photo(&project, 50, "Josef", "P2", json!(["public"])),
-        photo(&project, 100, "tajné: not allowed", "P2", json!(null)),
-        photo(&project, 150, "tajné: Karel", "P1", json!(["public"])),
+        photo(&project, 50, "Josef", "P2", &json!(["public"])),
+        photo(&project, 100, "tajné: not allowed", "P2", &json!(null)),
+        photo(&project, 150, "tajné: Karel", "P1", &json!(["public"])),
     ]);
     apply(&project, photos);
     let scans = project.path().join("media/scans/S1");
@@ -139,7 +139,7 @@ fn nothing_about_the_living_or_the_hidden_is_written() {
 #[test]
 fn an_update_takes_back_pictures_and_leaves_the_template_alone() {
     let project = family();
-    allow(&project, "R1", json!(["public"]));
+    allow(&project, "R1", &json!(["public"]));
     let (site, _) = website(&project);
     assert_eq!(
         media(&site),
@@ -150,8 +150,8 @@ fn an_update_takes_back_pictures_and_leaves_the_template_alone() {
     let removed = site.path().join("src/pages/about.astro");
     fs::write(&style, "body { color: red }").unwrap();
     fs::remove_file(&removed).unwrap();
-    allow(&project, "F1", json!(null));
-    allow(&project, "R1", json!(null));
+    allow(&project, "F1", &json!(null));
+    allow(&project, "R1", &json!(null));
     update(open(&project), site.path()).unwrap();
     assert!(media(&site).is_empty());
     assert_eq!(fs::read_to_string(&style).unwrap(), "body { color: red }");
