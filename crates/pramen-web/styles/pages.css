@@ -5,6 +5,10 @@
 
 .question { padding: 2.25rem 0; scroll-margin-top: var(--bar); }
 .question + .question { border-top: 1px solid var(--rule); }
+.question > .edit { float: right; }
+.steps { margin-top: 1.5rem; }
+.steps .plain-button, .doubts .plain-button { min-height: 2.75rem; }
+.page > .quiet-button { margin: 0.75rem 0 0 -0.8rem; }
 .question h2 { font-size: 1.625rem; max-width: 40rem; }
 .question h3, .letter .answer h3 { font: 600 1.0625rem/1.4 var(--sans); margin-bottom: 0.3rem; }
 .about { display: flex; flex-wrap: wrap; gap: 0.2rem 1.5rem; margin-top: 0.6rem; }

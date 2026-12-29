@@ -3,17 +3,18 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use leptos::{ev, prelude::*, task::spawn_local};
-use pramen_core::{ActorKind, Finding, Id, Kind, Project, change::Suggestion, check::check};
+use pramen_core::{ActorKind, Finding, Id, Kind, Op, Project, change::Suggestion, check::check};
 use wasm_bindgen::JsCast;
 
 use crate::{
     activity::Activity,
     api::{self, ChangeEntry, Failure, Presence},
     chart::{Chart, Lines, chart},
+    edit,
     editor::{Open, What},
     panel::Panel,
     presence::concerned,
-    questions::Questions,
+    questions::{NEW_QUESTION, Questions},
     route::{Page, Route, href},
     search::Search,
     stories::{Stories, Story},
@@ -150,7 +151,7 @@ impl State {
         self.typed.set(false);
         self.open.set(Some(Open { on, what }));
         if !shows(self.route.get_untracked(), on) {
-            go(&href(on));
+            go(&address(on));
         }
     }
 
@@ -255,6 +256,18 @@ impl State {
         self.notify(text, Then::Nothing);
     }
 
+    /// Stores `ops` without a form: one press, and a way to take it back.
+    pub fn act(self, ops: Vec<Op>, reason: String) {
+        let seen = edit::touched(&ops).into_iter();
+        let seen = self.with_untracked(|p| seen.map(|id| (id, p.revision(id))).collect());
+        spawn_local(async move {
+            match api::apply(&ops, &reason, &seen).await {
+                Ok(applied) => self.saved(reason, applied.number.into_iter().collect()),
+                Err(failure) => self.tell(failure.to_string()),
+            }
+        });
+    }
+
     /// The server announces every change; only without a connection do we have to ask.
     fn after_write(self) {
         if !self.connected.get_untracked() {
@@ -309,13 +322,22 @@ pub fn go(href: &str) {
     let _ = window().location().set_hash(href);
 }
 
+/// Where a form for `on` stands. What is new has no address of its own yet.
+fn address(on: Id) -> String {
+    match on {
+        NEW_STORY => Page::NewStory.href(),
+        NEW_QUESTION => Page::Questions.href(),
+        _ => href(on),
+    }
+}
+
 /// Whether `on` is what `route` is about, so that a form for it can stand there.
 fn shows(route: Route, on: Id) -> bool {
-    // A new story has no address of its own yet.
-    if on == NEW_STORY {
-        route == Route::Page(Page::NewStory)
+    if on == NEW_QUESTION {
+        // Also while one of the questions there is the address.
+        route.page() == Some(Page::Questions)
     } else {
-        route == Route::parse(&href(on))
+        route == Route::parse(&address(on))
     }
 }
 
@@ -364,7 +386,7 @@ pub fn App() -> impl IntoView {
             // A story is kept as a draft; anything else would be lost.
             let lost = state.typed.get_untracked() && open.on.kind != Kind::Story;
             if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
-                return go(&href(open.on));
+                return go(&address(open.on));
             }
             state.open.set(None);
             state.typed.set(false);

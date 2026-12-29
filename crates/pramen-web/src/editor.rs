@@ -38,6 +38,10 @@ pub enum What {
     Same,
     /// Deciding between the text of a record and its second reading with this number.
     Settle(usize),
+    /// Asking about this person.
+    NewQuestion,
+    /// Answering a question.
+    Answer,
     /// Marking who is on a picture.
     Marks,
 }

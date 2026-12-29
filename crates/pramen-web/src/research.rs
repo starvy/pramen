@@ -591,7 +591,7 @@ pub fn SourceForm(id: Id) -> impl IntoView {
                 <Text label=text::SHELF_MARK value=shelf_mark />
             </div>
             <QualityOptions value=quality />
-            <DateText label=text::YEARS_COVERED value=date />
+            <DateText label=text::YEARS_COVERED value=date example=text::YEARS_EXAMPLE />
             <Several label=text::PLACES_COVERED value=places find=find_places />
             <Text label=text::ADDRESS value=url />
             <Text label=text::WHO_MAY_USE value=rights />

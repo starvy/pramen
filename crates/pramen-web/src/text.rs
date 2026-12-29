@@ -135,6 +135,22 @@ pub const FOR: &str = "For";
 pub const AGAINST: &str = "Against";
 pub const NEXT: &str = "Where to look next";
 pub const ANSWER: &str = "Answer";
+pub const ASK: &str = "Ask a question";
+pub const WHAT_TO_FIND: &str = "What do you want to find out?";
+pub const WHAT_TO_FIND_HELP: &str =
+    "One thing at a time, such as “Who were the parents of Petr Novák?”";
+pub const NEEDS_QUESTION: &str = "Write the question first.";
+pub const ABOUT_WHOM: &str = "About whom?";
+pub const WHAT_IS_KNOWN: &str = "What is known, and what does not fit?";
+pub const RECORDS_FOR: &str = "Records that speak for it";
+pub const RECORDS_AGAINST: &str = "Records that speak against it";
+pub const NEXT_HELP: &str = "One step on each line, the best one first.";
+pub const ANSWER_IT: &str = "Answer it";
+pub const ANSWER_HELP: &str = "What you found, and why you are sure enough to stop looking.";
+pub const NEEDS_ANSWER: &str = "Write the answer first.";
+pub const OLD_ANSWER: &str = "Earlier answer";
+pub const GIVE_UP: &str = "Give up";
+pub const OPEN_AGAIN: &str = "Open again";
 pub const NOTHING_YET: &str = "Nothing yet";
 pub const LETTERS: &str = "Letters";
 pub const LETTER: &str = "The letter";
@@ -278,6 +294,7 @@ pub const ARCHIVE: &str = "Archive or owner";
 pub const SHELF_MARK: &str = "Shelf mark";
 pub const QUALITY: &str = "How close is it?";
 pub const YEARS_COVERED: &str = "Years it covers";
+pub const YEARS_EXAMPLE: &str = "1890-1910";
 pub const PLACES_COVERED: &str = "Places it covers";
 pub const ADDRESS: &str = "Address on the web";
 pub const WHO_MAY_USE: &str = "Who may use its pictures";
@@ -370,8 +387,8 @@ pub const FIELDS: [(&str, &str); 52] = [
     ("summary", "Summary"),
     ("people", "People"),
     ("persons", "People"),
-    ("supporting", "For"),
-    ("opposing", "Against"),
+    ("for", FOR),
+    ("against", AGAINST),
     ("doubts", "Doubts"),
     ("records", "Records"),
     ("files", "Files"),
@@ -971,6 +988,18 @@ pub fn first_question(name: &str) -> String {
 
 pub fn asked(question: &str) -> String {
     format!("Asked: {question}")
+}
+
+pub fn answered(question: &str) -> String {
+    format!("Answered: {question}")
+}
+
+pub fn given_up(question: &str) -> String {
+    format!("Given up: {question}")
+}
+
+pub fn opened_again(question: &str) -> String {
+    format!("Open again: {question}")
 }
 
 pub fn photo_of(name: &str) -> String {

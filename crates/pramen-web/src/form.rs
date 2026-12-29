@@ -265,7 +265,11 @@ pub fn Text(
 
 /// A date in any usual form, answered at once with how it was understood.
 #[component]
-pub fn DateText(label: &'static str, value: RwSignal<String>) -> impl IntoView {
+pub fn DateText(
+    label: &'static str,
+    value: RwSignal<String>,
+    #[prop(default = text::DATE_EXAMPLE)] example: &'static str,
+) -> impl IntoView {
     let read = Memo::new(move |_| value.with(|v| dates::read(v)));
     let empty = move || value.with(|v| v.trim().is_empty());
     // While somebody is still typing, half a date is no mistake.
@@ -276,7 +280,7 @@ pub fn DateText(label: &'static str, value: RwSignal<String>) -> impl IntoView {
             <input
                 type="text"
                 autocomplete="off"
-                placeholder=text::DATE_EXAMPLE
+                placeholder=example
                 bind:value=value
                 aria-invalid=move || (!empty() && read.get().is_none()).to_string()
                 on:focus=move |_| left.set(false)
@@ -528,13 +532,13 @@ pub fn Several(
     });
     view! {
         <div class="field">
+            <Picker label value=picked find />
             <div class="chosen">
                 {move || value.get().into_iter().map(|id| {
                     let label = state.with(|p| model::mention(p, id)).map(|l| l.label).unwrap_or_default();
                     view! { <Chip label drop=move |()| value.update(|v| v.retain(|r| *r != id)) /> }
                 }).collect_view()}
             </div>
-            <Picker label value=picked find />
         </div>
     }
 }

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Op,
-    model::{Certainty, Claim, File, Parentage, Record, Sex, Source},
+    model::{Certainty, Claim, File, Parentage, Question, Record, Sex, Source, Status},
     name::fold,
     reading::compare,
 };
@@ -235,6 +235,24 @@ pub fn settle(id: Id, record: &Record, reading: usize, theirs: &[bool]) -> Optio
         &Entity::Record(record.clone()).to_json(),
         &Entity::Record(after).to_json(),
     )
+}
+
+/// Changes a question, or asks it.
+pub fn question(before: Option<(Id, &Question)>, after: Question) -> Option<Op> {
+    let after = Entity::Question(after).to_json();
+    match before {
+        None => Some(create(Kind::Question, None, after)),
+        Some((id, before)) => update(id, &Entity::Question(before.clone()).to_json(), &after),
+    }
+}
+
+/// Gives a question up or opens it again. An answer stays, because it was somebody's work.
+pub fn status(id: Id, before: &Question, status: Status) -> Option<Op> {
+    let after = Question {
+        status,
+        ..before.clone()
+    };
+    question(Some((id, before)), after)
 }
 
 /// Oneself, both parents and all grandparents.
@@ -585,6 +603,32 @@ mod tests {
         assert!(after.transcription.contains("Novotny") && after.unsettled().is_empty());
         assert_eq!(after.readings[0].text, second);
         assert_eq!(settle(id("R1"), &before, 1, &[]), None);
+    }
+
+    #[test]
+    fn a_question_is_asked_answered_and_opened_again() {
+        let mut project = project();
+        let asked = Question {
+            title: "Who was the father of Eva?".to_owned(),
+            persons: vec![id("P3")],
+            supporting: vec![id("R1")],
+            ..Question::default()
+        };
+        let mut change = |op: Option<Op>| {
+            run(&mut project, 0, &[op.unwrap()]);
+            project.question(id("Q1")).unwrap().clone()
+        };
+        let q = change(question(None, asked.clone()));
+        assert_eq!(q, asked);
+        let answered = Question {
+            status: Status::Resolved,
+            answer: "Václav, by the census.".to_owned(),
+            ..q.clone()
+        };
+        let q = change(question(Some((id("Q1"), &q)), answered));
+        let q = change(status(id("Q1"), &q, Status::Open));
+        assert!(q.status == Status::Open && q.answer.starts_with("Václav"));
+        assert_eq!(status(id("Q1"), &q, Status::Open), None);
     }
 
     #[test]

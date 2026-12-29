@@ -14,6 +14,7 @@ use crate::{
         self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView,
     },
     pictures::{FileForm, MarksForm, Uploader, place_of},
+    questions::QuestionForm,
     record::{
         Audience, Badge, Citation, Files, Links, Lookups, PersonLink, Picture, PlaceName,
         RecordBody, RecordList, prose,
@@ -255,16 +256,19 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
             {(!p.stories.is_empty()).then(|| view! {
                 <section><h2>{text::STORIES}</h2><Links links=p.stories /></section>
             })}
-            {(!p.questions.is_empty()).then(|| view! {
-                <section>
-                    <h2>{text::QUESTIONS}</h2>
-                    <ul class="links">
-                        {p.questions.into_iter().map(|(id, title, status)| view! {
-                            <li><a href=href(id)>{title}</a>" "<span class="status">{text::status(status)}</span></li>
-                        }).collect_view()}
-                    </ul>
-                </section>
-            })}
+            <section>
+                <h2>{text::QUESTIONS}</h2>
+                <ul class="links">
+                    {p.questions.into_iter().map(|(id, title, status)| view! {
+                        <li><a href=href(id)>{title}</a>" "<span class="status">{text::status(status)}</span></li>
+                    }).collect_view()}
+                </ul>
+                <div class="add-fact">
+                    {adding(state, id, What::NewQuestion, text::ASK, move || view! {
+                        <QuestionForm question=None person=Some(id) />
+                    }.into_any())}
+                </div>
+            </section>
             {rare(state, id)}
         </article>
     }
