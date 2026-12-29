@@ -282,11 +282,14 @@ fn an_agent_only_suggests_to_change_what_a_person_wrote() {
     assert_eq!((applied.number, applied.suggested), (Some(3), Some((1, 1))));
     let name = |e: &mut Engine| e.project().unwrap().person(id("P1")).unwrap().name.clone();
     assert_eq!(name(&mut engine), "Johann Novák");
-    assert!(matches!(engine.accept(1), Err(EngineError::PersonOnly(_))));
+    assert!(matches!(
+        engine.accept(1, None),
+        Err(EngineError::PersonOnly(_))
+    ));
     assert!(matches!(engine.undo(2), Err(EngineError::UndoPerson(2))));
 
     assert!(me.suggestions_text().unwrap().contains("name = \"Jan\""));
-    me.accept(1).unwrap();
+    me.accept(1, None).unwrap();
     assert_eq!(name(&mut engine), "Jan");
     assert!(me.suggestions().unwrap().is_empty());
 }

@@ -27,6 +27,32 @@ pub struct Stored {
     pub extension: String,
 }
 
+/// The ending that fits the content, for the pictures a browser shows and documents people scan. A name
+/// can say anything; the first bytes are what programs go by.
+pub fn extension_of(content: &[u8]) -> Option<&'static str> {
+    Some(match content {
+        [0xff, 0xd8, 0xff, ..] => "jpg",
+        [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => "png",
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => "webp",
+        [b'%', b'P', b'D', b'F', b'-', ..] => "pdf",
+        _ => return None,
+    })
+}
+
 impl Media {
     pub fn of_project(folder: &Path) -> Self {
         Self {
@@ -165,6 +191,23 @@ impl Media {
             copy.persist(&target).map_err(|e| write(e.error))?;
         }
         Ok(Stored { hash, extension })
+    }
+
+    /// Puts content that was sent to us into the library, if [`extension_of`] knows it.
+    pub fn add_content(&self, content: &[u8]) -> Result<Stored, MediaError> {
+        let extension = extension_of(content).ok_or(MediaError::UnknownContent)?;
+        let write = |source| MediaError::Write {
+            path: self.root.clone(),
+            source,
+        };
+        fs::create_dir_all(&self.root).map_err(write)?;
+        let mut file = tempfile::Builder::new()
+            .prefix(".upload-")
+            .suffix(&format!(".{extension}"))
+            .tempfile_in(&self.root)
+            .map_err(write)?;
+        file.write_all(content).map_err(write)?;
+        self.add(file.path())
     }
 
     /// Deletes a file from the library.

@@ -250,7 +250,7 @@ fn run(cli: Cli) -> Result<()> {
             format!("reviewed {} change sets\n", numbers.len())
         }
         Command::Suggestions => engine.suggestions_text()?,
-        Command::Accept { number } => engine.accept(number)?.text(false),
+        Command::Accept { number } => engine.accept(number, None)?.text(false),
         Command::Decline { number } => {
             engine.decline(number)?;
             format!("declined suggestion {number}\n")
@@ -284,21 +284,11 @@ fn serve(engine: Engine, port: u16) -> Result<()> {
 
 fn add(engine: &mut Engine, file: &Path, title: &str) -> Result<String> {
     let stored = Media::of_project(engine.dir()).add(file)?;
-    let same = engine
-        .project()?
-        .files()
-        .find(|(_, f)| f.hash == stored.hash)
-        .map(|(id, _)| id);
-    if let Some(id) = same {
-        return Ok(format!("already there as {id}\n"));
-    }
-    let op = serde_json::from_value(serde_json::json!({
-        "op": "create", "kind": "file",
-        "data": {"title": title, "hash": stored.hash, "extension": stored.extension}
-    }))?;
-    Ok(engine
-        .apply(&[op], &format!("Add {title}"), false)?
-        .text(false))
+    let (id, change) = engine.add_file(title, &stored.hash, &stored.extension, None)?;
+    Ok(match change {
+        Some(number) => format!("applied as #{number}\ncreated: {id}\n"),
+        None => format!("already there as {id}\n"),
+    })
 }
 
 fn erase(engine: &mut Engine, id: Id) -> Result<String> {

@@ -9,7 +9,7 @@ mod view;
 
 use std::{io, path::PathBuf};
 
-pub use library::{Media, Stored};
+pub use library::{Media, Stored, extension_of};
 pub use view::{View, ViewOptions, view};
 
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +36,8 @@ pub enum MediaError {
     NoImage(pramen_core::Id),
     #[error("{} has no ending such as .jpg or .pdf, so its type is unknown", .0.display())]
     NoExtension(PathBuf),
+    #[error("this is no JPEG, PNG or WebP picture and no PDF")]
+    UnknownContent,
     #[error("expected the id of a {expected}, not {actual}")]
     WrongKind {
         expected: pramen_core::Kind,

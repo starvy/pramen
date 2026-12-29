@@ -24,6 +24,7 @@ use pramen_core::{
 };
 use pramen_store::{Store, Writer};
 use serde::Serialize;
+use serde_json::json;
 
 pub use pramen_store::StoreError;
 
@@ -60,6 +61,8 @@ pub enum EngineError {
         "cannot undo #{number}: {id} was changed again by #{later}. Undo that first, or correct {id} with `apply`"
     )]
     UndoConflict { number: u32, id: Id, later: u32 },
+    #[error("nothing was changed: {id} was changed by #{later} since you read it. Read it again")]
+    Conflict { id: Id, later: u32 },
 }
 
 impl From<ChangeError> for EngineError {
@@ -69,6 +72,9 @@ impl From<ChangeError> for EngineError {
 }
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
+
+/// Revisions of entities as somebody saw them before editing.
+pub type Seen = BTreeMap<Id, u32>;
 
 /// Outcome of a batch.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -125,6 +131,10 @@ impl Engine {
         self.actor = actor;
     }
 
+    pub fn actor(&self) -> &Actor {
+        &self.actor
+    }
+
     /// From now on everything is read on behalf of `viewer`.
     pub fn set_viewer(&mut self, viewer: Viewer) {
         self.viewer = viewer;
@@ -163,13 +173,29 @@ impl Engine {
         if self.project()?.person(root).is_none() {
             return Err(EngineError::NotPerson(root));
         }
-        Ok(self.store.set_root(root)?)
+        self.store.write(|writer| Ok(writer.set_root(Some(root))?))
     }
 
     /// Applies all operations or none. A dry run checks and reports, but stores nothing.
     ///
     /// Operations of an agent that would replace what a person wrote are kept as a suggestion.
     pub fn apply(&mut self, ops: &[Op], reason: &str, dry_run: bool) -> Result<Applied> {
+        self.submit(ops, reason, dry_run, None)
+    }
+
+    /// Like [`Self::apply`], for somebody who edited a copy of the project. Refused if anything the
+    /// operations change is no longer as in `seen`, or is missing there.
+    pub fn edit(&mut self, ops: &[Op], reason: &str, seen: &Seen) -> Result<Applied> {
+        self.submit(ops, reason, false, Some(seen))
+    }
+
+    fn submit(
+        &mut self,
+        ops: &[Op],
+        reason: &str,
+        dry_run: bool,
+        seen: Option<&Seen>,
+    ) -> Result<Applied> {
         self.owner()?;
         let reason = reason.trim();
         if reason.is_empty() {
@@ -180,6 +206,9 @@ impl Engine {
         }
         let actor = self.actor.clone();
         self.store.write(|writer| {
+            if let Some(seen) = seen {
+                unchanged(writer.project, ops, seen)?;
+            }
             let (direct, suggested) = if actor.kind == ActorKind::Human {
                 (ops.to_vec(), Vec::new())
             } else {
@@ -216,12 +245,7 @@ impl Engine {
     pub fn undo(&mut self, number: u32) -> Result<u32> {
         self.owner()?;
         let actor = self.actor.clone();
-        // Only needed to explain a conflict, so it may be read before the lock.
-        let later = |store: &Store, id| {
-            let newest = store.history(Some(id), 1).ok()?;
-            newest.first().map(|set| set.number)
-        };
-        let result = self.store.write(|writer| {
+        self.store.write(|writer| {
             let undone = writer.change_set(number)?;
             let by_person = actor.kind == ActorKind::Human;
             if undone.actor.kind == ActorKind::Human && !by_person {
@@ -235,21 +259,23 @@ impl Engine {
                 return Err(EngineError::UndoConflict {
                     number,
                     id: change.id,
-                    later: 0,
+                    later: writer.last_change_of(change.id)?,
                 });
+            }
+            // Taking back the very first entry leaves nobody to start from.
+            let created = |id| {
+                undone
+                    .changes
+                    .iter()
+                    .any(|c| c.id == id && c.before.is_none())
+            };
+            if by_person && writer.project.root.is_some_and(created) {
+                writer.set_root(None)?;
             }
             let done = change::undo(writer.project, &undone.changes)?;
             let counters = writer.counters()?;
             let reason = format!("Undo #{number}: {}", undone.reason);
             Ok(writer.record(&actor, &reason, Some(number), by_person, &done, &counters)?)
-        });
-        result.map_err(|error| match error {
-            EngineError::UndoConflict { number, id, .. } => EngineError::UndoConflict {
-                number,
-                id,
-                later: later(&self.store, id).unwrap_or_default(),
-            },
-            other => other,
         })
     }
 
@@ -259,10 +285,21 @@ impl Engine {
     }
 
     /// Carries out a suggestion. It stays the agent's change, but counts as approved by a person.
-    pub fn accept(&mut self, number: u32) -> Result<Applied> {
+    ///
+    /// It is refused if the entities were changed since it was made, unless `seen` proves that the person
+    /// decided about them as they are now.
+    pub fn accept(&mut self, number: u32, seen: Option<&Seen>) -> Result<Applied> {
         self.person("accepting a suggestion")?;
         self.store.write(|writer| {
-            let suggestion = writer.decide(number, SuggestionState::Accepted)?;
+            let mut suggestion = writer.decide(number, SuggestionState::Accepted)?;
+            if let Some(seen) = seen {
+                unchanged(writer.project, &suggestion.ops, seen)?;
+                for op in &mut suggestion.ops {
+                    if let Op::Update { rev, .. } = op {
+                        *rev = None;
+                    }
+                }
+            }
             let reason = &suggestion.reason;
             let (applied, _, _) = run(
                 writer,
@@ -282,6 +319,36 @@ impl Engine {
             writer.decide(number, SuggestionState::Declined)?;
             Ok(())
         })
+    }
+
+    /// Makes a file that lies in the library part of the project, once, with `person` on it if given.
+    /// Returns its id and the change set, if there was anything to change.
+    pub fn add_file(
+        &mut self,
+        title: &str,
+        hash: &str,
+        extension: &str,
+        person: Option<Id>,
+    ) -> Result<(Id, Option<u32>)> {
+        let there = self
+            .project()?
+            .files()
+            .find(|(_, f)| f.hash == hash)
+            .map(|(id, f)| (id, f.people.iter().any(|d| Some(d.person) == person)));
+        let people: Vec<_> = person.iter().map(|id| json!({"person": id})).collect();
+        let op = match there {
+            Some((id, shown)) if shown || person.is_none() => return Ok((id, None)),
+            Some((id, _)) => json!({"op": "update", "id": id, "add": {"people": people}}),
+            None => json!({"op": "create", "kind": "file", "data": {
+                "title": title, "hash": hash, "extension": extension, "people": people
+            }}),
+        };
+        let op = serde_json::from_value(op).expect("written above");
+        let applied = self.apply(&[op], &format!("Add {title}"), false)?;
+        let id = there
+            .map(|(id, _)| id)
+            .or_else(|| Some(applied.created.first()?.1));
+        Ok((id.expect("found or created"), applied.number))
     }
 
     /// Removes a person with everything said about them, or a file, from the project, its history and its
@@ -344,6 +411,12 @@ impl Engine {
             sets.retain(|set| !set.changes.is_empty());
         }
         Ok(sets)
+    }
+
+    /// One change set with everything before and after.
+    pub fn change_set(&self, number: u32) -> Result<ChangeSet> {
+        self.owner()?;
+        Ok(self.store.change_set(number)?)
     }
 
     pub fn locate(&mut self, source: Id, section: &str, place: &str) -> Result<Option<Location>> {
@@ -476,6 +549,23 @@ impl Engine {
 }
 
 type Counters = BTreeMap<Kind, u32>;
+
+/// Fails if something that `ops` change is not at the revision in `seen`.
+fn unchanged(project: &Project, ops: &[Op], seen: &Seen) -> Result<()> {
+    let touched = ops.iter().flat_map(|op| match op {
+        Op::Create { .. } => vec![],
+        Op::Update { id, .. } | Op::Delete { id } => vec![id],
+        Op::Merge { id, into } => vec![id, into],
+    });
+    // Refs of the batch are no ids, and whatever else is none is refused later.
+    for id in touched.filter_map(|id| id.parse().ok()) {
+        if seen.get(&id) != Some(&project.revision(id)) {
+            let later = project.stored(id).map_or(0, |stored| stored.changed);
+            return Err(EngineError::Conflict { id, later });
+        }
+    }
+    Ok(())
+}
 
 /// Applies a batch and, unless it is a dry run, records it. The caller takes a dry run back.
 fn run(

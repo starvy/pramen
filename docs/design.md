@@ -60,7 +60,9 @@ Everything is read through `Engine::project`, on behalf of a viewer. What the vi
 
 MCP, CLI and HTTP are thin layers over `pramen-engine`. Agents get text made for reading, not JSON. The browser loads the whole project and computes with the same `pramen-core`, compiled to WebAssembly. It listens for changes, so research can be watched as it happens.
 
-The local server listens on 127.0.0.1 only and checks the `Host` header, because any website could otherwise send requests to it.
+The local server listens on 127.0.0.1 only and checks the `Host` header, because any website could otherwise send requests to it. Writes also need a header and an origin that no other website can have. Whoever writes through it is the owner: a person at the browser.
+
+A person edits a copy that may be minutes old, while agents go on. So an edit from the browser names the revision of everything it changes (`Engine::edit`), and is refused with who changed it since. The form keeps what was typed and asks.
 
 ## Text from outside
 

@@ -39,8 +39,10 @@ pub async fn changes() -> Result<Vec<ChangeEntry>, String> {
 }
 
 pub async fn review(number: u32) -> Result<(), String> {
-    let response = Request::post(&format!("api/changes/{number}/review"))
+    let response = Request::post("api/review")
         .header("x-pramen", "1")
+        .json(&[number])
+        .map_err(|e| e.to_string())?
         .send()
         .await
         .map_err(|e| e.to_string())?;

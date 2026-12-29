@@ -144,16 +144,6 @@ impl Store {
         result
     }
 
-    /// Sets the person the research starts from.
-    pub fn set_root(&mut self, root: Id) -> Result<()> {
-        self.db.execute(
-            "INSERT INTO meta VALUES ('root', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            [root.to_string()],
-        )?;
-        self.loaded = None;
-        Ok(())
-    }
-
     /// Suggestions in one state, the oldest first.
     pub fn suggestions(&self, state: SuggestionState) -> Result<Vec<Suggestion>> {
         self.db
@@ -177,6 +167,10 @@ impl Store {
             set.changes = changes(&self.db, set.number)?;
         }
         Ok(sets)
+    }
+
+    pub fn change_set(&self, number: u32) -> Result<ChangeSet> {
+        one_set(&self.db, number)
     }
 
     /// How many change sets by agents and imports nobody has reviewed yet.
@@ -272,23 +266,35 @@ impl Writer<'_> {
         Ok(counters)
     }
 
+    /// A change set with all it changed, for undoing it.
     pub fn change_set(&self, number: u32) -> Result<ChangeSet> {
         let erased = "SELECT count(*) FROM change_set WHERE number = ?1 AND erased";
         if self.tx.query_row(erased, [number], |r| r.get(0))? {
             return Err(StoreError::Erased(number));
         }
-        let mut set = self
-            .tx
-            .query_row(
-                "SELECT number, at, actor_kind, actor_name, reason, undoes, reviewed_at
-                 FROM change_set WHERE number = ?1",
-                [number],
-                change_set,
-            )
-            .optional()?
-            .ok_or(StoreError::NoChange(number))?;
-        set.changes = changes(&self.tx, number)?;
-        Ok(set)
+        one_set(&self.tx, number)
+    }
+
+    /// The newest change set that touched an entity, 0 if there is none.
+    pub fn last_change_of(&self, id: Id) -> Result<u32> {
+        Ok(self.tx.query_row(
+            "SELECT coalesce(max(set_number), 0) FROM change WHERE entity = ?1",
+            [id.to_string()],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Sets the person the research starts from.
+    pub fn set_root(&mut self, root: Option<Id>) -> Result<()> {
+        match root {
+            Some(root) => self.tx.execute(
+                "INSERT INTO meta VALUES ('root', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [root.to_string()],
+            )?,
+            None => self.tx.execute("DELETE FROM meta WHERE key = 'root'", [])?,
+        };
+        self.project.root = root;
+        Ok(())
     }
 
     /// Stores what was applied to [`Self::project`] as one change set and returns its number.
@@ -317,6 +323,13 @@ impl Writer<'_> {
             ],
             |r| r.get(0),
         )?;
+        if let (Some(undone), Some(at)) = (undoes, reviewed) {
+            // Whoever took it back has looked at it.
+            self.tx.execute(
+                "UPDATE change_set SET reviewed_at = coalesce(reviewed_at, ?2) WHERE number = ?1",
+                params![undone, at],
+            )?;
+        }
         applied.settle(self.project, number, by_person);
         for (position, change) in (0_u32..).zip(&applied.changes) {
             let text = |v: &Option<serde_json::Value>| v.as_ref().map(ToString::to_string);
@@ -498,6 +511,20 @@ fn change_set(row: &Row<'_>) -> rusqlite::Result<ChangeSet> {
         reviewed_at: row.get(6)?,
         changes: Vec::new(),
     })
+}
+
+fn one_set(db: &Connection, number: u32) -> Result<ChangeSet> {
+    let mut set = db
+        .query_row(
+            "SELECT number, at, actor_kind, actor_name, reason, undoes, reviewed_at
+             FROM change_set WHERE number = ?1",
+            [number],
+            change_set,
+        )
+        .optional()?
+        .ok_or(StoreError::NoChange(number))?;
+    set.changes = changes(db, number)?;
+    Ok(set)
 }
 
 fn changes(db: &Connection, number: u32) -> Result<Vec<Change>> {
