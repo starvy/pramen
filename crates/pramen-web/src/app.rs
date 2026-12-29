@@ -394,6 +394,15 @@ pub fn App() -> impl IntoView {
             state.open.set(None);
             state.typed.set(false);
         }
+        // The form of an empty project belongs to the page and is never open in the sense above.
+        let page = state.page.get_untracked();
+        let leaves = route.page().is_some_and(|next| next != page);
+        if leaves && state.open.get_untracked().is_none() && state.typed.get_untracked() {
+            if !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+                return go(&page.href());
+            }
+            state.typed.set(false);
+        }
         if let Some(page) = route.page() {
             if let Page::Tree(centre) = page {
                 state.centre.set(centre);

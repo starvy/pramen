@@ -47,7 +47,11 @@ const PHONE: f64 = 720.0;
 pub fn Tree() -> impl IntoView {
     let state = expect_context::<State>();
     let known = Memo::new(move |_| state.chart.with(Option::is_some));
-    let nobody = Memo::new(move |_| state.with(|p| p.persons().next().is_none()));
+    let nobody = Memo::new(move |before| {
+        // An agent may add people while somebody fills in the first form, which has to stay until it is saved.
+        let typing = before == Some(&true) && state.typed.get();
+        typing || state.with(|p| p.persons().next().is_none())
+    });
     // Whom the first question is about to be asked for, right after the first people were entered.
     let asked = RwSignal::new(None::<Id>);
     move || match (nobody.get(), asked.get(), known.get()) {

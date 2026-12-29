@@ -25,17 +25,21 @@ pub const NEW_QUESTION: Id = Id::new(Kind::Question, 0);
 #[component]
 pub fn Questions() -> impl IntoView {
     let state = expect_context::<State>();
-    let questions = Memo::new(move |before: Option<&Vec<QuestionView>>| {
-        // Nothing moves under the hands of somebody who is typing.
-        if let Some(before) = before
-            && state.open.with(Option::is_some)
-        {
-            return before.clone();
-        }
-        state.with(|p| state.lines.with(|lines| model::questions(p, lines)))
-    });
-    let letters =
-        Memo::new(move |_| state.with(|p| state.lines.with(|lines| model::letters(p, lines))));
+    // Both in one: a letter that arrives would build the page anew as well, with the form on it.
+    let listed = Memo::new(
+        move |before: Option<&(Vec<QuestionView>, Vec<LetterView>)>| {
+            // Nothing moves under the hands of somebody who is typing.
+            if let Some(before) = before
+                && state.open.with(Option::is_some)
+            {
+                return before.clone();
+            }
+            state.with(|p| {
+                let lines = state.lines.get();
+                (model::questions(p, &lines), model::letters(p, &lines))
+            })
+        },
+    );
     Effect::new(move |_| {
         if let Route::Listed(id) = state.route.get() {
             request_animation_frame(move || show(id));
@@ -52,12 +56,11 @@ pub fn Questions() -> impl IntoView {
                 || view! { <QuestionForm question=None person=None /> }.into_any(),
             )}
             {move || {
+                let (questions, letters) = listed.get();
                 let (open, closed): (Vec<_>, Vec<_>) = questions
-                    .get()
                     .into_iter()
                     .partition(|q| q.status == Status::Open);
                 let (pending, done): (Vec<_>, Vec<_>) = letters
-                    .get()
                     .into_iter()
                     .partition(|l| matches!(l.status, RequestStatus::Waiting | RequestStatus::Draft));
                 let (waiting, drafts): (Vec<_>, Vec<_>) =
