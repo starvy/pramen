@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::{
-    io::Write as _,
+    io::{BufRead as _, BufReader, Write as _},
     path::Path,
     process::{Command, Stdio},
 };
@@ -152,5 +152,36 @@ fn gedcom_in_and_out() {
     assert!(
         text.contains("Karel") && text.contains("2 VERS 5.5.1"),
         "{text}"
+    );
+}
+
+/// With the link an agent could act as the person whose edits it must not touch.
+#[test]
+fn an_agent_does_not_get_the_link_that_signs_in_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(pramen(dir.path(), &["init", "--title", "Novák"], "").0);
+    let told = |agent: &[&str]| {
+        let mut server = Command::new(env!("CARGO_BIN_EXE_pramen"))
+            .args(agent)
+            .args(["serve", "--port", "0"])
+            .env_clear()
+            .env("PRAMEN_PROJECT", dir.path())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let lines = BufReader::new(server.stdout.take().unwrap()).lines();
+        let told: Vec<String> = lines
+            .map(Result::unwrap)
+            .take_while(|line| !line.contains("Ctrl+C"))
+            .collect();
+        server.kill().unwrap();
+        server.wait().unwrap();
+        told.join("\n")
+    };
+    assert!(told(&[]).contains("?key="));
+    let agent = told(&["--agent"]);
+    assert!(
+        agent.contains("http://") && !agent.contains("key="),
+        "{agent}"
     );
 }

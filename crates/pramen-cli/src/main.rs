@@ -348,19 +348,30 @@ fn run(cli: Cli) -> Result<()> {
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
         }
         Command::Token(command) => token::run(&mut engine, command)?,
-        Command::Serve { port } => return serve(engine, port),
+        Command::Serve { port } => return serve(engine, port, agent),
     };
     print(&text)
 }
 
-fn serve(engine: Engine, port: u16) -> Result<()> {
+fn serve(engine: Engine, port: u16, agent: bool) -> Result<()> {
     let ready = |address, key: &pramen_server::Key| {
+        // With the link an agent would pass for the person, whose edits no agent may touch.
+        let sign_in = if agent {
+            format!(
+                "Project at http://{address} for browsers that are signed in already. To sign in another one, \
+                 a person runs `pramen serve` in their own terminal and opens the link it prints there."
+            )
+        } else {
+            format!(
+                "Open this link to sign in; keep it to yourself:\n  http://{address}{}",
+                key.path()
+            )
+        };
         // Nobody may be listening on standard output, and the server runs regardless.
         let _ = print(&format!(
-            "Open this link to sign in; keep it to yourself:\n  http://{address}{}\n\
+            "{sign_in}\n\
              Programs: http://{address}/api/v1 and /mcp, with a token from `pramen token add`\n\
-             Ctrl+C stops.\n",
-            key.path()
+             Ctrl+C stops.\n"
         ));
     };
     let stop = async {
