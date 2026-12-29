@@ -84,7 +84,8 @@ pub fn key(name: &str) -> String {
             out.push(mapped);
         }
     }
-    out
+    // Souček and Součková: č meets k where the vowel is gone, and looks like the German ck.
+    out.replace("ck", "k")
 }
 
 /// Whether two names may be spellings of the same one.
@@ -162,6 +163,8 @@ mod tests {
             &["Růžička", "Ruzicka", "Ruschitschka", "Ružičková"],
             &["Procházka", "Prochaska"],
             &["Karel", "Carel"],
+            &["Souček", "Součková", "Sauczek"],
+            &["Kubíček", "Kubíčková"],
         ] {
             for other in group {
                 assert!(matches(group[0], other), "{} / {other}", group[0]);
