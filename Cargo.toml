@@ -9,6 +9,7 @@ default-members = [
     "crates/pramen-media",
     "crates/pramen-archive",
     "crates/pramen-mcp",
+    "crates/pramen-server",
 ]
 
 [workspace.package]
