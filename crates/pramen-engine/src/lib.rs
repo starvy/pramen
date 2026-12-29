@@ -31,8 +31,9 @@ pub use pramen_store::StoreError;
 pub enum EngineError {
     #[error(transparent)]
     Store(#[from] StoreError),
+    // Not a `#[from]`: the message holds the cause already, and a chain of causes would repeat it.
     #[error("nothing was changed: {0}")]
-    Change(#[from] ChangeError),
+    Change(ChangeError),
     #[error("a change needs a reason, such as `Read the marriage register 1784-1812`")]
     NoReason,
     #[error("there are no operations to apply")]
@@ -59,6 +60,12 @@ pub enum EngineError {
         "cannot undo #{number}: {id} was changed again by #{later}. Undo that first, or correct {id} with `apply`"
     )]
     UndoConflict { number: u32, id: Id, later: u32 },
+}
+
+impl From<ChangeError> for EngineError {
+    fn from(error: ChangeError) -> Self {
+        Self::Change(error)
+    }
 }
 
 type Result<T, E = EngineError> = std::result::Result<T, E>;
