@@ -211,6 +211,13 @@ fn piece(piece: Piece, notes: &Notes) -> AnyView {
         Shape::Strong => view! { <strong>{inside}</strong> }.into_any(),
         Shape::Emphasis => view! { <em>{inside}</em> }.into_any(),
         Shape::Code => view! { <code>{inside}</code> }.into_any(),
+        // A wide table is moved within its own frame, not together with the page.
+        Shape::Table => {
+            view! { <div class="table" tabindex="0"><table>{inside}</table></div> }.into_any()
+        }
+        Shape::Row { .. } => view! { <tr>{inside}</tr> }.into_any(),
+        Shape::Cell { head: true } => view! { <th scope="col">{inside}</th> }.into_any(),
+        Shape::Cell { head: false } => view! { <td>{inside}</td> }.into_any(),
         Shape::About(id) => view! { <a href=href(id)>{inside}</a> }.into_any(),
         Shape::Outside(url) => view! {
             <a href=url target="_blank" rel="noreferrer noopener">{inside}</a>

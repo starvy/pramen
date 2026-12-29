@@ -29,6 +29,13 @@ pub enum Shape {
     Strong,
     Emphasis,
     Code,
+    Table,
+    Row {
+        head: bool,
+    },
+    Cell {
+        head: bool,
+    },
     /// Words that lead to an entity.
     About(Id),
     /// Words that lead to a website.
@@ -80,12 +87,16 @@ pub fn parse(text: &str) -> Vec<Piece> {
         let target = format!("{CITATION}{}", link.reference);
         (!ids(&link.reference).is_empty()).then(|| (CowStr::from(target), CowStr::from("")))
     };
-    let events = Parser::new_with_broken_link_callback(&text, Options::empty(), Some(cite));
+    let events = Parser::new_with_broken_link_callback(&text, Options::ENABLE_TABLES, Some(cite));
     let mut open: Vec<(Open, Vec<Piece>)> = vec![(Open::Plain, Vec::new())];
     for event in events {
         let piece = match event {
             Event::Start(tag) => {
-                open.push((opening(&tag), Vec::new()));
+                let head = matches!(
+                    open.last(),
+                    Some((Open::Part(Shape::Row { head: true }), _))
+                );
+                open.push((opening(&tag, head), Vec::new()));
                 continue;
             }
             Event::End(_) => {
@@ -123,7 +134,8 @@ pub fn parse(text: &str) -> Vec<Piece> {
     open.into_iter().flat_map(|(_, pieces)| pieces).collect()
 }
 
-fn opening(tag: &Tag) -> Open {
+/// `head` tells whether the tag stands in the first row of a table.
+fn opening(tag: &Tag, head: bool) -> Open {
     Open::Part(match tag {
         Tag::Paragraph | Tag::HtmlBlock => Shape::Paragraph,
         Tag::Heading { .. } => Shape::Heading,
@@ -135,6 +147,10 @@ fn opening(tag: &Tag) -> Open {
         Tag::Strong => Shape::Strong,
         Tag::Emphasis => Shape::Emphasis,
         Tag::CodeBlock(_) => Shape::Code,
+        Tag::Table(_) => Shape::Table,
+        Tag::TableHead => Shape::Row { head: true },
+        Tag::TableRow => Shape::Row { head: false },
+        Tag::TableCell => Shape::Cell { head },
         Tag::Link { dest_url, .. } => return link(dest_url),
         Tag::Image { dest_url, .. } => {
             return match ids(dest_url).first() {
@@ -169,7 +185,7 @@ pub fn plain(pieces: &[Piece]) -> String {
         .map(|piece| match piece {
             Piece::Text(t) => t.clone(),
             Piece::Break => " ".to_owned(),
-            Piece::Part(Shape::Paragraph | Shape::Item, inside) => {
+            Piece::Part(Shape::Paragraph | Shape::Item | Shape::Cell { .. }, inside) => {
                 format!("{} ", plain(inside))
             }
             Piece::Rule | Piece::Cite(_) | Piece::Picture(..) | Piece::Part(Shape::Heading, _) => {
@@ -220,6 +236,24 @@ mod tests {
             plain(&pieces).trim(),
             "Born, son of the miller. [sic] [P4?] He left."
         );
+    }
+
+    #[test]
+    fn tables_have_a_head_and_citations() {
+        let pieces = parse("|Year|Crop|\n|-|-|\n|1801|rye [R12]|");
+        let [Piece::Part(Shape::Table, rows)] = &pieces[..] else {
+            panic!("{pieces:?}");
+        };
+        let heads: Vec<bool> = rows
+            .iter()
+            .map(|row| {
+                matches!(row, Piece::Part(Shape::Row { head: true }, cells)
+                if cells.iter().all(|c| matches!(c, Piece::Part(Shape::Cell { head: true }, _))))
+            })
+            .collect();
+        assert_eq!(heads, [true, false]);
+        assert_eq!(cited(&pieces), [id("R12")]);
+        assert_eq!(plain(&pieces).trim(), "Year Crop 1801 rye");
     }
 
     #[test]
