@@ -10,12 +10,13 @@ use std::{
 };
 
 use pramen_core::{
-    HistoricalDate, Id, Project,
+    HistoricalDate, Id, Kind, Project,
     model::{Certainty, Parentage, Sex},
 };
 
 use crate::{
-    layout::{Gaps, Layout, MAX_GENERATIONS, Parents, Size, layout},
+    edit::Role,
+    layout::{Gaps, Layout, Link, MAX_GENERATIONS, Parents, Size, layout},
     model::person_name,
     text,
 };
@@ -111,7 +112,23 @@ pub struct Chart {
     /// The grandparents that are known: ink, id and name.
     pub legend: Vec<(Line, Id, String)>,
     pub any_uncertain: bool,
+    /// Places of parents nobody has entered yet.
+    pub gaps: Vec<Gap>,
 }
+
+/// Where a parent would stand.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gap {
+    pub child: Id,
+    pub role: Role,
+    pub line: Line,
+    /// End of the child's stem, and where the parent's would begin.
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+}
+
+/// Stands for a missing parent in the layout; entities are counted from 1.
+const NOBODY: Id = Id::new(Kind::Person, 0);
 
 const GAPS: Gaps = Gaps {
     between: 26.0,
@@ -124,6 +141,12 @@ const BELOW: f64 = 28.0;
 const ROWS_GAP: f64 = 8.0;
 pub const ROW: f64 = 28.0;
 pub const INDENT: f64 = 22.0;
+/// Room for the place of a missing parent.
+const GAP: Size = Size {
+    width: 96.0,
+    above: 14.0,
+    below: 14.0,
+};
 /// Room for the button that unfolds.
 const FOLD: f64 = 48.0;
 
@@ -199,8 +222,9 @@ fn walk(project: &Project, key: String, id: Id, certainty: Certainty, found: &mu
     found.insert(key, (id, certainty));
 }
 
-/// The chart of `centre`, with the relatives of everybody in `unfolded`.
-pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>) -> Option<Chart> {
+/// The chart of `centre`, with the relatives of everybody in `unfolded` and, if `gaps`, room for the parents
+/// who are missing.
+pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool) -> Option<Chart> {
     project.person(centre)?;
     let mut pedigree = Pedigree::new();
     walk(
@@ -240,18 +264,17 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>) -> Option<C
             (key.as_str(), card)
         })
         .collect();
-    let layout = layout(
+    let mut layout = layout(
         centre,
         GAPS,
         |id| {
-            let [father, mother] = parents(project, id);
-            Parents {
-                father: father.map(|p| p.0),
-                mother: mother.map(|p| p.0),
-            }
+            let missing = (gaps && id != NOBODY).then_some(NOBODY);
+            let [father, mother] = parents(project, id).map(|p| p.map(|p| p.0).or(missing));
+            Parents { father, mother }
         },
-        |key, _| size(&cards[key]),
+        |key, _| cards.get(key).map_or(GAP, size),
     );
+    let gaps = take_gaps(&mut layout, &pedigree);
     let links: Vec<_> = layout
         .links
         .iter()
@@ -279,7 +302,30 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>) -> Option<C
         links,
         legend,
         layout,
+        gaps,
     })
+}
+
+/// Moves the places of missing parents out of the layout, which keeps only people.
+fn take_gaps(layout: &mut Layout, pedigree: &Pedigree) -> Vec<Gap> {
+    let missing = |link: &mut Link| !pedigree.contains_key(&link.parent);
+    let gaps = layout.links.extract_if(.., missing).map(|link| {
+        let (child, side) = link.parent.split_at(link.parent.len() - 1);
+        Gap {
+            child: pedigree[child].0,
+            role: if side == "f" {
+                Role::Father
+            } else {
+                Role::Mother
+            },
+            line: Line::of_key(&link.parent),
+            from: link.from,
+            to: link.to,
+        }
+    });
+    let gaps = gaps.collect();
+    layout.nodes.retain(|node| pedigree.contains_key(&node.key));
+    gaps
 }
 
 fn size(card: &Card) -> Size {
@@ -536,6 +582,10 @@ mod tests {
         ids.iter().map(|s| id(s)).collect()
     }
 
+    fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>) -> Chart {
+        super::chart(project, centre, unfolded, false).unwrap()
+    }
+
     /// `relation name` with two spaces for each level.
     fn rows(chart: &Chart, card: &str) -> Vec<String> {
         let card = chart.cards.iter().find(|c| c.id == id(card)).unwrap();
@@ -547,7 +597,7 @@ mod tests {
 
     #[test]
     fn knows_lines_and_doubt() {
-        let chart = chart(&project(), id("P1"), &BTreeSet::new()).unwrap();
+        let chart = chart(&project(), id("P1"), &BTreeSet::new());
         let card = |s: &str| chart.cards.iter().find(|c| c.id == id(s)).unwrap();
         assert_eq!(card("P1").line, Line::Root);
         assert_eq!(card("P2").line, Line::Grandparent(0));
@@ -560,7 +610,7 @@ mod tests {
     #[test]
     fn unfolding_lists_everybody_once_and_where_they_belong() {
         let project = project();
-        let chart = chart(&project, id("P1"), &unfold(&["P1", "P2", "P5"])).unwrap();
+        let chart = chart(&project, id("P1"), &unfold(&["P1", "P2", "P5"]));
         // The full sister is with Jan; the half-brother with the father, under his other wife.
         assert_eq!(
             rows(&chart, "P1"),
@@ -577,14 +627,14 @@ mod tests {
             ["wife Dorota Černá", "  son Matěj Novák"]
         );
         // Closed ones say how much there is.
-        let closed = super::chart(&project, id("P1"), &BTreeSet::new()).unwrap();
+        let closed = super::chart(&project, id("P1"), &BTreeSet::new(), false).unwrap();
         let jan = closed.cards.iter().find(|c| c.id == id("P1")).unwrap();
         assert_eq!((jan.fold.inside, jan.rows.len()), (3, 0));
     }
 
     #[test]
     fn unfolded_cards_overlap_nobody() {
-        let chart = chart(&project(), id("P1"), &unfold(&["P1", "P2", "P3", "P5"])).unwrap();
+        let chart = chart(&project(), id("P1"), &unfold(&["P1", "P2", "P3", "P5"]));
         let nodes = &chart.layout.nodes;
         for (i, a) in nodes.iter().enumerate() {
             for b in &nodes[i + 1..] {
@@ -598,7 +648,7 @@ mod tests {
     #[test]
     fn relatives_take_the_ink_of_their_branch() {
         let project = project();
-        let lines = Lines::new(chart(&project, id("P1"), &BTreeSet::new()).as_ref());
+        let lines = Lines::new(Some(&chart(&project, id("P1"), &BTreeSet::new())));
         assert_eq!(lines.of(&project, id("P5")), Line::Root);
         assert_eq!(lines.of(&project, id("P9")), Line::Root);
         assert_eq!(lines.of(&project, id("P7")), Line::Grandparent(0));
@@ -606,8 +656,27 @@ mod tests {
     }
 
     #[test]
+    fn missing_parents_have_a_place_but_are_nobody() {
+        let project = project();
+        let closed = chart(&project, id("P1"), &BTreeSet::new());
+        let chart = super::chart(&project, id("P1"), &BTreeSet::new(), true).unwrap();
+        assert_eq!(chart.cards.len(), closed.cards.len());
+        assert_eq!(chart.layout.nodes.len(), chart.cards.len());
+        assert_eq!(chart.links.len(), chart.layout.links.len());
+        let gaps: Vec<_> = chart.gaps.iter().map(|g| (g.child, g.role)).collect();
+        for gap in [
+            (id("P3"), Role::Mother),
+            (id("P2"), Role::Father),
+            (id("P4"), Role::Mother),
+        ] {
+            assert!(gaps.contains(&gap), "{gaps:?}");
+        }
+        assert!(!gaps.contains(&(id("P3"), Role::Father)));
+    }
+
+    #[test]
     fn anybody_can_be_the_centre() {
-        let chart = chart(&project(), id("P9"), &BTreeSet::new()).unwrap();
+        let chart = chart(&project(), id("P9"), &BTreeSet::new());
         assert_eq!(chart.cards.len(), 6);
     }
 }

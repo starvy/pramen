@@ -3,20 +3,25 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use leptos::{ev, prelude::*, task::spawn_local};
-use pramen_core::{ActorKind, Finding, Id, Project, check::check};
+use pramen_core::{ActorKind, Finding, Id, Project, change::Suggestion, check::check};
+use wasm_bindgen::JsCast;
 
 use crate::{
     activity::Activity,
-    api::{self, ChangeEntry},
+    api::{self, ChangeEntry, Failure},
     chart::{Chart, Lines, chart},
+    editor::{Open, What},
     panel::Panel,
     questions::Questions,
-    route::{Page, Route},
+    route::{Page, Route, href},
     search::Search,
     stories::{Stories, Story},
     text,
     tree::Tree,
 };
+
+/// Ancestors in a tree that is still being entered.
+const SMALL: usize = 15;
 
 /// Shared by all views; every field is a cheap handle.
 #[derive(Debug, Clone, Copy)]
@@ -27,16 +32,41 @@ pub struct State {
     pub centre: RwSignal<Option<Id>>,
     /// People whose other relatives are listed under them in the tree.
     pub unfolded: RwSignal<BTreeSet<Id>>,
+    /// Whether the tree shows where parents are missing; a small tree does so unless told otherwise.
+    pub gaps: RwSignal<Option<bool>>,
     pub chart: Memo<Option<Chart>>,
     pub lines: Memo<Lines>,
     pub findings: Memo<Vec<Finding>>,
     pub route: RwSignal<Route>,
     /// The page under the panel.
     pub page: RwSignal<Page>,
+    /// What agents would like to change in what a person wrote.
+    pub suggestions: RwSignal<Vec<Suggestion>>,
+    pub open: RwSignal<Option<Open>>,
+    /// Whether something was typed into the open form.
+    pub typed: RwSignal<bool>,
     failed: RwSignal<bool>,
     connected: RwSignal<bool>,
-    /// What has just been changed by somebody else.
-    notice: RwSignal<Option<String>>,
+    notice: RwSignal<Option<Notice>>,
+}
+
+/// A line that says what has just happened, for a while.
+#[derive(Debug, Clone, PartialEq)]
+struct Notice {
+    text: String,
+    then: Then,
+}
+
+/// What can be done about it.
+#[derive(Debug, Clone, PartialEq)]
+enum Then {
+    Nothing,
+    /// Somebody else did it; the history says more.
+    Look,
+    /// Take back these change sets.
+    Undo(Vec<u32>),
+    /// Start from this person again.
+    Root(Id),
 }
 
 impl State {
@@ -49,11 +79,15 @@ impl State {
             _ => None,
         });
         let unfolded = RwSignal::new(BTreeSet::new());
+        let gaps = RwSignal::new(None);
         let chart = Memo::new(move |_| {
             project.with(|p| {
                 let p = p.as_deref()?;
                 let chosen = centre.get().filter(|id| p.person(*id).is_some());
-                unfolded.with(|unfolded| chart(p, chosen.or(p.root)?, unfolded))
+                let centre = chosen.or(p.root)?;
+                let small = || p.ancestors(centre).len() < SMALL;
+                let gaps = gaps.get().unwrap_or_else(small);
+                unfolded.with(|unfolded| chart(p, centre, unfolded, gaps))
             })
         });
         Self {
@@ -61,6 +95,7 @@ impl State {
             changes: RwSignal::new(Vec::new()),
             centre,
             unfolded,
+            gaps,
             chart,
             lines: Memo::new(move |_| chart.with(|c| Lines::new(c.as_ref()))),
             findings: Memo::new(move |_| {
@@ -68,6 +103,9 @@ impl State {
             }),
             route: RwSignal::new(route),
             page: RwSignal::new(page),
+            suggestions: RwSignal::new(Vec::new()),
+            open: RwSignal::new(None),
+            typed: RwSignal::new(false),
             failed: RwSignal::new(false),
             connected: RwSignal::new(true),
             notice: RwSignal::new(None),
@@ -78,6 +116,35 @@ impl State {
     pub fn with<T: Default>(self, f: impl FnOnce(&Project) -> T) -> T {
         self.project
             .with(|p| p.as_deref().map(f).unwrap_or_default())
+    }
+
+    pub fn with_untracked<T: Default>(self, f: impl FnOnce(&Project) -> T) -> T {
+        self.project
+            .with_untracked(|p| p.as_deref().map(f).unwrap_or_default())
+    }
+
+    /// Opens a form on the panel of `on`.
+    pub fn open_form(self, on: Id, what: What) {
+        self.typed.set(false);
+        self.open.set(Some(Open { on, what }));
+        if self.route.get_untracked() != Route::Panel(on) {
+            go(&href(on));
+        }
+    }
+
+    pub fn close_form(self) {
+        if self.open.get_untracked().is_none() {
+            return;
+        }
+        self.open.set(None);
+        // The focus was in the form; keep it near for the keyboard.
+        request_animation_frame(|| {
+            let panel = document().query_selector(".panel").ok().flatten();
+            if let Some(panel) = panel.and_then(|p| p.dyn_into::<web_sys::HtmlElement>().ok()) {
+                let _ = panel.focus();
+            }
+        });
+        self.typed.set(false);
     }
 
     /// Fetches everything again. Views keep their position, because they compare what they show.
@@ -95,26 +162,94 @@ impl State {
                     let known = self
                         .changes
                         .with_untracked(|old| old.first().map_or(0, |o| o.number));
-                    announce && c.number > known
+                    // A person knows what they have just done.
+                    announce && c.number > known && c.actor.kind != ActorKind::Human
                 });
                 if let Some(c) = newest {
-                    let message = text::just_changed(&c.actor.name, &c.reason);
-                    self.notice.set(Some(message.clone()));
-                    set_timeout(
-                        move || {
-                            if self.notice.with_untracked(|n| n.as_ref() == Some(&message)) {
-                                self.notice.set(None);
-                            }
-                        },
-                        Duration::from_secs(8),
-                    );
+                    let text = text::just_changed(&text::actor(&c.actor), &c.reason);
+                    self.notify(text, Then::Look);
                 }
                 self.changes.set(changes);
+            }
+            if let Ok(suggestions) = api::suggestions().await {
+                self.suggestions.set(suggestions);
             }
         });
     }
 
+    fn notify(self, text: String, then: Then) {
+        // Taking something back needs time to read, find and reach the button.
+        let seconds = if matches!(then, Then::Undo(_) | Then::Root(_)) {
+            20
+        } else {
+            8
+        };
+        let notice = Notice { text, then };
+        self.notice.set(Some(notice.clone()));
+        set_timeout(
+            move || {
+                if self.notice.with_untracked(|n| n.as_ref() == Some(&notice)) {
+                    self.notice.set(None);
+                }
+            },
+            Duration::from_secs(seconds),
+        );
+    }
+
+    /// Says what was stored under `numbers` and offers to take it back.
+    pub fn saved(self, text: String, numbers: Vec<u32>) {
+        self.notify(text, Then::Undo(numbers));
+        self.after_write();
+    }
+
+    pub fn tell(self, text: String) {
+        self.notify(text, Then::Nothing);
+    }
+
+    /// The server announces every change; only without a connection do we have to ask.
+    fn after_write(self) {
+        if !self.connected.get_untracked() {
+            self.reload(false);
+        }
+    }
+
+    /// Takes back change sets, the newest first.
+    pub fn undo(self, numbers: Vec<u32>) {
+        spawn_local(async move {
+            for number in numbers.into_iter().rev() {
+                if let Err(failure) = api::undo(number).await {
+                    let text = match failure {
+                        Failure::Conflict { by, .. } => self.changes.with_untracked(|changes| {
+                            let later = changes.iter().find(|c| c.number == by);
+                            text::cannot_undo(later.map(|c| c.reason.as_str()))
+                        }),
+                        other => other.to_string(),
+                    };
+                    self.notify(text, Then::Look);
+                    return;
+                }
+            }
+            self.tell(text::UNDONE.to_owned());
+            self.after_write();
+        });
+    }
+
+    /// The tree starts with `person` from now on.
+    pub fn start_from(self, person: Id) {
+        let before = self.with_untracked(|p| p.root);
+        spawn_local(async move {
+            if let Err(failure) = api::set_root(person).await {
+                return self.tell(failure.to_string());
+            }
+            let name = self.with_untracked(|p| crate::model::person_name(p, person));
+            let then = before.map_or(Then::Nothing, Then::Root);
+            self.notify(text::start_here(&name), then);
+            self.after_write();
+        });
+    }
+
     pub fn close_panel(self) {
+        self.close_form();
         go(&self.page.get_untracked().href());
     }
 }
@@ -163,11 +298,20 @@ pub fn App() -> impl IntoView {
                 state.page.set(page);
             }
         }
+        // A form belongs to the entry it was opened on.
+        if state
+            .open
+            .get_untracked()
+            .is_some_and(|open| route != Route::Panel(open.on))
+        {
+            state.close_form();
+        }
         state.route.set(route);
     });
     let _ = window_event_listener(ev::keydown, move |e| {
         let open = matches!(state.route.get_untracked(), Route::Panel(_));
-        if e.key() == "Escape" && open && !e.default_prevented() {
+        let editing = state.open.with_untracked(Option::is_some);
+        if e.key() == "Escape" && open && !editing && !e.default_prevented() {
             state.close_panel();
         }
     });
@@ -206,13 +350,31 @@ pub fn App() -> impl IntoView {
         <div class="notice" role="status">
             {move || match (state.connected.get() || state.failed.get(), state.notice.get()) {
                 (false, _) => Some(view! { <p>{text::OFFLINE}</p> }.into_any()),
-                (true, Some(message)) => Some(view! {
-                    <p><a href=Page::Activity.href()>{message}</a></p>
-                }.into_any()),
+                (true, Some(notice)) => Some(notice_view(state, notice)),
                 _ => None,
             }}
         </div>
     }
+}
+
+fn notice_view(state: State, notice: Notice) -> AnyView {
+    let Notice { text, then } = notice;
+    let undo = match then {
+        Then::Nothing => return view! { <p>{text}</p> }.into_any(),
+        Then::Look => {
+            return view! { <p><a href=Page::Activity.href()>{text}</a></p> }.into_any();
+        }
+        undo => undo,
+    };
+    let take_back = move |_| {
+        state.notice.set(None);
+        match &undo {
+            Then::Undo(numbers) => state.undo(numbers.clone()),
+            Then::Root(root) => state.start_from(*root),
+            Then::Nothing | Then::Look => {}
+        }
+    };
+    view! { <p>{text}<button on:click=take_back>{text::UNDO}</button></p> }.into_any()
 }
 
 #[component]
@@ -240,7 +402,9 @@ fn Masthead(state: State) -> impl IntoView {
                 .count()
         })
     });
-    let waiting = Memo::new(move |_| state.changes.with(|c| unreviewed(c)));
+    let waiting = Memo::new(move |_| {
+        state.changes.with(|c| unreviewed(c)) + state.suggestions.with(Vec::len)
+    });
     let tab = move |to: fn(State) -> Page, label: &'static str, count: Option<Memo<usize>>| {
         let here = move || match (state.page.get(), to(state)) {
             (Page::Tree(_), Page::Tree(_)) | (Page::Story(_), Page::Stories) => true,

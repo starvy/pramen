@@ -347,11 +347,21 @@ pub struct PersonView {
     pub work: Vec<ClaimView>,
     /// Parent claims, refuted ones included.
     pub parents: Vec<ClaimView>,
-    pub partners: Vec<Relative>,
-    pub children: Vec<(Relative, Parentage, Certainty)>,
+    /// With the claim that says nothing but that they were partners, if there is one.
+    pub partners: Vec<(Relative, Option<Id>)>,
+    pub children: Vec<ChildView>,
     pub findings: Vec<String>,
     pub stories: Vec<Link>,
     pub questions: Vec<(Id, String, Status)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChildView {
+    pub person: Relative,
+    /// The claim that they are a child of this person.
+    pub link: Id,
+    pub parentage: Parentage,
+    pub certainty: Certainty,
 }
 
 pub fn person(
@@ -398,7 +408,13 @@ pub fn person(
         partners: project
             .partners(id)
             .into_iter()
-            .map(|p| relative(project, lines, p))
+            .map(|partner| {
+                let link = all.iter().find(|(_, c)| {
+                    c.kind == ClaimKind::Partner
+                        && (c.person == partner || c.other == Some(partner))
+                });
+                (relative(project, lines, partner), link.map(|(id, _)| *id))
+            })
             .collect(),
         children: project
             .children(id)
@@ -407,7 +423,12 @@ pub fn person(
                 let parentage = project
                     .claim(claim)
                     .map_or(Parentage::Birth, |c| c.parentage);
-                (relative(project, lines, child), parentage, certainty)
+                ChildView {
+                    person: relative(project, lines, child),
+                    link: claim,
+                    parentage,
+                    certainty,
+                }
             })
             .collect(),
         findings: findings
@@ -654,6 +675,103 @@ pub fn letters(project: &Project, lines: &Lines) -> Vec<LetterView> {
     letters
 }
 
+/// An entity to choose while its name is typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    pub id: Id,
+    pub label: String,
+    /// What tells it from others of the same name.
+    pub detail: String,
+}
+
+/// Choices offered at once.
+const OFFERED: usize = 8;
+
+/// Whether every word of `query` is part of one of the names or another spelling of one of their words.
+fn names_match<'a>(query: &str, names: impl IntoIterator<Item = &'a str>) -> bool {
+    let words: Vec<(String, String)> = names
+        .into_iter()
+        .flat_map(str::split_whitespace)
+        .map(|word| (name::fold(word), name::key(word)))
+        .collect();
+    query.split_whitespace().all(|wanted| {
+        let (plain, key) = (name::fold(wanted), name::key(wanted));
+        // Two letters are the key of half the village.
+        let spelling = key.len() > 2;
+        words
+            .iter()
+            .any(|(word, k)| word.contains(&plain) || (spelling && *k == key))
+    })
+}
+
+pub fn find_people(project: &Project, query: &str) -> Vec<Choice> {
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
+    project
+        .persons()
+        .filter(|(_, p)| {
+            let names = [&p.name].into_iter().chain(&p.variants);
+            names_match(query, names.map(String::as_str))
+        })
+        .take(OFFERED)
+        .map(|(id, p)| Choice {
+            id,
+            label: p.name.clone(),
+            detail: text::lifespan(project.born(id), project.died(id)),
+        })
+        .collect()
+}
+
+pub fn find_places(project: &Project, query: &str) -> Vec<Choice> {
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
+    project
+        .places()
+        .filter(|(_, p)| {
+            let names = [&p.name].into_iter().chain(&p.variants);
+            names_match(query, names.map(String::as_str))
+        })
+        .take(OFFERED)
+        .map(|(id, p)| Choice {
+            id,
+            label: p.name.clone(),
+            detail: p
+                .within
+                .map(|id| project.place_path(id))
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+pub fn find_records(project: &Project, query: &str) -> Vec<Choice> {
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
+    let source = |id| project.source(id).map_or("", |s| s.title.as_str());
+    project
+        .records()
+        .filter(|(_, r)| {
+            let people = r.people.iter().map(|m| m.name.as_str());
+            names_match(query, people.chain([r.title.as_str(), source(r.source)]))
+        })
+        .take(OFFERED)
+        .map(|(id, r)| {
+            let date = r.date.map(text::date);
+            Choice {
+                id,
+                label: r.title.clone(),
+                detail: date
+                    .into_iter()
+                    .chain([source(r.source).to_owned()])
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            }
+        })
+        .collect()
+}
+
 /// Names and years of one person, prepared for searching.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Findable {
@@ -748,7 +866,7 @@ mod tests {
     };
 
     fn lines(project: &Project) -> Lines {
-        Lines::new(chart(project, id("P1"), &BTreeSet::new()).as_ref())
+        Lines::new(chart(project, id("P1"), &BTreeSet::new(), false).as_ref())
     }
 
     #[test]
@@ -763,10 +881,10 @@ mod tests {
             .map(|c| c.certainty)
             .collect();
         assert_eq!(births, [Certainty::Certain, Certainty::Refuted]);
-        assert_eq!(jan.children[0].1, Parentage::Adoptive);
+        assert_eq!(jan.children[0].parentage, Parentage::Adoptive);
         let eva = person(&project, &lines, &[], id("P3")).unwrap();
         assert_eq!(eva.relation, "mother of Jan Novák");
-        assert_eq!(eva.partners[0].name, "Petr Novák");
+        assert_eq!(eva.partners[0].0.name, "Petr Novák");
     }
 
     #[test]

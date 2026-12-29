@@ -74,7 +74,7 @@ fn entry(state: State, c: ChangeEntry, time: String) -> impl IntoView {
     let review = move |_| {
         busy.set(true);
         spawn_local(async move {
-            if api::review(number).await.is_ok() {
+            if api::review(&[number]).await.is_ok() {
                 state.reload(false);
             } else {
                 failed.set(true);
@@ -104,7 +104,7 @@ fn entry(state: State, c: ChangeEntry, time: String) -> impl IntoView {
                         ActorKind::Human => view! { <circle cx="10" cy="6.5" r="3.5" /><path d="M3.5 17.5c.6-4 3-6 6.5-6s5.9 2 6.5 6" /> }.into_any(),
                     }}
                 </svg>
-                <span class="actor">{c.actor.name}</span>
+                <span class="actor">{text::actor(&c.actor)}</span>
                 <time datetime=c.at>{time}</time>
             </p>
             <div>

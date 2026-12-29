@@ -1,7 +1,7 @@
 //! Every word the interface says, in one place, so that it can be translated.
 
 use pramen_core::{
-    HistoricalDate, Id, Kind,
+    Actor, ActorKind, HistoricalDate, Id, Kind,
     date::PartialDate,
     model::{
         Certainty, ClaimKind, NameType, Outcome, Parentage, Quality, RecordKind, RequestStatus,
@@ -9,7 +9,7 @@ use pramen_core::{
     },
 };
 
-use crate::chart::Relation;
+use crate::{chart::Relation, edit::Role};
 
 pub const LOADING: &str = "Opening the project…";
 pub const LOAD_FAILED: &str = "The project could not be loaded. Is `pramen serve` running?";
@@ -31,6 +31,7 @@ pub const NO_ROOT: &str = "No starting person yet";
 pub const NO_ROOT_HELP: &str = "Find somebody by name above and put them in the centre, or choose for good whose ancestors to show with `pramen root P1`.";
 pub const ZOOM_IN: &str = "Zoom in";
 pub const ZOOM_OUT: &str = "Zoom out";
+pub const SHOW_GAPS: &str = "Show where parents are missing";
 pub const RESET: &str = "Back to the start";
 pub const CENTRE: &str = "Put in the centre of the tree";
 pub const LEGEND_UNCERTAIN: &str = "link not certain";
@@ -45,7 +46,8 @@ pub const FAMILY: &str = "Family";
 pub const LIFE: &str = "Life";
 pub const WORK_AND_PLACES: &str = "Work and places";
 pub const NOTHING_KNOWN: &str = "Nothing recorded yet.";
-pub const NO_RECORD: &str = "No record cited; see the reasoning.";
+pub const NO_RECORD: &str = "no record yet";
+pub const NO_RECORD_HELP: &str = "Nothing proves this so far";
 pub const TO_CHECK: &str = "Worth checking";
 
 pub const TRANSCRIPTION: &str = "As written";
@@ -92,6 +94,105 @@ pub const REVIEW: &str = "Mark as reviewed";
 pub const REVIEW_FAILED: &str = "Could not be saved. Try again.";
 pub const UNREVIEWED: &str = "Not reviewed";
 pub const REVIEWED: &str = "Reviewed";
+
+pub const EDIT: &str = "Edit";
+pub const SAVE: &str = "Save";
+pub const ADD: &str = "Add";
+pub const CANCEL: &str = "Cancel";
+pub const REMOVE: &str = "Remove";
+pub const UNDO: &str = "Undo";
+pub const UNDONE: &str = "Taken back.";
+pub const NOT_SENT: &str =
+    "Not saved, because there is no connection. What you typed is still here.";
+pub const CONFLICT: &str = "Somebody else changed this while you were editing it.";
+pub const CONFLICT_HELP: &str =
+    "Nothing of yours is lost. You can still save it; the other change stays in the history.";
+pub const KEEP_MINE: &str = "Save mine";
+pub const TAKE_THEIRS: &str = "Keep theirs";
+
+pub const NAME: &str = "Name";
+pub const NAME_HELP: &str =
+    "The usual spelling. Other spellings found in records are kept beside it.";
+pub const GIVEN: &str = "First names";
+pub const SURNAME: &str = "Surname";
+pub const SEX: &str = "Sex";
+pub const LIVING: &str = "Living";
+pub const NOTE: &str = "Note";
+pub const NOT_KNOWN: &str = "not known";
+pub const NEEDS_NAME: &str = "Write a name first.";
+pub const PARENTAGE: &str = "Parent and child";
+
+pub const WHAT: &str = "What";
+pub const WITH: &str = "With";
+pub const DATE: &str = "Date";
+pub const DATE_EXAMPLE: &str = "12 March 1931";
+pub const DATE_FORMS: &str =
+    "Write 12 March 1931, March 1931, 1931, about 1768, before 1650, after 1700 or 1910-1915.";
+pub const DATE_UNREADABLE: &str = "The date cannot be read yet. See the examples under it.";
+pub const HOUSE: &str = "House";
+pub const NAME_KIND: &str = "Kind of name";
+pub const ADD_FACT: &str = "Add a fact";
+pub const NEEDS_VALUE: &str = "Say what it is first.";
+pub const NEEDS_PARTNER: &str =
+    "Choose whom. Somebody who is not in the tree yet can be added as a partner.";
+
+pub const HOW_SURE: &str = "How sure are you?";
+pub const CERTAIN_NEEDS_RECORD: &str =
+    "“Certain” needs a record. Until there is one, this stays marked as unproven.";
+pub const HOW_KNOWN: &str = "How do you know?";
+pub const FROM_MEMORY: &str = "From memory";
+pub const NEEDS_REASON: &str =
+    "Say how you know it, even if it is only “from memory”, or choose a record.";
+pub const ADD_RECORD: &str = "Records it rests on";
+pub const ALREADY_HERE: &str = "Already in the project";
+
+pub const BORN: &str = "Born";
+pub const BORN_IN: &str = "Born in";
+pub const DIED: &str = "Died";
+pub const OTHER_PARENT: &str = "Other parent";
+pub const SHARED_PARENTS: &str = "Parents they share";
+pub const NEEDS_SHARED_PARENT: &str = "Choose at least one parent they share.";
+pub const TOGETHER: &str = "Together";
+pub const WEDDING: &str = "Married on";
+pub const ADD_RELATIVE: &str = "Add a relative";
+
+pub const SAME: &str = "This is the same person as…";
+pub const JOIN: &str = "Join them";
+pub const OTHER_ENTRY: &str = "The other entry";
+pub const SAME_ENTRY: &str = "That is this very entry.";
+pub const RELATED: &str = "These two are entered as relatives of each other. If they are one person, remove that link first.";
+pub const CHOOSE_PERSON: &str = "Choose somebody from the list.";
+pub const START_HERE: &str = "Always start the tree here";
+
+/// Words before a date and the form of the core they stand for, longer ones first.
+pub const DATE_WORDS: [(&str, &str); 14] = [
+    ("about", "about "),
+    ("around", "about "),
+    ("circa", "about "),
+    ("abt", "about "),
+    ("ca", "about "),
+    ("c", "about "),
+    ("~", "about "),
+    ("before", "before "),
+    ("until", "before "),
+    ("<", "before "),
+    ("after", "after "),
+    ("since", "after "),
+    (">", "after "),
+    ("in", ""),
+];
+/// `between … and …`
+pub const BETWEEN: (&str, &str) = ("between ", " and ");
+
+/// A month by its name or the beginning of it.
+pub fn month(word: &str) -> Option<u8> {
+    let word = word.to_lowercase();
+    let found = MONTHS
+        .iter()
+        .position(|m| word.len() > 2 && m.to_lowercase().starts_with(&word))
+        .or_else(|| (word == "sept").then_some(8))?;
+    u8::try_from(found + 1).ok()
+}
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -341,16 +442,7 @@ pub fn letter(
 
 /// `Anna Malá (married name)`.
 pub fn named(name: &str, kind: NameType) -> String {
-    let kind = match kind {
-        NameType::Birth => "name at birth",
-        NameType::Married => "married name",
-        NameType::Farm => "name of the farm",
-        NameType::Religious => "religious name",
-        NameType::Changed => "changed name",
-        NameType::Nickname => "nickname",
-        NameType::Script => "in another script",
-    };
-    format!("{name} ({kind})")
+    format!("{name} ({})", name_type(kind))
 }
 
 /// `no. 14`; names of houses and streets as they are.
@@ -487,6 +579,231 @@ pub fn waiting(n: usize) -> String {
 /// Announcement of a change that has just arrived.
 pub fn just_changed(who: &str, reason: &str) -> String {
     format!("{who}: {reason}")
+}
+
+/// Who did something, as people say it.
+pub fn actor(actor: &Actor) -> String {
+    if actor.kind == ActorKind::Human && actor.name == ActorKind::Human.as_str() {
+        "You".to_owned()
+    } else {
+        actor.name.clone()
+    }
+}
+
+pub fn conflict(who: &str, reason: &str) -> String {
+    format!("Meanwhile this was changed. {who}: “{reason}”.")
+}
+
+pub fn edit(name: &str) -> String {
+    format!("Edit {name}")
+}
+
+pub fn edit_link(name: &str) -> String {
+    format!("Edit the link to {name}")
+}
+
+pub const fn sex(sex: Sex) -> &'static str {
+    match sex {
+        Sex::Female => "woman",
+        Sex::Male => "man",
+        Sex::Unknown => NOT_KNOWN,
+    }
+}
+
+pub const fn living(living: Option<bool>) -> &'static str {
+    match living {
+        None => "work it out from the dates",
+        Some(true) => "yes",
+        Some(false) => "no",
+    }
+}
+
+pub const fn parentage_option(p: Parentage) -> &'static str {
+    match p {
+        Parentage::Birth => "by birth",
+        Parentage::Adoptive => "by adoption",
+        Parentage::Step => "step",
+        Parentage::Foster => "foster",
+    }
+}
+
+pub const fn married(married: bool) -> &'static str {
+    if married {
+        "married"
+    } else {
+        "not married, or not known"
+    }
+}
+
+/// What the free text of a fact is called; `None` where there is usually nothing more to say.
+pub const fn value_label(kind: ClaimKind, filled: bool) -> Option<&'static str> {
+    Some(match kind {
+        ClaimKind::Name => NAME,
+        ClaimKind::Occupation => "What work",
+        ClaimKind::Military => "Unit or service",
+        ClaimKind::Event => "What happened",
+        ClaimKind::Death => "Cause",
+        _ if filled => "Details",
+        _ => return None,
+    })
+}
+
+pub const fn name_type(kind: NameType) -> &'static str {
+    match kind {
+        NameType::Birth => "name at birth",
+        NameType::Married => "married name",
+        NameType::Farm => "name of the farm",
+        NameType::Religious => "religious name",
+        NameType::Changed => "changed name",
+        NameType::Nickname => "nickname",
+        NameType::Script => "in another script",
+    }
+}
+
+/// `birth of Jan Novák`.
+pub fn fact_of(kind: ClaimKind, name: &str) -> String {
+    let what = match kind {
+        ClaimKind::Birth => "birth",
+        ClaimKind::Baptism => "baptism",
+        ClaimKind::Name => "other name",
+        ClaimKind::Marriage => "marriage",
+        ClaimKind::Divorce => "divorce",
+        ClaimKind::Death => "death",
+        ClaimKind::Burial => "burial",
+        ClaimKind::Parent => "parent",
+        ClaimKind::Partner => "partner",
+        ClaimKind::Origin => "origin",
+        ClaimKind::Residence => "home",
+        ClaimKind::Occupation => "work",
+        ClaimKind::Military => "service",
+        ClaimKind::Event => "event in the life",
+    };
+    capital(&format!("{what} of {name}"))
+}
+
+fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
+}
+
+// Reasons under which changes of a person are kept in the history.
+
+pub fn added(what: &str) -> String {
+    format!("{what} added")
+}
+
+pub fn corrected(what: &str) -> String {
+    format!("{what} corrected")
+}
+
+pub fn removed_fact(what: &str) -> String {
+    format!("{what} removed")
+}
+
+pub fn added_relative(who: &str, role: Role, of: &str) -> String {
+    format!("{who} added as {} of {of}", self::role(role))
+}
+
+pub fn joined(from: &str, into: &str) -> String {
+    format!("{from} and {into} are one person")
+}
+
+/// `later` is the change that stands on top.
+pub fn cannot_undo(later: Option<&str>) -> String {
+    match later {
+        Some(later) => format!(
+            "This cannot be taken back alone, because something newer builds on it: “{later}”. Take that back first."
+        ),
+        None => "This cannot be taken back alone, because something newer builds on it.".to_owned(),
+    }
+}
+
+pub fn start_here(name: &str) -> String {
+    format!("The tree starts with {name} now.")
+}
+
+pub const fn role(role: Role) -> &'static str {
+    match role {
+        Role::Father => "father",
+        Role::Mother => "mother",
+        Role::Partner => "partner",
+        Role::Child => "child",
+        Role::Sibling => "brother or sister",
+    }
+}
+
+/// On a button; whose is clear from where it stands.
+pub const fn add_role(role: Role) -> &'static str {
+    match role {
+        Role::Father => "Father",
+        Role::Mother => "Mother",
+        Role::Partner => "Partner",
+        Role::Child => "Child",
+        Role::Sibling => "Brother or sister",
+    }
+}
+
+pub fn add_relative(role: Role, name: &str) -> String {
+    format!("Add a {} of {name}", self::role(role))
+}
+
+pub fn already_parent(parent: &str, role: Role) -> String {
+    format!(
+        "{parent} is the {} already. A second one by birth is a contradiction.",
+        self::role(role)
+    )
+}
+
+pub fn sibling_needs_parent(name: &str) -> String {
+    format!("Brothers and sisters are people who share a parent. Add a parent of {name} first.")
+}
+
+pub fn new_place(name: &str) -> String {
+    format!("{name} will be added as a new place.")
+}
+
+pub fn new_person(name: &str) -> String {
+    format!("{name} will be added as a new person.")
+}
+
+pub fn take_out(what: &str) -> String {
+    format!("Take out {what}")
+}
+
+/// `probable · From memory`, on the fold that hides the rest.
+pub fn basis(sure: Certainty, note: &str) -> String {
+    let note = note.trim();
+    let sure = capital(certainty(sure));
+    if note.is_empty() {
+        sure
+    } else {
+        format!("{sure} · {note}")
+    }
+}
+
+pub fn same_as(name: &str) -> String {
+    format!("Who is the same person as {name}?")
+}
+
+/// Both as name, dates and number of facts.
+pub fn same_person(from: &(String, String, usize), into: &(String, String, usize)) -> String {
+    let one = |(name, dates, facts): &(String, String, usize)| {
+        let dates = if dates.is_empty() {
+            String::new()
+        } else {
+            format!(", {dates}")
+        };
+        format!(
+            "{name}{dates} ({facts} {})",
+            if *facts == 1 { "fact" } else { "facts" }
+        )
+    };
+    format!(
+        "Everything known about {} moves to {}. The other name stays as another spelling.",
+        one(from),
+        one(into)
+    )
 }
 
 #[cfg(test)]

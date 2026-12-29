@@ -82,6 +82,8 @@ button { cursor: pointer; }
 .opening { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: var(--gutter); text-align: center; font-size: 1.1875rem; }
 
 .notice { position: fixed; left: 50%; bottom: 1.5rem; z-index: 60; translate: -50% 0; max-width: min(34rem, calc(100vw - 2rem)); }
+.notice p button { margin: -0.4rem -0.7rem -0.4rem 0.8rem; min-height: 2.75rem; padding: 0 0.8rem; background: none; border: 0; border-left: 1px solid #6b5f50; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 0.18em; }
+.notice p:has(button) { display: flex; align-items: center; }
 .notice p { padding: 0.7rem 1.2rem; background: var(--ink); color: var(--card); border-radius: 0.5rem; box-shadow: 0 0.6rem 1.8rem rgb(60 44 20 / 0.3); }
 
 @media (max-width: 45rem) {

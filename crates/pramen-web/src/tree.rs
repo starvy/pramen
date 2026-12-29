@@ -9,7 +9,9 @@ use web_sys::{HtmlElement, KeyboardEvent, PointerEvent, WheelEvent};
 
 use crate::{
     app::State,
-    chart::{Branch, Card, Chart, Fold, Line, ROW, Row, row_left, row_top},
+    chart::{Branch, Card, Chart, Fold, Gap, Line, ROW, Row, row_left, row_top},
+    edit::Role,
+    editor::What,
     layout::{Link, Node},
     model::Relative,
     record::PersonLink,
@@ -269,6 +271,11 @@ fn Drawing() -> impl IntoView {
         };
         view.update(|v| v.zoom((-step / 500.0).clamp(-0.4, 0.4).exp(), at));
     };
+    let gaps = Memo::new(move |_| {
+        state
+            .chart
+            .with(|c| c.as_ref().is_some_and(|c| !c.gaps.is_empty()))
+    });
     let zoom = move |factor: f64| {
         let (width, height) = frame_size(frame);
         view.update(|v| v.zoom(factor, (width / 2.0, height / 2.0)));
@@ -303,6 +310,15 @@ fn Drawing() -> impl IntoView {
             let id = button.get_attribute("data-fold");
             if let Some(id) = id.and_then(|id| id.parse().ok()) {
                 toggle(id);
+            }
+        } else if let Some(button) = inside("[data-add]") {
+            let child = button
+                .get_attribute("data-add")
+                .and_then(|id| id.parse().ok());
+            let father = button.get_attribute("data-role").as_deref() == Some("father");
+            let role = if father { Role::Father } else { Role::Mother };
+            if let Some(child) = child {
+                state.open_form(child, What::Relative(role));
             }
         } else if inside("a").is_none() && selected.get_untracked().is_some() {
             state.close_panel();
@@ -348,6 +364,14 @@ fn Drawing() -> impl IntoView {
             </button>
             <button title=text::RESET aria-label=text::RESET on:click=move |_| reset()>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h5c4 0 3-5 9-5M8 10c4 0 3 5 9 5" /><circle class="dot" cx="4" cy="10" r="2" /></svg>
+            </button>
+            <button
+                title=text::SHOW_GAPS
+                aria-label=text::SHOW_GAPS
+                aria-pressed=move || gaps.get().to_string()
+                on:click=move |_| state.gaps.set(Some(!gaps.get_untracked()))
+            >
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="6.5" r="3" /><path d="M2.5 16.5c.5-3.5 2.6-5 5.5-5s5 1.5 5.5 5M15 4.5v6M12 7.5h6" /></svg>
             </button>
         </div>
             {move || elsewhere(state)}
@@ -403,17 +427,22 @@ fn stem(node: &Node, card: &Card) -> impl IntoView + use<> {
     }
 }
 
-fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
-    let ((x1, y1), (x2, y2)) = (link.from, link.to);
+fn curve((x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> String {
     let middle = f64::midpoint(x1, x2);
-    let sure = branch.certainty == Certainty::Certain;
     // A hair of overlap, so that no seam shows between connector and stems.
     let (start, end) = (x1 - 0.6, x2 + 0.6);
+    format!(
+        "M{start:.1} {y1:.1}H{x1:.1}C{middle:.1} {y1:.1} {middle:.1} {y2:.1} {x2:.1} {y2:.1}H{end:.1}"
+    )
+}
+
+fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
+    let sure = branch.certainty == Certainty::Certain;
     view! {
         <path
             class=format!("{}{}", ink(branch.line, branch.proven), if sure { "" } else { " dashed" })
             stroke-width=pen(link.parent.len())
-            d=format!("M{start:.1} {y1:.1}H{x1:.1}C{middle:.1} {y1:.1} {middle:.1} {y2:.1} {x2:.1} {y2:.1}H{end:.1}")
+            d=curve(link.from, link.to)
         />
     }
 }
@@ -501,9 +530,32 @@ fn sheet(chart: &Chart, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
         <svg class="lines" width=layout.width height=layout.height aria-hidden="true">
             {twigs}
             {links.map(|(l, b)| connector(l, *b)).collect_view()}
+            {chart.gaps.iter().map(|gap| view! {
+                <path class=format!("missing-link {}", gap.line.class()) d=curve(gap.from, gap.to) />
+            }).collect_view()}
             {stems}
         </svg>
         {people.into_iter().map(|(n, c)| person(n, c, selected)).collect_view()}
+        {chart.gaps.iter().map(missing).collect_view()}
+    }
+}
+
+/// Where a parent is missing: a button that adds them.
+fn missing(gap: &Gap) -> impl IntoView + use<> {
+    let state = expect_context::<State>();
+    let Gap { child, role, .. } = *gap;
+    let name = state.with_untracked(|p| crate::model::person_name(p, child));
+    view! {
+        <button
+            class=format!("gap {}", gap.line.class())
+            style=format!("left:{:.1}px;top:{:.1}px", gap.to.0, gap.to.1)
+            aria-label=text::add_relative(role, &name)
+            data-add=child.to_string()
+            data-role=if role == Role::Father { "father" } else { "mother" }
+        >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+            {text::role(role)}
+        </button>
     }
 }
 

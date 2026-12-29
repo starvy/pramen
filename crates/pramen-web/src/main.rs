@@ -8,8 +8,12 @@ mod activity;
 mod api;
 mod app;
 mod chart;
+mod dates;
+mod edit;
+mod editor;
 #[cfg(test)]
 mod fixture;
+mod form;
 mod layout;
 mod markdown;
 mod model;

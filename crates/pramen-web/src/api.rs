@@ -1,10 +1,14 @@
 //! The few calls to the server.
 
-use gloo_net::http::Request;
-use pramen_core::{Actor, Id, Project, project::Export};
-use serde::Deserialize;
+use std::{collections::BTreeMap, fmt};
+
+use gloo_net::http::{Request, RequestBuilder, Response};
+use pramen_core::{Actor, Finding, Id, Op, Project, change::Suggestion, project::Export};
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{EventSource, MessageEvent};
+
+use crate::text;
 
 /// A change set as listed by the server, without the changed content.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -21,36 +25,130 @@ pub struct ChangeEntry {
     pub ids: Vec<Id>,
 }
 
-async fn get<T: for<'de> Deserialize<'de>>(url: &str) -> Result<T, String> {
-    let response = Request::get(url).send().await.map_err(|e| e.to_string())?;
-    if !response.ok() {
-        return Err(format!("{url}: {}", response.status()));
+/// What a batch did.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Applied {
+    /// Number of the change set; nothing if everything was so already.
+    pub number: Option<u32>,
+    /// New entities with the ref they had in the batch.
+    pub created: Vec<(Option<String>, Id)>,
+    pub new_findings: Vec<Finding>,
+}
+
+/// Why something was not done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// The server does not answer.
+    Offline,
+    /// Change set `by` touched `id` in the meantime.
+    Conflict {
+        id: Id,
+        by: u32,
+    },
+    Refused(String),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Offline => f.write_str(text::NOT_SENT),
+            Self::Conflict { .. } => f.write_str(text::CONFLICT),
+            Self::Refused(why) => f.write_str(why),
+        }
     }
-    response.json().await.map_err(|e| e.to_string())
 }
 
-pub async fn project() -> Result<Project, String> {
-    let export: Export = get("api/project").await?;
-    Project::try_from(export).map_err(|e| e.to_string())
-}
+type Answer<T> = Result<T, Failure>;
 
-pub async fn changes() -> Result<Vec<ChangeEntry>, String> {
-    get("api/changes?limit=50").await
-}
-
-pub async fn review(number: u32) -> Result<(), String> {
-    let response = Request::post("api/review")
-        .header("x-pramen", "1")
-        .json(&[number])
-        .map_err(|e| e.to_string())?
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+async fn answer(response: Result<Response, gloo_net::Error>) -> Answer<Response> {
+    #[derive(Deserialize)]
+    struct Conflict {
+        id: Id,
+        by: u32,
+    }
+    #[derive(Deserialize)]
+    struct Problem {
+        error: String,
+        conflict: Option<Conflict>,
+    }
+    let response = response.map_err(|_| Failure::Offline)?;
     if response.ok() {
-        Ok(())
-    } else {
-        Err(response.status().to_string())
+        return Ok(response);
     }
+    Err(match response.json::<Problem>().await {
+        Ok(Problem {
+            conflict: Some(Conflict { id, by }),
+            ..
+        }) => Failure::Conflict { id, by },
+        Ok(problem) => Failure::Refused(problem.error),
+        // Nobody but a proxy whose server is gone answers in another way.
+        Err(_) => Failure::Offline,
+    })
+}
+
+async fn read<T: for<'de> Deserialize<'de>>(response: Response) -> Answer<T> {
+    let read = response.json().await;
+    read.map_err(|e| Failure::Refused(e.to_string()))
+}
+
+async fn get<T: for<'de> Deserialize<'de>>(url: &str) -> Answer<T> {
+    read(answer(Request::get(url).send().await).await?).await
+}
+
+/// A write needs this header, which no other website can send.
+fn post(url: &str) -> RequestBuilder {
+    Request::post(url).header("x-pramen", "1")
+}
+
+async fn send(url: &str, body: &impl Serialize) -> Answer<Response> {
+    let request = post(url).json(body);
+    answer(
+        request
+            .map_err(|e| Failure::Refused(e.to_string()))?
+            .send()
+            .await,
+    )
+    .await
+}
+
+pub async fn project() -> Answer<Project> {
+    let export: Export = get("api/project").await?;
+    Project::try_from(export).map_err(|e| Failure::Refused(e.to_string()))
+}
+
+pub async fn changes() -> Answer<Vec<ChangeEntry>> {
+    get("api/changes?limit=200").await
+}
+
+pub async fn suggestions() -> Answer<Vec<Suggestion>> {
+    get("api/suggestions").await
+}
+
+pub async fn review(numbers: &[u32]) -> Answer<()> {
+    send("api/review", &numbers).await.map(drop)
+}
+
+/// Revisions of entities as they were on the screen when somebody decided to change them.
+pub type Seen = BTreeMap<Id, u32>;
+
+pub async fn apply(ops: &[Op], reason: &str, seen: &Seen) -> Answer<Applied> {
+    #[derive(Serialize)]
+    struct Edit<'a> {
+        ops: &'a [Op],
+        reason: &'a str,
+        seen: &'a Seen,
+    }
+    read(send("api/apply", &Edit { ops, reason, seen }).await?).await
+}
+
+pub async fn undo(number: u32) -> Answer<()> {
+    let url = format!("api/changes/{number}/undo");
+    answer(post(&url).send().await).await.map(drop)
+}
+
+pub async fn set_root(person: Id) -> Answer<()> {
+    let url = format!("api/root/{person}");
+    answer(post(&url).send().await).await.map(drop)
 }
 
 /// Listens for the whole life of the page. The browser reconnects by itself.

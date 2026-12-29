@@ -1,15 +1,16 @@
 //! The panel over the page: a person, a record, a source, a place or a file.
 
 use leptos::{html, prelude::*};
-use pramen_core::{
-    Id, Kind,
-    model::{Certainty, Parentage},
-};
+use pramen_core::{Id, Kind, model::Certainty};
 
 use crate::{
     app::State,
     chart::Line,
-    model::{self, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView},
+    edit::Role,
+    editor::{AddButton, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm, What},
+    model::{
+        self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView,
+    },
     record::{
         Audience, Badge, Citation, Files, Links, Lookups, PersonLink, Picture, PlaceName,
         RecordBody, RecordList, prose,
@@ -35,7 +36,10 @@ pub fn Panel() -> impl IntoView {
             && let Some(el) = element.get()
         {
             el.set_scroll_top(0);
-            let _ = el.focus();
+            // The first field of a form takes the focus itself.
+            if state.open.with_untracked(Option::is_none) {
+                let _ = el.focus();
+            }
         }
     });
     let open = Memo::new(move |_| shown.get().is_some());
@@ -93,7 +97,15 @@ fn follow<T: Clone + PartialEq + Send + Sync + 'static>(
     find: impl Fn(&pramen_core::Project, &crate::chart::Lines) -> Option<T> + Send + Sync + 'static,
     show: impl Fn(T) -> AnyView + Send + 'static,
 ) -> AnyView {
-    let found = Memo::new(move |_| state.with(|p| state.lines.with(|lines| find(p, lines))));
+    let found = Memo::new(move |before: Option<&Option<T>>| {
+        // Nothing moves under the hands of somebody who is typing.
+        if let Some(before) = before
+            && state.open.with(Option::is_some)
+        {
+            return before.clone();
+        }
+        state.with(|p| state.lines.with(|lines| find(p, lines)))
+    });
     (move || match found.get() {
         Some(found) => show(found),
         None => view! { <p class="gone">{text::GONE}</p> }.into_any(),
@@ -120,10 +132,33 @@ fn note(body: Prose) -> Option<impl IntoView> {
     (!body.is_empty()).then(|| view! { <p class="note">{prose(body)}</p> })
 }
 
-fn person_view(state: State, p: PersonView) -> impl IntoView {
-    let nothing = p.life.is_empty() && p.work.is_empty();
-    let family = !(p.parents.is_empty() && p.partners.is_empty() && p.children.is_empty());
+/// Shows `form` in place of `view` while it is open.
+fn or_form(
+    state: State,
+    on: Id,
+    what: What,
+    view: impl Fn() -> AnyView + Send + 'static,
+    form: impl Fn() -> AnyView + Send + 'static,
+) -> impl IntoView {
+    let open = Memo::new(move |_| state.open.get() == Some(Open { on, what }));
+    move || if open.get() { form() } else { view() }
+}
+
+/// A button that adds something, and the form it opens in its place.
+fn adding(
+    state: State,
+    on: Id,
+    what: What,
+    label: &'static str,
+    form: impl Fn() -> AnyView + Send + 'static,
+) -> impl IntoView {
+    let button = move || view! { <AddButton on what label /> }.into_any();
+    or_form(state, on, what, button, form)
+}
+
+fn person_heading(state: State, p: &PersonView) -> AnyView {
     let id = p.person.id;
+    let p = p.clone();
     let under = view! {
         {line("lifespan", p.person.dates)}
         {line("relation", p.relation)}
@@ -136,9 +171,64 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
             <p class="act"><a href=Page::Tree(Some(id)).href()>{text::CENTRE}</a></p>
         })}
     };
+    let edit = view! { <EditButton on=id what=What::Entry label=text::edit(&p.person.name) /> };
+    heading(edit, p.person.name, under).into_any()
+}
+
+/// The relatives that can be added, and the form for one of them.
+fn add_relatives(state: State, id: Id) -> impl IntoView {
+    let role = Memo::new(move |_| match state.open.get() {
+        Some(Open {
+            on,
+            what: What::Relative(role),
+        }) if on == id => Some(role),
+        _ => None,
+    });
+    move || match role.get() {
+        Some(role) => view! { <RelativeForm person=id role /> }.into_any(),
+        None => view! {
+            <div class="add-relatives" hidden=move || state.open.with(Option::is_some)>
+                <h3>{text::ADD_RELATIVE}</h3>
+                {Role::ALL.map(|role| view! {
+                    <AddButton on=id what=What::Relative(role) label=text::add_role(role) />
+                }).collect_view()}
+            </div>
+        }
+        .into_any(),
+    }
+}
+
+/// What is rarely needed: another start of the tree, and joining two entries.
+fn rare(state: State, id: Id) -> impl IntoView {
+    let buttons = move || {
+        let is_root = move || state.with(|p| p.root == Some(id));
+        view! {
+            <div class="rare" hidden=move || state.open.with(Option::is_some)>
+                <button class="quiet-button" hidden=is_root on:click=move |_| state.start_from(id)>{text::START_HERE}</button>
+                <button class="quiet-button" on:click=move |_| state.open_form(id, What::Same)>{text::SAME}</button>
+            </div>
+        }
+        .into_any()
+    };
+    or_form(state, id, What::Same, buttons, move || {
+        view! { <SameForm person=id /> }.into_any()
+    })
+}
+
+fn person_view(state: State, p: PersonView) -> impl IntoView {
+    let nothing = p.life.is_empty() && p.work.is_empty();
+    let id = p.person.id;
+    let shown = p.clone();
+    let claim = move |c: ClaimView| claim(state, id, c);
     view! {
         <article class=format!("entry {}", p.person.line.class())>
-            {heading((), p.person.name, under)}
+            {or_form(
+                state,
+                id,
+                What::Entry,
+                move || person_heading(state, &shown),
+                move || view! { <PersonForm id /> }.into_any(),
+            )}
             {(!p.findings.is_empty()).then(|| view! {
                 <section class="to-check">
                     <h2>{text::TO_CHECK}</h2>
@@ -146,19 +236,21 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                 </section>
             })}
             {nothing.then(|| view! { <p class="gone">{text::NOTHING_KNOWN}</p> })}
-            {claims(text::LIFE, p.life)}
-            {claims(text::WORK_AND_PLACES, p.work)}
-            {family.then(|| view! {
-                <section>
-                    <h2>{text::FAMILY}</h2>
-                    {(!p.parents.is_empty()).then(|| view! {
-                        <h3>{text::PARENTS}</h3>
-                        <ul class="claims parents">{p.parents.into_iter().map(claim).collect_view()}</ul>
-                    })}
-                    {relatives(text::PARTNERS, p.partners)}
-                    {children(p.children)}
-                </section>
-            })}
+            {claims(text::LIFE, p.life, claim)}
+            {claims(text::WORK_AND_PLACES, p.work, claim)}
+            <div class="add-fact">
+                {adding(state, id, What::NewFact, text::ADD_FACT, move || view! { <FactForm person=id /> }.into_any())}
+            </div>
+            <section>
+                <h2>{text::FAMILY}</h2>
+                {(!p.parents.is_empty()).then(|| view! {
+                    <h3>{text::PARENTS}</h3>
+                    <ul class="claims parents">{p.parents.into_iter().map(claim).collect_view()}</ul>
+                })}
+                {partners(state, id, p.partners)}
+                {children(state, id, p.children)}
+                {add_relatives(state, id)}
+            </section>
             {(!p.photos.is_empty()).then(|| view! {
                 <section><h2>{text::PHOTOS}</h2><Files files=p.photos /></section>
             })}
@@ -175,11 +267,16 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                     </ul>
                 </section>
             })}
+            {rare(state, id)}
         </article>
     }
 }
 
-fn claims(heading: &'static str, list: Vec<ClaimView>) -> Option<impl IntoView> {
+fn claims<V: IntoView + 'static>(
+    heading: &'static str,
+    list: Vec<ClaimView>,
+    claim: impl Fn(ClaimView) -> V,
+) -> Option<impl IntoView> {
     (!list.is_empty()).then(|| {
         view! {
             <section>
@@ -221,12 +318,29 @@ fn statement(c: &ClaimView) -> impl IntoView + use<> {
         .collect_view()
 }
 
-fn claim(c: ClaimView) -> impl IntoView {
+/// A fact, or the form to correct it.
+fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
+    let id = c.id;
+    let refuted = c.certainty == Certainty::Refuted;
+    view! {
+        <li class="claim" class:refuted=refuted>
+            {or_form(
+                state,
+                on,
+                What::Fact(id),
+                move || said(on, c.clone()).into_any(),
+                move || view! { <FactForm person=on claim=id /> }.into_any(),
+            )}
+        </li>
+    }
+}
+
+fn said(on: Id, c: ClaimView) -> impl IntoView {
     let refuted = c.certainty == Certainty::Refuted;
     let is_parent = c.kind == pramen_core::model::ClaimKind::Parent;
     let bare = c.records.is_empty();
+    let edit = format!("{}: {}", text::EDIT, text::claim(c.kind));
     view! {
-        <li class="claim" class:refuted=refuted>
             {(!is_parent).then(|| view! { <span class="what">{text::claim(c.kind)}</span> })}
             <div>
                 <p class="statement">
@@ -234,13 +348,14 @@ fn claim(c: ClaimView) -> impl IntoView {
                     " "
                     <Badge certainty=c.certainty />
                     " "
+                    {(bare && !refuted).then(|| view! { <span class="unproven" title=text::NO_RECORD_HELP>{text::NO_RECORD}</span> })}
+                    " "
                     <Audience of=c.audience />
                 </p>
                 {(!c.note.is_empty()).then(|| view! { <p class="reasoning">{prose(c.note)}</p> })}
-                {bare.then(|| view! { <p class="reasoning soft">{text::NO_RECORD}</p> })}
                 <RecordList records=c.records />
             </div>
-        </li>
+            <EditButton on what=What::Fact(c.id) label=edit />
     }
 }
 
@@ -255,19 +370,61 @@ fn relatives(heading: &'static str, list: Vec<Relative>) -> Option<impl IntoView
     })
 }
 
-fn children(list: Vec<(Relative, Parentage, Certainty)>) -> Option<impl IntoView> {
+/// A relative with the claim that makes them one, which can be corrected in place.
+fn linked(
+    state: State,
+    on: Id,
+    link: Id,
+    name: &str,
+    show: impl Fn() -> AnyView + Send + 'static,
+) -> AnyView {
+    let label = text::edit_link(name);
+    let shown = move || {
+        view! { <div class="linked">{show()}<EditButton on what=What::Fact(link) label=label.clone() /></div> }
+            .into_any()
+    };
+    or_form(state, on, What::Fact(link), shown, move || {
+        view! { <FactForm person=on claim=link /> }.into_any()
+    })
+    .into_any()
+}
+
+fn partners(state: State, on: Id, list: Vec<(Relative, Option<Id>)>) -> Option<impl IntoView> {
+    (!list.is_empty()).then(|| {
+        view! {
+            <h3>{text::PARTNERS}</h3>
+            <ul class="relatives">
+                {list.into_iter().map(|(person, link)| {
+                    let name = person.name.clone();
+                    let show = move || view! { <PersonLink person=person.clone() /> }.into_any();
+                    view! {
+                        <li>{match link {
+                            Some(link) => linked(state, on, link, &name, show),
+                            None => show(),
+                        }}</li>
+                    }
+                }).collect_view()}
+            </ul>
+        }
+    })
+}
+
+fn children(state: State, on: Id, list: Vec<ChildView>) -> Option<impl IntoView> {
     (!list.is_empty()).then(|| {
         view! {
             <h3>{text::CHILDREN}</h3>
             <ul class="relatives">
-                {list.into_iter().map(|(person, parentage, certainty)| view! {
-                    <li>
-                        <PersonLink person />
+                {list.into_iter().map(|child| {
+                    let ChildView { person, link, parentage, certainty } = child;
+                    let name = person.name.clone();
+                    let show = move || view! {
+                        <PersonLink person=person.clone() />
                         {(!parentage.is_birth()).then(|| view! {
                             " " <span class="status">{text::parentage(parentage)}</span>
                         })}
                         {(certainty != Certainty::Certain).then(|| view! { " " <Badge certainty /> })}
-                    </li>
+                    }.into_any();
+                    view! { <li>{linked(state, on, link, &name, show)}</li> }
                 }).collect_view()}
             </ul>
         }
