@@ -733,8 +733,13 @@ fn resolve_citations(
         out.push_str(before);
         out.push(open);
         rest = after;
-        let Some((inside, tail)) = after.split_once(close) else {
+        // Up to the next bracket only, or a text full of them would take quadratic time.
+        let Some(end) = after.find([open, close]) else {
             break;
+        };
+        let (inside, tail) = after.split_at(end);
+        let Some(tail) = tail.strip_prefix(close) else {
+            continue;
         };
         let ids: Result<Vec<Id>, String> = inside
             .split(',')

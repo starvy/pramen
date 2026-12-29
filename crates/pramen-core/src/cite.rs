@@ -9,8 +9,8 @@ pub fn citations(text: &str) -> Vec<(Range<usize>, Id)> {
     let mut found = Vec::new();
     for (open, _) in text.match_indices('[') {
         let start = open + 1;
-        let Some(len) = text[start..].find(']') else {
-            break;
+        let Some(len) = until(&text[start..], ['[', ']']) else {
+            continue;
         };
         let end = start + len;
         // All or nothing: `[Jan or P4?]` is an editor's remark, not a citation.
@@ -18,7 +18,7 @@ pub fn citations(text: &str) -> Vec<(Range<usize>, Id)> {
             found.extend(ids);
         } else if let Some(target) = text[end + 1..].strip_prefix('(') {
             let from = end + 2;
-            if let Some(len) = target.find(')') {
+            if let Some(len) = until(target, ['(', ')']) {
                 found.extend(list(text, from..from + len).unwrap_or_default());
             }
         }
@@ -40,7 +40,7 @@ pub(crate) fn remove(text: &mut String, gone: impl Fn(Id) -> bool) {
     let brackets: Vec<_> = text.match_indices('[').map(|(open, _)| open).collect();
     for open in brackets.into_iter().rev() {
         let start = open + 1;
-        let Some(end) = text[start..].find(']').map(|len| start + len) else {
+        let Some(end) = until(&text[start..], ['[', ']']).map(|len| start + len) else {
             continue;
         };
         let left = |ids: Vec<(Range<usize>, Id)>| {
@@ -58,7 +58,7 @@ pub(crate) fn remove(text: &mut String, gone: impl Fn(Id) -> bool) {
                 text.replace_range(start..end, &left);
             }
         } else if text[end + 1..].starts_with('(')
-            && let Some(close) = text[end + 2..].find(')').map(|len| end + 2 + len)
+            && let Some(close) = until(&text[end + 2..], ['(', ')']).map(|len| end + 2 + len)
             && let Some(ids) = list(text, end + 2..close)
         {
             let left = left(ids);
@@ -70,6 +70,13 @@ pub(crate) fn remove(text: &mut String, gone: impl Fn(Id) -> bool) {
             }
         }
     }
+}
+
+/// Length of the text up to the closing bracket. Another opening one comes first in a slip of the pen, and
+/// looking on would take quadratic time.
+fn until(text: &str, [open, close]: [char; 2]) -> Option<usize> {
+    let len = text.find([open, close])?;
+    text[len..].starts_with(close).then_some(len)
 }
 
 fn list(text: &str, range: Range<usize>) -> Option<Vec<(Range<usize>, Id)>> {
@@ -93,6 +100,8 @@ mod tests {
         let text = "Born in Lhota [R12, S3], son of [the miller](P4). [sic] [P4?] a[1] [open";
         let ids: Vec<String> = citations(text).iter().map(|c| c.1.to_string()).collect();
         assert_eq!(ids, ["R12", "S3", "P4"]);
+        let slip = citations("[the miller [of Lhota](P4), [see [R12]");
+        assert_eq!(slip.len(), 2);
     }
 
     #[test]
