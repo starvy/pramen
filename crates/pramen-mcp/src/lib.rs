@@ -338,7 +338,7 @@ impl PramenServer {
     }
 
     #[tool(
-        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`. To leaf through a volume, look at several scans on one sheet with `to`; a `region` then shows the same part of each, such as the margins.",
+        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`. To leaf through a volume, look at several scans on one sheet with `to`; a `region` then shows the same part of each, such as where the names stand.",
         annotations(read_only_hint = true)
     )]
     async fn view(
