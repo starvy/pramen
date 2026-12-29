@@ -12,7 +12,7 @@ AI agents are good at the slow part of genealogy: leafing through registers, rea
 | Searches that found nothing are forgotten, and "not there" looks like "not looked at". | A lookup records what was sought, on which scans, and the outcome. |
 | A guess in a line of descent looks as solid as the rest. | Family links are claims with records, certainty and reasoning of their own. |
 | Agents work for hours unwatched and make mistakes. | Every change has an author and a reason and can be undone. What a person wrote, an agent can only suggest to change. |
-| Several agents and people work at once. | Atomic batches, a write lock, and revisions per entity. |
+| Several agents and people work at once. | Atomic batches, a write lock, and revisions per entity. Questions and scans are reserved, agents that share a connection give their own names, and `apply` says when something new has the name of something older. |
 
 ## Model
 

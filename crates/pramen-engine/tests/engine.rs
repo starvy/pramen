@@ -716,6 +716,40 @@ fn readers_do_not_get_in_each_others_way() {
 }
 
 #[test]
+fn agents_side_by_side_share_the_questions_and_see_what_is_there_twice() {
+    let (dir, mut engine) = example();
+    let mut other = Engine::open(dir.path(), actor(ActorKind::Agent, "scout")).unwrap();
+    let asked = json!([{"op": "create", "kind": "question", "data": {"title": "Parents of Jan?"}}]);
+    let first = engine.apply(&ops(asked.clone()), "x", false).unwrap();
+    assert_eq!(first.alike, []);
+    assert_eq!(engine.reserve_question(id("Q1")).unwrap(), None);
+    assert_eq!(engine.reserve_question(id("Q1")).unwrap(), None);
+    let taken = other.reserve_question(id("Q1")).unwrap().unwrap();
+    assert_eq!(taken.by, "tester");
+    let brief = other.brief_text().unwrap();
+    assert!(brief.contains("[tester works on it]"), "{brief}");
+    assert!(other.reserve_question(id("Q9")).is_err());
+    assert!(other.reserve_question(id("P1")).is_err());
+
+    let twice = json!([
+        {"op": "create", "kind": "person", "data": {"name": "Johann", "variants": ["jan novak"]}},
+        {"op": "create", "kind": "person", "data": {"name": "Jan Dvořák"}},
+        {"op": "create", "kind": "source", "data": {"title": "x", "call_number": "12-3"}},
+    ]);
+    let applied = other.apply(&ops(twice), "x", true).unwrap();
+    assert_eq!(applied.alike, [(id("P3"), id("P1")), (id("S2"), id("S1"))]);
+    let applied = other.apply(&ops(asked), "x", false).unwrap();
+    assert!(applied.text(false).contains("Q2 like Q1"));
+
+    let done = json!([{"op": "update", "id": "Q1", "set": {"status": "abandoned"}}]);
+    engine.apply(&ops(done), "x", false).unwrap();
+    assert!(other.reserve_question(id("Q1")).is_err());
+    let again = json!([{"op": "update", "id": "Q1", "set": {"status": "open"}}]);
+    engine.apply(&ops(again), "x", false).unwrap();
+    assert_eq!(other.reserve_question(id("Q1")).unwrap(), None);
+}
+
+#[test]
 fn a_second_reading_does_not_know_the_first() {
     let (_dir, mut engine) = example();
     let task = engine.reserve_entries_text(3).unwrap();

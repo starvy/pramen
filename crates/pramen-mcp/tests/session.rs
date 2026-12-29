@@ -197,3 +197,21 @@ async fn the_tools_stay_cheap() {
     let size = serde_json::to_string(&tools).unwrap().len() + guide::INSTRUCTIONS.len();
     assert!(size < 15_000, "{size} bytes");
 }
+
+#[tokio::test]
+async fn agents_that_share_a_connection_have_names_of_their_own() {
+    let (_dir, client) = session().await;
+    let ops = json!([{"op": "create", "kind": "question", "data": {"title": "Parents of Jan?"}}]);
+    let sent = json!({"reason": "Asked", "ops": ops, "worker": "scout"});
+    let (text, failed) = ask(&client, "apply", sent).await;
+    assert!(!failed, "{text}");
+    let take = |worker: &str| json!({"question": "Q1", "worker": worker});
+    let (text, _) = ask(&client, "reserve", take("reader-1")).await;
+    assert!(text.contains("Q1 is yours"), "{text}");
+    let (text, _) = ask(&client, "reserve", take("reader-2")).await;
+    assert!(text.contains("Claude/reader-1 works on Q1"), "{text}");
+    let (text, _) = ask(&client, "history", json!({})).await;
+    assert!(text.contains("Claude/scout: Asked"), "{text}");
+    let (_, failed) = ask(&client, "reserve", take(&"x".repeat(41))).await;
+    assert!(failed);
+}

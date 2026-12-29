@@ -199,6 +199,19 @@
         }
       }
     },
+    "/questions/{id}/reservations": {
+      "post": {
+        "summary": "Take an open question for an hour, so that nobody else works on it; again to keep it longer",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "responses": {
+          "200": {
+            "description": "`by` is `null` if the question is yours, and otherwise who has it.",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "by": { "type": ["string", "null"] } } } } }
+          },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/records/{id}/readings": {
       "post": {
         "summary": "Hand in a second reading of an entry",
@@ -463,6 +476,7 @@
           "created": { "type": "array", "description": "Pairs of `ref` and new id.", "items": { "type": "array" } },
           "updated": { "type": "array", "items": { "$ref": "#/components/schemas/Id" } },
           "deleted": { "type": "array", "items": { "$ref": "#/components/schemas/Id" } },
+          "alike": { "type": "array", "description": "Pairs of a new id and an older one that may be the same.", "items": { "type": "array", "items": { "$ref": "#/components/schemas/Id" } } },
           "new_findings": { "type": "array", "items": { "$ref": "#/components/schemas/Finding" } }
         }
       },

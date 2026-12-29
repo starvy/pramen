@@ -10,7 +10,7 @@ use std::{
 
 use pramen_core::{
     Id, Kind, Op, Project,
-    model::{Certainty, Quality, Record},
+    model::{Certainty, Quality, Record, Status},
     name::fold,
     reading::{Difference, compare},
 };
@@ -142,6 +142,50 @@ impl Engine {
             }
         }
         Ok(out)
+    }
+
+    /// Makes an open question the caller's for an hour, or longer if asked again. Tells who has it if that is
+    /// somebody else.
+    pub fn reserve_question(&mut self, question: Id) -> Result<Option<Busy>> {
+        self.may(Scope::Suggest)?;
+        match self.project()?.question(question) {
+            Some(q) if q.status == Status::Open => {}
+            Some(_) => return Err(EngineError::NotOpen(question)),
+            None if question.kind == Kind::Question => return Err(EngineError::Missing(question)),
+            None => return Err(EngineError::NotQuestion(question)),
+        }
+        let by = self.session.actor.name.clone();
+        let taken = self.store.write(|writer| {
+            let holds = |r: &Reservation| r.about == question && r.by != by;
+            if let Some(other) = writer.reservations()?.into_iter().find(holds) {
+                return Ok::<_, EngineError>(Some(Busy {
+                    scan: 0,
+                    by: other.by,
+                }));
+            }
+            writer.reserve(&Reservation {
+                about: question,
+                scan: 0,
+                by: by.clone(),
+            })?;
+            Ok(None)
+        })?;
+        if taken.is_none() {
+            self.note(Act::Reading, &[question], None);
+        }
+        Ok(taken)
+    }
+
+    pub fn reserve_question_text(&mut self, question: Id) -> Result<String> {
+        Ok(match self.reserve_question(question)? {
+            Some(Busy { by, .. }) => {
+                format!("{by} works on {question}. Take another open question, see `brief`\n")
+            }
+            None => format!(
+                "{question} is yours for an hour, as `{}`. Reserve it again to keep it longer; it is free again once its status is no longer open\n",
+                self.session.actor.name
+            ),
+        })
     }
 
     /// Entries that deserve a second reading: originals before the work of others, and those first on which

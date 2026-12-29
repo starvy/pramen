@@ -12,6 +12,7 @@ use pramen_core::{
     },
     name::fold,
 };
+use pramen_store::Reservation;
 
 /// Joins the parts that are not empty.
 fn join(separator: &str, parts: impl IntoIterator<Item = String>) -> String {
@@ -588,7 +589,12 @@ fn reminders(out: &mut String, project: &Project) {
     }
 }
 
-pub fn brief(project: &Project, recent: &[ChangeSet], suggestions: usize) -> String {
+pub fn brief(
+    project: &Project,
+    recent: &[ChangeSet],
+    suggestions: usize,
+    reserved: &[Reservation],
+) -> String {
     /// A large tree must not flood the reader.
     const MOST: usize = 40;
     let more = |count: usize| match count.checked_sub(MOST) {
@@ -670,7 +676,9 @@ pub fn brief(project: &Project, recent: &[ChangeSet], suggestions: usize) -> Str
                 .unwrap_or_default();
             let private = q.visible_to.as_ref().is_some_and(Vec::is_empty);
             let private = if private { " [private]" } else { "" };
-            let title = format!("{id} {}{private}", q.title);
+            let taken = reserved.iter().find(|r| r.about == id);
+            let taken = taken.map_or_else(String::new, |r| format!(" [{} works on it]", r.by));
+            let title = format!("{id} {}{private}{taken}", q.title);
             let _ = writeln!(out, "  {}", join(" — ", [title, next]));
         }
         out.push_str(&left);

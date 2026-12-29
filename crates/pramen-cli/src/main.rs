@@ -111,9 +111,9 @@ enum Command {
         dry_run: bool,
     },
     /// Get scans to read that nobody else is reading, for an hour; without a source, entries that need a
-    /// second reading.
+    /// second reading. With a question such as Q4: that question, so that nobody else works on it.
     Reserve {
-        #[arg(requires = "scans")]
+        /// Source or open question.
         source: Option<Id>,
         /// Among which scans, such as `40-60`.
         #[arg(value_parser = parse_scans)]
@@ -332,9 +332,15 @@ fn with_project(cli: Cli, actor: Actor, agent: bool, detected: Option<&'static s
             source,
             scans,
             count,
-        } => match source.zip(scans) {
-            Some((source, scans)) => engine.reserve_text(source, scans, count.unwrap_or(5))?,
-            None => engine.reserve_entries_text(count.unwrap_or(1))?,
+        } => match (source, scans) {
+            (Some(source), Some(scans)) => {
+                engine.reserve_text(source, scans, count.unwrap_or(5))?
+            }
+            (Some(question), None) if question.kind == Kind::Question => {
+                engine.reserve_question_text(question)?
+            }
+            (Some(_), None) => anyhow::bail!("say among which scans, such as `40-60`"),
+            (None, _) => engine.reserve_entries_text(count.unwrap_or(1))?,
         },
         Command::Compare { record, file } => engine.compare_text(record, &read(&file)?)?,
         Command::Hints { source, scan, like } => engine.hints_text(source, scan, &like)?,

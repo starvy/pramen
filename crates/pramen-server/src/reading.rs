@@ -21,6 +21,7 @@ pub fn routes() -> Router<App> {
         .route("/sources/{id}/reservations", post(reserve))
         .route("/sources/{id}/hints", get(hints))
         .route("/records/reservations", post(reserve_entries))
+        .route("/questions/{id}/reservations", post(reserve_question))
         .route("/records/{id}/readings", post(compare))
 }
 
@@ -45,6 +46,26 @@ async fn reserve(
 ) -> Answer<Reserved> {
     app.run(by, move |engine| {
         engine.reserve(source, from..=to, count).map(Json)
+    })
+    .await
+}
+
+/// Who works on a question instead of the caller, if somebody does.
+#[derive(Serialize)]
+struct Taken {
+    by: Option<String>,
+}
+
+async fn reserve_question(
+    State(app): State<App>,
+    By(by): By,
+    Path(question): Path<Id>,
+) -> Answer<Taken> {
+    app.run(by, move |engine| {
+        let taken = engine.reserve_question(question)?;
+        Ok(Json(Taken {
+            by: taken.map(|busy| busy.by),
+        }))
     })
     .await
 }

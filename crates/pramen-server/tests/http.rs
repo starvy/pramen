@@ -510,6 +510,11 @@ async fn readers_help_each_other() {
     assert_eq!(second["scans"], json!([42, 43]));
     assert_eq!(second["busy"][0]["scan"], 40);
 
+    let question = json!([{"op": "create", "kind": "question", "data": {"title": "Parents?"}}]);
+    post("/changes", json!({"reason": "x", "ops": question})).await;
+    let mine = post("/questions/Q1/reservations", json!({})).await;
+    assert_eq!(mine["by"], Value::Null);
+
     let entry = post("/records/reservations", json!({})).await;
     assert_eq!(entry[0]["id"], "R1");
     assert!(!entry.to_string().contains("Now"), "{entry}");

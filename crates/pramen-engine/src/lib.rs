@@ -24,8 +24,8 @@ use pramen_core::{
     change::{self, Suggestion, SuggestionState},
     check,
     mention::Names,
-    model::{ClaimKind, Source},
-    name::{FullNames, in_strings},
+    model::{ClaimKind, Person, Question, Source, Status},
+    name::{FullNames, fold, in_strings},
 };
 use pramen_store::{Store, Writer};
 use serde::Serialize;
@@ -59,6 +59,10 @@ pub enum EngineError {
     Missing(Id),
     #[error("{0} is not a source; `locate` needs one, such as S3")]
     NotSource(Id),
+    #[error("{0} is not a question")]
+    NotQuestion(Id),
+    #[error("{0} is no longer open")]
+    NotOpen(Id),
     #[error("this access is limited to `{0}`")]
     Limited(&'static str),
     #[error("the token is unknown, expired or revoked")]
@@ -120,6 +124,9 @@ pub struct Applied {
     pub created: Vec<(Option<String>, Id)>,
     pub updated: Vec<Id>,
     pub deleted: Vec<Id>,
+    /// New entities and an older one that may be the same: a person with a name in common, the same open question, a
+    /// source with the same title or call number. Agents that work side by side add things twice.
+    pub alike: Vec<(Id, Id)>,
     /// Problems that were not there before.
     pub new_findings: Vec<Finding>,
 }
@@ -660,7 +667,13 @@ impl Engine {
             Viewer::Owner => self.suggestions()?.len(),
             Viewer::Member { .. } | Viewer::Public { .. } => 0,
         };
-        Ok(render::brief(&*self.project()?, &recent, waiting))
+        let reserved = self.store.reservations()?;
+        Ok(render::brief(
+            &*self.project()?,
+            &recent,
+            waiting,
+            &reserved,
+        ))
     }
 
     pub fn suggestions_text(&self) -> Result<String> {
@@ -733,6 +746,10 @@ impl Engine {
 fn release_what_was_read(writer: &mut Writer<'_>, applied: &Applied) -> Result<()> {
     let created = applied.created.iter().map(|(_, id)| id);
     for id in created.chain(&applied.updated) {
+        let closed = |q: &Question| q.status != Status::Open;
+        if writer.project.question(*id).is_some_and(closed) {
+            writer.release(*id, [0, 0])?;
+        }
         let Some(lookup) = writer.project.lookup(*id) else {
             continue;
         };
@@ -746,6 +763,9 @@ fn release_what_was_read(writer: &mut Writer<'_>, applied: &Applied) -> Result<(
 }
 
 type Counters = BTreeMap<Kind, u32>;
+
+/// New entities of one batch that are compared with what is there.
+const MOST_COMPARED: usize = 100;
 
 /// Fails if something that `ops` change is not at the revision in `seen`.
 fn unchanged(project: &Project, ops: &[Op], seen: &Seen) -> Result<()> {
@@ -802,6 +822,7 @@ fn run(
     let applied = Applied {
         number,
         suggested: None,
+        alike: alike(writer.project, &ids),
         created: handles.zip(ids).collect(),
         updated: having(true),
         deleted: having(false),
@@ -811,6 +832,43 @@ fn run(
             .collect(),
     };
     Ok((applied, done, counters))
+}
+
+/// For each new entity the first older one that may be the same.
+fn alike(project: &Project, new: &[Id]) -> Vec<(Id, Id)> {
+    let same = |a: &str, b: &str| !a.trim().is_empty() && fold(a.trim()) == fold(b.trim());
+    let is_like = |a: &Entity, b: &Entity| match (a, b) {
+        (Entity::Person(a), Entity::Person(b)) => {
+            let names = |p: &Person| {
+                std::iter::once(&p.name)
+                    .chain(&p.variants)
+                    .cloned()
+                    .collect()
+            };
+            let (a, b): (Vec<String>, Vec<String>) = (names(a), names(b));
+            a.iter().any(|a| b.iter().any(|b| same(a, b)))
+        }
+        (Entity::Question(a), Entity::Question(b)) => {
+            b.status == Status::Open && same(&a.title, &b.title)
+        }
+        (Entity::Source(a), Entity::Source(b)) => {
+            fold(&a.repository) == fold(&b.repository) && same(&a.call_number, &b.call_number)
+                || same(&a.title, &b.title)
+        }
+        _ => false,
+    };
+    // A large import is not the work of two agents, and comparing everything with everything takes long.
+    if new.len() > MOST_COMPARED {
+        return Vec::new();
+    }
+    new.iter()
+        .filter_map(|id| {
+            let entity = project.get(*id)?;
+            let mut older = project.iter().filter(|(other, _)| !new.contains(other));
+            let (other, _) = older.find(|(_, other)| is_like(entity, other))?;
+            Some((*id, other))
+        })
+        .collect()
 }
 
 /// Entities that name one of the people in their text. Somebody else of that name is no mention.
@@ -927,6 +985,18 @@ impl Applied {
             let _ = writeln!(
                 out,
                 "waiting for a person to approve{name}: {count} of the operations. Go on with other work"
+            );
+        }
+        if !self.alike.is_empty() {
+            let pairs: Vec<String> = self
+                .alike
+                .iter()
+                .map(|(new, old)| format!("{new} like {old}"))
+                .collect();
+            let _ = writeln!(
+                out,
+                "the name of something older: {}. If it is the same, keep one: `merge` people, move what cites the new one and delete it otherwise",
+                pairs.join(", ")
             );
         }
         if !self.new_findings.is_empty() {

@@ -132,18 +132,24 @@ pub struct ViewArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ReserveArgs {
-    /// Source id, such as S3. Leave it out for entries that need a second reading.
+    /// Source id, such as S3.
     #[serde(default)]
     source: Option<String>,
-    /// First scan that is of interest.
+    /// First scan.
     #[serde(default)]
     from: Option<u32>,
-    /// Last scan that is of interest.
+    /// Last scan.
     #[serde(default)]
     to: Option<u32>,
     /// How many scans (default 5) or entries (default 1).
     #[serde(default)]
     count: Option<usize>,
+    /// Open question to work on, such as Q4.
+    #[serde(default)]
+    question: Option<String>,
+    /// Your own name if agents share this connection.
+    #[serde(default)]
+    worker: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -152,6 +158,9 @@ pub struct CompareArgs {
     record: String,
     /// Every word of the entry as you read it from the picture.
     transcription: String,
+    /// Your own name if agents share this connection.
+    #[serde(default)]
+    worker: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -175,6 +184,9 @@ pub struct ApplyArgs {
     /// Check and report without storing.
     #[serde(default)]
     dry_run: bool,
+    /// Your own name if agents share this connection.
+    #[serde(default)]
+    worker: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -192,6 +204,9 @@ pub struct UndoArgs {
     /// Number of the change set, such as 12 for #12.
     number: u32,
 }
+
+/// Characters in the name of an agent that shares a connection.
+const LONGEST_WORKER: usize = 40;
 
 type Answer<T = String> = Result<T, String>;
 
@@ -250,7 +265,26 @@ impl PramenServer {
         context: &RequestContext<RoleServer>,
         work: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
     ) -> Answer<T> {
-        let session = self.session(context)?;
+        self.run_as(None, context, work).await
+    }
+
+    /// [`Self::run`] for one of several agents that share a connection. Its name is added to that of the
+    /// connection, which stays visible; what it may do is not changed by it.
+    async fn run_as<T: Send + 'static>(
+        &self,
+        worker: Option<&str>,
+        context: &RequestContext<RoleServer>,
+        work: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
+    ) -> Answer<T> {
+        let mut session = self.session(context)?;
+        if let Some(worker) = worker.map(str::trim).filter(|w| !w.is_empty()) {
+            if worker.chars().count() > LONGEST_WORKER || worker.contains(char::is_control) {
+                return Err(format!(
+                    "`worker` is a short name of at most {LONGEST_WORKER} characters"
+                ));
+            }
+            session.actor.name = format!("{}/{worker}", session.actor.name);
+        }
         let engine = Arc::clone(&self.engine);
         tokio::task::spawn_blocking(move || {
             // The engine holds no state that a panic could leave half-changed: SQLite rolls back.
@@ -462,7 +496,7 @@ impl PramenServer {
                 serde_json::from_value(Value::Object(op)).map_err(|e| format!("operation {i}: {e}"))
             })
             .collect::<Answer<Vec<Op>>>()?;
-        self.run(&context, move |engine| {
+        self.run_as(args.worker.as_deref(), &context, move |engine| {
             let applied = engine.apply(&ops, &args.reason, args.dry_run)?;
             Ok(applied.text(args.dry_run))
         })
@@ -470,17 +504,27 @@ impl PramenServer {
     }
 
     #[tool(
-        description = "Get scans to read that no other agent is reading, for an hour. Without `source`: entries for a second reading by somebody who has not seen the first."
+        description = "Get scans to read that no other agent is reading, for an hour. With `question`: that question. With neither: entries for a second reading by somebody who has not seen the first."
     )]
     async fn reserve(
         &self,
         Parameters(args): Parameters<ReserveArgs>,
         context: RequestContext<RoleServer>,
     ) -> Answer {
+        let worker = args.worker.as_deref();
+        if let Some(question) = args.question {
+            if args.source.is_some() {
+                return Err("reserve either scans of a `source` or a `question`".to_owned());
+            }
+            let question = parse(&question)?;
+            return self
+                .run_as(worker, &context, move |e| e.reserve_question_text(question))
+                .await;
+        }
         let Some(source) = args.source else {
             let count = args.count.unwrap_or(1);
             return self
-                .run(&context, move |e| e.reserve_entries_text(count))
+                .run_as(worker, &context, move |e| e.reserve_entries_text(count))
                 .await;
         };
         let source = parse(&source)?;
@@ -488,8 +532,10 @@ impl PramenServer {
             return Err("say which scans, with `from` and `to`".to_owned());
         };
         let count = args.count.unwrap_or(5);
-        self.run(&context, move |e| e.reserve_text(source, from..=to, count))
-            .await
+        self.run_as(worker, &context, move |e| {
+            e.reserve_text(source, from..=to, count)
+        })
+        .await
     }
 
     #[tool(description = "Hand in a second reading of a record. Returns the words that differ.")]
@@ -499,7 +545,7 @@ impl PramenServer {
         context: RequestContext<RoleServer>,
     ) -> Answer {
         let record = parse(&args.record)?;
-        self.run(&context, move |e| {
+        self.run_as(args.worker.as_deref(), &context, move |e| {
             e.compare_text(record, &args.transcription)
         })
         .await
