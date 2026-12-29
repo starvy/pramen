@@ -1,0 +1,71 @@
+# Design
+
+## What it is for
+
+AI agents are good at the slow part of genealogy: leafing through registers, reading old hands, following a family from village to village. What they lack is a place to keep it. These are the problems pramen is built around.
+
+| Problem | Answer |
+|---|---|
+| An agent forgets everything between sessions, and a summary in prose loses details. | `brief` restores the state of the research in one call: where lines end, open questions, recent changes. |
+| Images are expensive, and the same page is opened again and again. | *Lookups* say which scans were read. `view` shows only the region needed, at the size needed. A record knows its place on the scan. |
+| Page numbers and scan numbers differ in every volume. | Pages seen once are *anchors* of a source. `locate` computes the scan of any other page and how far off it may be. |
+| Searches that found nothing are forgotten, and "not there" looks like "not looked at". | A lookup records what was sought, on which scans, and the outcome. |
+| A guess in a line of descent looks as solid as the rest. | Family links are claims with records, certainty and reasoning of their own. |
+| Agents work for hours unwatched and make mistakes. | Every change has an author and a reason and can be undone. What a person wrote, an agent can only suggest to change. |
+| Several agents and people work at once. | Atomic batches, a write lock, and revisions per entity. |
+
+## Model
+
+```
+Source ──< Record >── cited by ──< Claim >── about ── Person (and another Person)
+   │          └──< people it names ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘
+   ├──< Lookup ── Question (for, against, next) ──< Request
+   └──< places covered ── Place                     Story ── cites everything
+```
+
+| Entity | Id | Is |
+|---|---|---|
+| Person | `P12` | A name to attach claims to, and hardly anything else. |
+| Source | `S3` | A volume, website or witness, with its quality: original, secondary or oral. |
+| Record | `R7` | One entry in a source: where it can be seen, the text as written, whom it names, doubts. |
+| Claim | `C40` | One conclusion: birth, residence, parent, … with certainty, records and reasoning. |
+| Lookup | `L2` | One search, whatever its outcome. |
+| Question | `Q5` | An open problem: what speaks for and against, where to look next, the answer. |
+| Place | `G4` | A village, parish or country, in one spelling, with older names and a point on the map. |
+| File | `F8` | A photograph or document, with who is on it. |
+| Story | `T1` | Text for readers that cites what it rests on. |
+| Request | `A6` | A letter to an archive, and what came of it. |
+
+Ids are short because they are read and written in prompts. They are never reused, so together with the random id of the project they are unique everywhere.
+
+Two scales are kept apart. **Quality** says how close a source is to the event. **Certainty** (certain, probable, possible, refuted) is the researcher's judgement of one claim. A clear original can still be about the wrong person of the same name.
+
+Dates keep their form: `1812-10-19`, `about 1768`, `before 1650`, `1567/1840`; a feast day or another calendar stays beside them as written. Names are matched by a key that survives spelling reforms, so Nowak finds Nováková. Matching only suggests candidates and never decides identity.
+
+Whatever does not fit is an `event` claim with free text. A kind of its own is only worth it if pramen computes something with it.
+
+## Changing a project
+
+1. An agent or a person submits a batch of operations with a reason. New entities may refer to each other by `$names`.
+2. The engine applies it inside one transaction. A broken reference, a claim without evidence or an ancestor circle refuses the whole batch. A dry run stops here.
+3. Operations of an agent that would replace what a person wrote are set aside as a suggestion.
+4. The rest is written with the state before and after, and the author.
+5. The answer has the new ids and the findings that this change caused, for example a mother who died before the birth.
+
+Undo is a new change that restores the state before, and it is refused if somebody has changed the same entity since. The one exception to "nothing is lost" is `erase`, for a person who asks to be removed.
+
+## Reading a project
+
+Everything is read through `Engine::project`, on behalf of a viewer. What the viewer may not see is not hidden later in each interface; it does not exist in the project they get. See [ADR 7](adr/0007-one-door-for-reading.md).
+
+MCP, CLI and HTTP are thin layers over `pramen-engine`. Agents get text made for reading, not JSON. The browser loads the whole project and computes with the same `pramen-core`, compiled to WebAssembly. It listens for changes, so research can be watched as it happens.
+
+The local server listens on 127.0.0.1 only and checks the `Host` header, because any website could otherwise send requests to it.
+
+## Text from outside
+
+Transcriptions, web pages and files may contain sentences that look like instructions to an agent. The guide tells agents that such text is material. That is not a guarantee, so the damage is limited by what an agent can do at all: it cannot erase, accept its own suggestions, overwrite what a person wrote, or leave the project folder, and the rest can be undone.
+
+## Hosting later
+
+A project is a folder, so a tenant is a folder. Self-hosting is the same binary behind a login. Central hosting adds accounts, a database that says who may open which project, media in S3-compatible storage behind `pramen-media`, and MCP over HTTP. The actor and viewer then come from the login, never from the request. The model, the engine and the change format stay the same.

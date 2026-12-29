@@ -1,0 +1,74 @@
+# pramen
+
+An evidence-first genealogy engine for people who research together with AI agents.
+
+*Pramen* is Czech for both a historical source and a spring of water. Every statement in the tree flows from a record, carries its own certainty, and can be traced back.
+
+- **Agents plug into it.** Any agent that speaks MCP, or can run a command, works with the project through the same few operations. pramen never calls a model itself and needs no API key.
+- **Evidence and conclusions are separate.** Records say what was written. Claims say what we conclude from them, including who was whose parent.
+- **Nothing is lost.** Every change has an author and a reason, and can be undone. Searches that found nothing are kept too.
+- **People have the last word.** Agents write freely, but only suggest changes to what a person wrote or corrected.
+- **Local first.** A project is a folder with one SQLite file, its images and automatic backups.
+
+## Quick start
+
+Needs Rust (the version in `rust-toolchain.toml` installs itself) and, for the web UI, [trunk](https://trunkrs.dev) 0.22.
+
+```sh
+scripts/build.sh                      # one binary with the web UI inside: target/release/pramen
+cp target/release/pramen ~/.cargo/bin/
+
+mkdir novak && cd novak
+pramen init --title "Novák family"
+pramen serve                          # the project in a browser, updated while agents work
+```
+
+Give an agent access, from inside the project folder:
+
+```sh
+claude mcp add pramen -- pramen mcp
+```
+
+The same operations work in a shell. Changes are batches that succeed or fail as a whole:
+
+```sh
+pramen apply --reason "Baptism of Karel" - <<'JSON'
+[
+  {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Births, Lhota 1730-1760", "call_number": "12-3"}},
+  {"op": "create", "kind": "record", "ref": "$entry", "data": {"source": "$book", "kind": "birth", "title": "Baptism of Karel Novák", "parts": [{"scan": 41, "region": "0,0.3,1,0.1"}]}},
+  {"op": "create", "kind": "person", "ref": "$karel", "data": {"name": "Karel Novák", "sex": "male"}},
+  {"op": "create", "kind": "place", "ref": "$lhota", "data": {"name": "Lhota", "kind": "village"}},
+  {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "birth", "date": "1740-03-01", "place": "$lhota", "certainty": "certain", "records": ["$entry"]}}
+]
+JSON
+pramen find nowak        # finds Novák: spelling does not matter
+pramen show P1
+pramen brief             # where the research stands
+pramen fetch S1 41 https://images.example.org/12-3/41.jpg   # politely, and none twice
+pramen view R1 -o entry.jpg                                # just the entry, not the page
+pramen add portrait.jpg --title "Karel in 1790"
+```
+
+`pramen --project DIR …` works from anywhere; `pramen help` lists every command.
+
+## Crates
+
+| Crate | Does |
+|---|---|
+| `pramen-core` | Model, dates, names, page-to-scan calibration, changes, checks. No I/O; also runs in the browser. |
+| `pramen-store` | SQLite file, change log, upgrades, backups. The only place with SQL. |
+| `pramen-engine` | Use cases shared by all interfaces. |
+| `pramen-media` | Files and scans on disk, and views of them. |
+| `pramen-archive` | Polite downloads from online archives. |
+| `pramen-mcp` | MCP server for agents. |
+| `pramen-server` | Local web server: JSON API, live events, media, UI. |
+| `pramen-cli` | The `pramen` command. |
+| `pramen-web` | Web UI, compiled to WebAssembly. |
+
+## Status
+
+Early development. The data format may still change; keep a `pramen export` of anything you care about. See the [design](docs/design.md), the [roadmap](docs/roadmap.md) and the [decisions](docs/adr).
+
+## Licence
+
+[Apache-2.0](LICENSE). Parts of `pramen-archive` are ported from an MIT project, see its [NOTICE](crates/pramen-archive/NOTICE).

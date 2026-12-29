@@ -1,0 +1,37 @@
+# Roadmap
+
+A step is done when its test is passed on real research, not when the code exists.
+
+## 1. Foundation
+
+Model, storage with history, suggestions, upgrades and backups; scans and downloads; MCP, CLI and a web app for reading.
+
+**Done when** a project of 50,000 people is comfortable to work with, and an agent can resume research from `brief` alone.
+
+## 2. Website from a template
+
+`pramen site` exports the data and creates an [Astro](https://astro.build) project from a template: one good default, and others that people or agents add. Living people appear only as such until the owner decides otherwise, after a clear warning.
+
+**Done when** a finished family site with tree, map, stories and records is generated from a project alone.
+
+## 3. Editor
+
+Adding and linking people, photographs, stories, suggestions and undo in the browser. A quiet sign of which agent is working and on what. A first start that ends with a question worth researching.
+
+**Done when** somebody who has never seen a terminal can enter their grandparents and review a day of agent work in ten minutes.
+
+## 4. Exchange, reading help, packages
+
+- GEDCOM 5.5.1 and 7, import and export, with a list of what the format cannot hold.
+- A reading queue, so that several agents can work without reading the same page. A second reading that does not see the first. Samples of confirmed words from the same hand.
+- Packages, `.deb` first.
+
+**Done when** a tree survives a round trip through another program with its losses listed.
+
+## 5. Hosting
+
+Accounts, groups and MCP over HTTP; self-hosted first. Connected families after that, with a security review of their own: what comes from others arrives as a suggestion.
+
+## Not planned
+
+Connectors for single archives (agents find the images), models or calls to them, DNA matching.
