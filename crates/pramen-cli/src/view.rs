@@ -2,7 +2,6 @@
 
 use std::{
     fmt::Write as _,
-    ops::RangeInclusive,
     path::{Path, PathBuf},
 };
 
@@ -10,18 +9,18 @@ use anyhow::{Context as _, Result, bail};
 use clap::Args;
 use pramen_core::{Id, Kind, Region};
 use pramen_engine::{Act, Engine};
-use pramen_media::{Image, Media, Scans, View, ViewOptions, sheet, view};
+use pramen_media::{Image, Media, ScanList, Scans, View, ViewOptions, sheet, view};
 
 #[derive(Args)]
 pub struct ViewArgs {
     /// A source with a scan number, a record or a file: `S3 12`, `R7`, `F2`.
     id: Id,
-    /// Several scans come on one sheet: `S3 12-15`. With --region, the same part of each.
-    #[arg(value_parser = crate::parse_scans)]
-    scan: Option<RangeInclusive<u32>>,
-    /// Part of the image, or of the entry, as `x,y,w,h` in fractions of it.
+    /// Several scans come on one sheet: `S3 12-15,18`. With --region, the same part of each.
+    scan: Option<ScanList>,
+    /// Part of the image, or of the entry, as `x,y,w,h` in fractions of it. Given twice for scans, both parts
+    /// of each, such as the names on the left and on the right page.
     #[arg(long)]
-    region: Option<Region>,
+    region: Vec<Region>,
     /// Longer side in pixels, of a sheet as a whole.
     #[arg(long, default_value_t = 1500)]
     max_side: u32,
@@ -49,26 +48,20 @@ impl ViewArgs {
 
 fn save(output: &Path, view: &View, what: &str) -> Result<String> {
     std::fs::write(output, &view.jpeg).with_context(|| output.display().to_string())?;
-    Ok(format!(
-        "{} {what}{}x{} px, region {}\n",
-        output.display(),
-        view.width,
-        view.height,
-        view.region
-    ))
+    Ok(format!("{} {what}{}\n", output.display(), view.caption()))
 }
 
-/// Leafs through a volume: many scans on one sheet.
-fn several(media: &Media, args: &ViewArgs) -> Result<String> {
-    let Some(range) = args.scan.clone() else {
-        bail!("which scans of {}?", args.id);
+/// Leafs through a volume: many scans, or parts of them, on one sheet.
+fn several(media: &Media, args: &ViewArgs, scans: &ScanList) -> Result<String> {
+    let Scans { present, missing } = media.scans_in(args.id, scans)?;
+    let picture = match (present.as_slice(), args.region.as_slice()) {
+        ([], _) => None,
+        ([(_, path)], [] | [_]) => Some(view(path, &args.options(args.region.first().copied()))?),
+        (scans, regions) => Some(sheet(scans, regions, &args.options(None))?),
     };
-    let Scans { present, missing } = media.scans_in(args.id, range)?;
-    let options = args.options(args.region);
-    let mut text = match present.as_slice() {
-        [] => String::new(),
-        [(_, path)] => save(&args.output, &view(path, &options)?, "")?,
-        scans => save(&args.output, &sheet(scans, &options)?, "")?,
+    let mut text = match picture {
+        Some(picture) => save(&args.output, &picture, "")?,
+        None => String::new(),
     };
     if let Some(missing) = missing {
         if present.is_empty() {
@@ -82,12 +75,18 @@ fn several(media: &Media, args: &ViewArgs) -> Result<String> {
 pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
     let media = Media::of_project(engine.dir());
     let project = engine.project()?;
-    let scan = args.scan.as_ref().map(|scans| *scans.start());
+    let scan = args.scan.as_ref().map(ScanList::first);
+    let part = args.region.first().copied();
+    if let (Kind::Source, Some(scans)) = (args.id.kind, &args.scan)
+        && (!scans.is_single() || args.region.len() > 1)
+    {
+        engine.note(Act::Reading, &[args.id], scan);
+        return several(&media, args, scans);
+    }
+    if args.region.len() > 1 {
+        bail!("several regions are for scans of a source");
+    }
     let images = match (args.id.kind, scan) {
-        (Kind::Source, Some(_)) if args.scan.as_ref().is_some_and(|s| s.start() < s.end()) => {
-            engine.note(Act::Reading, &[args.id], scan);
-            return several(&media, args);
-        }
         (Kind::Source, Some(scan)) => vec![media.scan(args.id, scan).map(|path| Image {
             path,
             region: None,
@@ -112,7 +111,7 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
     let mut missing = Vec::new();
     for (n, image) in images.into_iter().enumerate() {
         let picture = image.and_then(|image| {
-            let region = match (image.region, args.region) {
+            let region = match (image.region, part) {
                 (Some(entry), Some(part)) => Some(entry.within(part)),
                 (entry, part) => entry.or(part),
             };

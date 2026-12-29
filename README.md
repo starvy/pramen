@@ -69,6 +69,7 @@ pramen show P1
 pramen brief             # where the research stands
 pramen fetch S1 41 https://images.example.org/12-3/41.jpg   # politely, and none twice
 pramen view S1 40-55 -o pages.jpg                         # leaf through a volume on one sheet
+pramen view S1 40-43,47 --region 0.1,0,0.25,1 --region 0.58,0,0.25,1 -o names.jpg   # names, left and right
 pramen view R1 -o entry.jpg                                # just the entry, not the page
 pramen add portrait.jpg --title "Karel in 1790"
 pramen import tree.ged --dry-run                           # what another program knows, and what would not fit

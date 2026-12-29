@@ -10,7 +10,7 @@ mod view;
 
 use std::{io, path::PathBuf};
 
-pub use library::{Image, Media, Scans, Stored, extension_of};
+pub use library::{Image, Media, ScanList, Scans, Stored, extension_of};
 pub use sheet::{MAX_PAGES, sheet};
 pub use view::{View, ViewOptions, redrawn, view};
 
@@ -39,8 +39,10 @@ pub enum MediaError {
         source_id: pramen_core::Id,
         scans: Vec<u32>,
     },
-    #[error("a sheet shows 2 to {MAX_PAGES} scans, not {0}")]
+    #[error("a sheet has room for 2 to {MAX_PAGES} scans or parts of them, not {0}")]
     SheetSize(usize),
+    #[error("`{0}` names no scans; write them like `40-43,47`")]
+    ScanList(String),
     #[error("{0} has no image; look for its page in the source")]
     NoImage(pramen_core::Id),
     #[error("{} has no ending such as .jpg or .pdf, so its type is unknown", .0.display())]

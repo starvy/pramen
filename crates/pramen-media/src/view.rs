@@ -11,7 +11,7 @@ use crate::{MediaError, grid};
 
 pub const JPEG_QUALITY: u8 = 85;
 /// More enlargement adds pixels, not information.
-const MAX_UPSCALE: f64 = 2.0;
+pub const MAX_UPSCALE: u32 = 2;
 /// Generous for a scan of a register, far too small for a decompression bomb.
 const MAX_SIDE_PIXELS: u32 = 30_000;
 const MAX_MEMORY: u64 = 768 * 1024 * 1024;
@@ -45,8 +45,21 @@ pub struct View {
     pub jpeg: Vec<u8>,
     pub width: u32,
     pub height: u32,
-    /// The part of the page it shows.
-    pub region: Region,
+    /// The parts of the page it shows.
+    pub regions: Vec<Region>,
+}
+
+impl View {
+    /// Its size and what it shows, for whoever chooses the next one.
+    pub fn caption(&self) -> String {
+        let regions: Vec<String> = self.regions.iter().map(ToString::to_string).collect();
+        format!(
+            "{}x{} px, region {}",
+            self.width,
+            self.height,
+            regions.join(" and ")
+        )
+    }
 }
 
 /// Renders a scan, or a part of it, as JPEG.
@@ -57,7 +70,7 @@ pub fn view(path: &Path, options: &ViewOptions) -> Result<View, MediaError> {
         jpeg: encode(&picture, JPEG_QUALITY)?,
         width: picture.width(),
         height: picture.height(),
-        region,
+        regions: vec![region],
     })
 }
 
@@ -132,7 +145,7 @@ pub fn open(path: &Path) -> Result<DynamicImage, MediaError> {
 
 fn scale(picture: DynamicImage, max_side: u32) -> DynamicImage {
     let longer = picture.width().max(picture.height());
-    let factor = (f64::from(max_side) / f64::from(longer)).min(MAX_UPSCALE);
+    let factor = (f64::from(max_side) / f64::from(longer)).min(f64::from(MAX_UPSCALE));
     if (factor - 1.0).abs() < 0.01 {
         return picture;
     }

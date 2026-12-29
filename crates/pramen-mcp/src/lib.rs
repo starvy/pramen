@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
-use pramen_core::{Actor, ActorKind, Id, Kind, Op};
+use pramen_core::{Actor, ActorKind, Id, Kind, Op, Region};
 use pramen_engine::{Act, Engine, EngineError, Session, guide};
-use pramen_media::{Image, Media, MediaError, Scans, View, ViewOptions, sheet, view};
+use pramen_media::{Image, Media, MediaError, ScanList, Scans, View, ViewOptions, sheet, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
     handler::server::wrapper::Parameters,
@@ -104,18 +104,19 @@ pub struct LocateArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ViewArgs {
-    /// Source id whose scan to show, such as S3; needs `scan`.
+    /// Source id whose scan to show, such as S3; needs `scan` or `scans`.
     #[serde(default)]
     source: Option<String>,
     #[serde(default)]
     scan: Option<u32>,
-    /// Last of several scans that start with `scan`, for one sheet of up to 40, each with its number.
+    /// Several scans such as `40-43,47` on one sheet, each with its number, instead of `scan`.
     #[serde(default)]
-    to: Option<u32>,
+    scans: Option<String>,
     /// Record id whose entry to show, instead of `source` and `scan`.
     #[serde(default)]
     record: Option<String>,
     /// Part of the page, or of the entry, as `x,y,w,h` in fractions of it, such as `0,0.5,1,0.25`.
+    /// Of scans also several, with spaces between: `0.1,0,0.25,1 0.58,0,0.25,1`.
     #[serde(default)]
     region: Option<String>,
     /// Longest side in pixels, default 1500. Smaller is cheaper.
@@ -199,10 +200,7 @@ fn parse<T: std::str::FromStr<Err: std::fmt::Display>>(text: &str) -> Answer<T> 
 }
 
 fn picture_of(view: &View, what: &str) -> [ContentBlock; 2] {
-    let caption = format!(
-        "{what}{}x{} px, region {}",
-        view.width, view.height, view.region
-    );
+    let caption = format!("{what}{}", view.caption());
     let image = BASE64_STANDARD.encode(&view.jpeg);
     [
         ContentBlock::text(caption),
@@ -210,12 +208,16 @@ fn picture_of(view: &View, what: &str) -> [ContentBlock; 2] {
     ]
 }
 
-/// Many scans on one sheet, and a word about those that are not here.
-fn several(Scans { present, missing }: &Scans, options: &ViewOptions) -> Answer<CallToolResult> {
+/// Many scans, or parts of them, on one sheet, and a word about those that are not here.
+fn several(
+    Scans { present, missing }: &Scans,
+    regions: &[Region],
+    options: &ViewOptions,
+) -> Answer<CallToolResult> {
     let view = match (present.as_slice(), missing) {
         ([], Some(missing)) => return Err(missing.to_string()),
-        ([(_, path)], _) => view(path, options),
-        (scans, _) => sheet(scans, options),
+        ([(_, path)], _) if regions.len() < 2 => view(path, options),
+        (scans, _) => sheet(scans, regions, options),
     };
     let mut content = picture_of(&view.map_err(|e| e.to_string())?, "").to_vec();
     content.extend(missing.as_ref().map(|m| ContentBlock::text(m.to_string())));
@@ -338,7 +340,7 @@ impl PramenServer {
     }
 
     #[tool(
-        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`. To leaf through a volume, look at several scans on one sheet with `to`; a `region` then shows the same part of each, such as where the names stand.",
+        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`. To leaf through a volume, look at several `scans` on one sheet; a `region` then shows the same part of each, such as where the names stand, and two regions the left and the right page.",
         annotations(read_only_hint = true)
     )]
     async fn view(
@@ -346,8 +348,18 @@ impl PramenServer {
         Parameters(args): Parameters<ViewArgs>,
         context: RequestContext<RoleServer>,
     ) -> Answer<CallToolResult> {
+        let regions = args.region.as_deref().unwrap_or_default();
+        let regions: Vec<Region> = regions
+            .split_whitespace()
+            .map(parse)
+            .collect::<Answer<_>>()?;
+        let scans = match (&args.scans, args.scan) {
+            (Some(_), Some(_)) => return Err("give either `scan` or `scans`".to_owned()),
+            (Some(scans), None) => Some(parse::<ScanList>(scans)?),
+            (None, scan) => scan.map(ScanList::from),
+        };
         let mut options = ViewOptions {
-            region: args.region.as_deref().map(parse).transpose()?,
+            region: regions.first().copied(),
             enhance: args.enhance,
             grid: args.grid,
             ..ViewOptions::default()
@@ -365,7 +377,10 @@ impl PramenServer {
                 let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
                 engine.act_as(session);
                 let media = Media::of_project(engine.dir());
-                match (&args.record, &args.source, args.scan) {
+                match (&args.record, &args.source, &scans) {
+                    (Some(_), None, None) if regions.len() > 1 => {
+                        return Err("several regions are for scans of a source".to_owned());
+                    }
                     (Some(record), None, None) => {
                         let record = parse(record)?;
                         let project = engine.project().map_err(|e| e.to_string())?;
@@ -373,8 +388,8 @@ impl PramenServer {
                         engine.note(Act::Reading, &[record], None);
                         images
                     }
-                    (None, Some(source), Some(scan)) => {
-                        let source = parse(source)?;
+                    (None, Some(source), Some(scans)) => {
+                        let (source, scan) = (parse(source)?, scans.first());
                         let project = engine.project().map_err(|e| e.to_string())?;
                         project
                             .source(source)
@@ -384,10 +399,10 @@ impl PramenServer {
                             })
                             .map_err(error)?;
                         engine.note(Act::Reading, &[source], Some(scan));
-                        if let Some(to) = args.to.filter(|to| *to != scan) {
-                            let scans = media.scans_in(source, scan..=to).map_err(error)?;
+                        if !scans.is_single() || regions.len() > 1 {
+                            let scans = media.scans_in(source, scans).map_err(error)?;
                             drop(engine);
-                            return several(&scans, &options);
+                            return several(&scans, &regions, &options);
                         }
                         vec![media.scan(source, scan).map(|path| Image {
                             path,
@@ -395,7 +410,11 @@ impl PramenServer {
                             scan: Some((source, scan)),
                         })]
                     }
-                    _ => return Err("give either `record`, or `source` and `scan`".to_owned()),
+                    _ => {
+                        return Err(
+                            "give either `record`, or `source` with `scan` or `scans`".to_owned()
+                        );
+                    }
                 }
             };
             let mut content = Vec::new();

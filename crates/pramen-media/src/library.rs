@@ -1,15 +1,62 @@
 use std::{
+    collections::BTreeSet,
     fmt::{self, Write as _},
     fs,
     io::{self, Read as _, Write as _},
-    ops::RangeInclusive,
     path::{Path, PathBuf},
+    str::FromStr,
 };
 
 use pramen_core::{Id, Kind, Project, Region, model::File};
 use sha2::{Digest as _, Sha256};
 
 use crate::{MediaError, sheet::MAX_PAGES};
+
+/// Numbers of scans, written like `40-43,47`; never none, and at most as many as fit on a
+/// [`sheet`](crate::sheet).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanList(BTreeSet<u32>);
+
+impl ScanList {
+    pub fn first(&self) -> u32 {
+        self.0.first().copied().unwrap_or_default()
+    }
+
+    pub fn is_single(&self) -> bool {
+        self.0.len() == 1
+    }
+}
+
+impl From<u32> for ScanList {
+    fn from(scan: u32) -> Self {
+        Self(BTreeSet::from([scan]))
+    }
+}
+
+impl FromStr for ScanList {
+    type Err = MediaError;
+
+    fn from_str(text: &str) -> Result<Self, MediaError> {
+        let mut scans = BTreeSet::new();
+        for part in text.split(',') {
+            let (first, last) = part.split_once('-').unwrap_or((part, part));
+            let range = match (first.trim().parse::<u32>(), last.trim().parse::<u32>()) {
+                (Ok(first), Ok(last)) if first <= last => first..=last,
+                _ => return Err(MediaError::ScanList(text.to_owned())),
+            };
+            // Before counting them one by one, because a slip may ask for billions.
+            let asked = (range.end() - range.start()) as usize;
+            if asked >= MAX_PAGES {
+                return Err(MediaError::SheetSize(asked.saturating_add(1)));
+            }
+            scans.extend(range);
+        }
+        if scans.len() > MAX_PAGES {
+            return Err(MediaError::SheetSize(scans.len()));
+        }
+        Ok(Self(scans))
+    }
+}
 
 /// Some scans of a source, by their numbers.
 #[derive(Debug)]
@@ -134,16 +181,14 @@ impl Media {
             })
     }
 
-    /// The scans of a range, at most as many as fit on a [`sheet`](crate::sheet).
-    pub fn scans_in(&self, source: Id, range: RangeInclusive<u32>) -> Result<Scans, MediaError> {
-        if range.end().saturating_sub(*range.start()) as usize >= MAX_PAGES {
-            let asked = range.end() - range.start();
-            return Err(MediaError::SheetSize((asked as usize).saturating_add(1)));
-        }
+    /// The scans of a list, and which of them are not on disk.
+    pub fn scans_in(&self, source: Id, list: &ScanList) -> Result<Scans, MediaError> {
         let mut present = self.scans_present(source)?;
-        present.retain(|(n, _)| range.contains(n));
-        let missing = range.filter(|n| !present.iter().any(|(m, _)| m == n));
-        let missing: Vec<u32> = missing.collect();
+        present.retain(|(n, _)| list.0.contains(n));
+        let missing = list.0.iter().copied();
+        let missing: Vec<u32> = missing
+            .filter(|n| !present.iter().any(|(m, _)| m == n))
+            .collect();
         let missing = (!missing.is_empty()).then_some(MediaError::NoScans {
             source_id: source,
             scans: missing,
@@ -303,6 +348,31 @@ mod tests {
         assert!(media.scan(source, 200).unwrap().ends_with("0200.png"));
         assert!(media.scan(source, 13).is_err());
         assert!(media.scans(Id::new(Kind::Person, 1)).is_err());
+
+        let some = media.scans_in(source, &"12-13, 200".parse().unwrap());
+        let some = some.unwrap();
+        assert_eq!(some.present.len(), 2);
+        assert!(some.missing.unwrap().to_string().starts_with("scans 13 of"));
+    }
+
+    #[test]
+    fn a_list_of_scans_is_short_and_in_order() {
+        let list: ScanList = "47,40-42,41".parse().unwrap();
+        assert_eq!(list.0, BTreeSet::from([40, 41, 42, 47]));
+        assert!(list.first() == 40 && !list.is_single());
+        assert!("7".parse::<ScanList>().unwrap().is_single());
+        for wrong in ["", "4-", "9-3", "1,,2", "x"] {
+            assert!(matches!(
+                wrong.parse::<ScanList>(),
+                Err(MediaError::ScanList(_))
+            ));
+        }
+        for long in ["0-4294967295", "1-30,41-60"] {
+            assert!(matches!(
+                long.parse::<ScanList>(),
+                Err(MediaError::SheetSize(_))
+            ));
+        }
     }
 
     #[test]
