@@ -5,6 +5,7 @@ members = ["crates/*"]
 default-members = [
     "crates/pramen-core",
     "crates/pramen-store",
+    "crates/pramen-engine",
 ]
 
 [workspace.package]

@@ -224,6 +224,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pramen-engine"
+version = "0.1.0"
+dependencies = [
+ "pramen-core",
+ "pramen-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "pramen-store"
 version = "0.1.0"
 dependencies = [
