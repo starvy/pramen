@@ -85,3 +85,20 @@ Transcriptions, web pages and files may contain sentences that look like instruc
 ## Hosting later
 
 A project is a folder, so a tenant is a folder. Self-hosting is the same binary behind a login. Central hosting adds accounts, a database that says who may open which project, and media in S3-compatible storage behind `pramen-media`. The actor and viewer then come from the login, never from the request. The model, the engine and the change format stay the same.
+
+## Crates
+
+| Crate | Does |
+|---|---|
+| `pramen-core` | Model, dates, names, page-to-scan calibration, changes, checks. No I/O; also runs in the browser. |
+| `pramen-store` | SQLite file, change log, upgrades, backups. The only place with SQL. |
+| `pramen-engine` | Use cases shared by all interfaces. |
+| `pramen-media` | Files and scans on disk, and views of them. |
+| `pramen-archive` | Polite downloads from online archives. |
+| `pramen-map` | The land under the places: hills, rivers and towns, downloaded once. |
+| `pramen-gedcom` | GEDCOM 5.5.1 and 7.0, in and out, with a list of [what does not fit](gedcom.md). |
+| `pramen-mcp` | MCP server for agents. |
+| `pramen-server` | Local web server: HTTP API, MCP over HTTP, media, UI. |
+| `pramen-site` | Static website: data for the public, pictures, and the [template](../crates/pramen-site/templates/default/README.md). |
+| `pramen-cli` | The `pramen` command. |
+| `pramen-web` | Web UI, compiled to WebAssembly. |

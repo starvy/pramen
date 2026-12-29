@@ -1,0 +1,22 @@
+name: Something is wrong or confusing
+description: A bug, a misreading, or a place where you or your agent got stuck
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out real names, records and scans of your family. The Nováks of Lhota are happy to stand in.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can we see it too?
+      description: Commands, or what you clicked. If an agent was working, what you had asked it.
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      placeholder: "pramen 0.1.0, Ubuntu 24.04, Claude Code"

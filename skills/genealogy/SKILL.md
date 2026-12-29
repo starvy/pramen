@@ -7,7 +7,7 @@ description: Research, record and publish a family tree with pramen. Use for gen
 
 pramen keeps what records say apart from what is concluded from them, and remembers where somebody already looked. Keep research there rather than in notes of your own: it is still there when your context is not.
 
-1. `pramen --version`. If it is missing, ask the user to install it from https://github.com/starvy/pramen/releases (Linux); do not install it unasked.
+1. `pramen --version`. If it is missing, ask the user to install it as https://github.com/starvy/pramen#install says (Linux only so far); do not install it unasked.
 2. Find the project: a folder with `pramen.db`. If there is none, ask where it should be, then `pramen init --title "Novák family"` there. A tree from another program comes in with `pramen import tree.ged --dry-run` first.
 3. `pramen guide` once: the rules of research and the format of changes. Follow it.
 4. `pramen brief` at the start of every session: where lines end, open questions, what changed.

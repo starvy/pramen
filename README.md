@@ -1,137 +1,97 @@
+<div align="center">
+
+<img src="docs/logo.svg" alt="" width="88" />
+
 # pramen
 
-An evidence-first genealogy engine for people who research together with AI agents.
+**The family tree your AI agent can research, and you can trust.**
 
-*Pramen* is Czech for both a historical source and a spring of water. Every statement in the tree flows from a record, carries its own certainty, and can be traced back.
+[Install](#install) · [Quick start](#quick-start) · [Guide](docs/guide.md) · [Design](docs/design.md) · [Roadmap](docs/roadmap.md)
 
-- **Agents plug into it.** Any agent that speaks MCP, or can run a command, works with the project through the same few operations. pramen never calls a model itself and needs no API key.
-- **Evidence and conclusions are separate.** Records say what was written. Claims say what we conclude from them, including who was whose parent.
-- **Nothing is lost.** Every change has an author and a reason, and can be undone. Searches that found nothing are kept too.
-- **People have the last word.** Agents write freely, but only suggest changes to what a person wrote or corrected.
-- **Local first.** A project is a folder with one SQLite file, its images and automatic backups.
+[![CI](https://github.com/starvy/pramen/actions/workflows/ci.yml/badge.svg)](https://github.com/starvy/pramen/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/starvy/pramen?label=release&color=2a5f8f)](https://github.com/starvy/pramen/releases)
+[![Licence](https://img.shields.io/badge/licence-Apache--2.0-8c3a68)](LICENSE)
 
-![The ancestors of an invented family in the browser, with one person and the record of his baptism open beside the tree](docs/tree.png)
+<a href="https://github.com/starvy/pramen/releases/latest"><img src="docs/demo.webp" alt="An invented family in pramen: the tree with portraits, a person with the record of a baptism, the map as one branch crosses the ocean, and an agent adding two ancestors while you watch" width="900" /></a>
 
-![The same family on the map in 1935, after one branch crossed the ocean](docs/map.jpg)
+</div>
 
-To look around in this family yourself: `python3 examples/novak/make.py /tmp/novak`, then `pramen -C /tmp/novak serve`. It needs Pillow, draws its own old registers, and nobody in it ever lived. `pramen -C /tmp/novak map` adds the land to its map.
+Ask an agent about your great-grandfather and you get a story. Ask where it comes from, and it is gone with the context window. pramen gives the agent a place to work: what each record says, what follows from it and how surely, and where somebody already looked in vain. You watch the tree grow in your browser, and can check or take back every step.
+
+*Pramen* is Czech for both a historical source and a spring of water.
+
+- **Every fact leads to its record.** Down to the lines on the scan, with the transcription beside them.
+- **Doubt is visible.** Certain, probable, possible, refuted, each with the reasoning. Same name is not same person.
+- **Nothing is searched twice.** Failed searches are kept too, so the next agent starts where the last one stopped.
+- **Many agents at once.** They reserve questions and pages, and the history says who did what and why.
+- **You have the last word.** Agents only suggest changes to what a person wrote. Anything can be undone.
+- **Yours.** One folder on your computer. No account, no cloud, no API key: pramen never calls a model, your agent uses it.
 
 ## Install
 
-On Debian 12, Ubuntu 22.04 and newer, download the `.deb` from the [releases](https://github.com/starvy/pramen/releases):
-
 ```sh
-sudo apt install ./pramen_*_amd64.deb
+curl -fsSL https://raw.githubusercontent.com/starvy/pramen/main/install.sh | sh
 ```
 
-On other Linuxes with glibc 2.35 or newer, unpack the archive, for example into your home:
-
-```sh
-tar -xzf pramen-*-x86_64-linux.tar.gz -C ~/.local --strip-components=1
-```
-
-pramen never contacts a server by itself, so it does not tell you about new versions. `pramen --version` says which one you have; watch the releases on GitHub to hear of the next. Installing it over the old one is enough: project files are upgraded when they are opened, after a backup.
-
-From source, it needs Rust (the version in `rust-toolchain.toml` installs itself) and, for the web UI, [trunk](https://trunkrs.dev) 0.22:
-
-```sh
-scripts/build.sh                      # one binary with the web UI inside: target/release/pramen
-```
+For Linux on x86-64 and ARM, into `~/.local`, after checking the checksum. Or take the `.deb` from the [releases](https://github.com/starvy/pramen/releases) (Debian 12, Ubuntu 22.04 and newer), or [build it](docs/guide.md#from-source). macOS is next on the [roadmap](docs/roadmap.md).
 
 ## Quick start
 
-```sh
-mkdir novak && cd novak
-pramen init --title "Novák family"
-pramen serve                          # prints a link that opens the project in your browser
-```
-
-Give an agent access, from inside the project folder:
-
-```sh
-claude mcp add pramen -- pramen mcp
-```
-
-In Claude Code, a plugin adds a skill that knows when to use pramen and how to start a project. Install pramen first, the plugin does not bring it along:
+**With Claude Code**, add the plugin and tell it what you know:
 
 ```
 /plugin install pramen --marketplace starvy/pramen
+> My grandfather Josef was born about 1920 in Kunov, his father was a miller. Start my family tree here.
 ```
 
-Several agents can research side by side, under one that hands out the work or each on its own. They reserve a question or some scans so that nobody does the same twice, every change says which of them made it, and nobody overwrites what another changed in the meantime if they send its revision along. The instructions they get from pramen say how.
-
-Programs use the HTTP API of `pramen serve`, described by `/api/v1/openapi.json`, and agents without a shell the same server's `/mcp`. Both need a token:
+**With Codex, Cursor, Gemini CLI, OpenCode and others**, add the same skill in the folder of your research and ask the same:
 
 ```sh
-pramen token add "My script" --scope suggest   # or read, write
+npx skills add starvy/pramen
 ```
 
-The same operations work in a shell. Changes are batches that succeed or fail as a whole:
+**With anything that speaks MCP**, the server is `pramen mcp`, started in the folder of a project (`pramen init --title "Novák family"` makes one).
+
+**Watch and edit** in your browser:
 
 ```sh
-pramen apply --reason "Baptism of Karel" - <<'JSON'
-[
-  {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Births, Lhota 1730-1760", "call_number": "12-3"}},
-  {"op": "create", "kind": "record", "ref": "$entry", "data": {"source": "$book", "kind": "birth", "title": "Baptism of Karel Novák", "parts": [{"scan": 41, "region": "0,0.3,1,0.1"}]}},
-  {"op": "create", "kind": "person", "ref": "$karel", "data": {"name": "Karel Novák", "sex": "male"}},
-  {"op": "create", "kind": "place", "ref": "$lhota", "data": {"name": "Lhota", "kind": "village"}},
-  {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "birth", "date": "1740-03-01", "place": "$lhota", "certainty": "certain", "records": ["$entry"]}}
-]
-JSON
-pramen find nowak        # finds Novák: spelling does not matter
-pramen show P1
-pramen brief             # where the research stands
-pramen fetch S1 41 https://images.example.org/12-3/41.jpg   # politely, and none twice
-pramen view S1 40-55 -o pages.jpg                         # leaf through a volume on one sheet
-pramen view S1 40-43,47 --region 0.1,0,0.25,1 --region 0.58,0,0.25,1 -o names.jpg   # names, left and right
-pramen view R1 -o entry.jpg                                # just the entry, not the page
-pramen add portrait.jpg --title "Karel in 1790"
-pramen import tree.ged --dry-run                           # what another program knows, and what would not fit
-pramen export --gedcom tree.gdz                            # for other programs, without the living
+pramen serve
 ```
 
-Take something back:
+You already have a tree? `pramen import tree.ged` takes GEDCOM from Gramps, Ancestry, MyHeritage and others, and says what does not fit.
+
+<details>
+<summary>Try it with a family that never lived</summary>
 
 ```sh
-pramen history                        # who changed what, and why
-pramen undo 12                        # one change set; later ones stay
-pramen restore                        # copies of the last days, to go back to as a whole
+git clone https://github.com/starvy/pramen && cd pramen
+python3 examples/novak/make.py /tmp/novak     # needs Pillow; draws its own old registers and portraits
+pramen -C /tmp/novak map                      # hills, rivers and towns for the map, once
+pramen -C /tmp/novak serve
 ```
 
-Publish the result as a website that names nobody who may be alive:
+</details>
 
-```sh
-pramen site new ../novak-web          # says first whom and what it leaves out; needs Node to build
-pramen site update ../novak-web       # new data and pictures, your changes to the design stay
-```
+## What is in it
 
-`pramen --project DIR …` works from anywhere; `pramen help` lists every command.
-
-## Languages
-
-The browser app speaks English and Czech and starts in the language of the browser. For any other language, run `pramen language de`: it puts one file with all texts into the folder `languages` of the project. You or an agent translate it, and the app offers it in its menu. What is not translated yet stays English. The website has its texts in its [template](crates/pramen-site/templates/default/README.md).
-
-## Crates
-
-| Crate | Does |
+| | |
 |---|---|
-| `pramen-core` | Model, dates, names, page-to-scan calibration, changes, checks. No I/O; also runs in the browser. |
-| `pramen-store` | SQLite file, change log, upgrades, backups. The only place with SQL. |
-| `pramen-engine` | Use cases shared by all interfaces. |
-| `pramen-media` | Files and scans on disk, and views of them. |
-| `pramen-archive` | Polite downloads from online archives. |
-| `pramen-map` | The land under the places: hills, rivers and towns, downloaded once. |
-| `pramen-gedcom` | GEDCOM 5.5.1 and 7.0, in and out, with a list of [what does not fit](docs/gedcom.md). |
-| `pramen-mcp` | MCP server for agents. |
-| `pramen-server` | Local web server: HTTP API, MCP over HTTP, media, UI. |
-| `pramen-site` | Static website: data for the public, pictures, and the [template](crates/pramen-site/templates/default/README.md). |
-| `pramen-cli` | The `pramen` command. |
-| `pramen-web` | Web UI, compiled to WebAssembly. |
+| **Tree, map, stories, gallery** | In the browser, in English and Czech, and in [any language](docs/guide.md#languages) you or an agent translate one file into. |
+| **Old handwriting** | Many pages on one sheet, single entries enlarged, similar words from the same book, and second readings that do not know the first. |
+| **Archives** | Polite downloads, page numbers turned into scans, letters to archives and their answers. |
+| **Website** | `pramen site` makes a static site of the family. It names nobody who may be alive, and tells you what to check first. |
+| **Exchange** | GEDCOM 5.5.1 and 7.0 in and out, an HTTP API, everything as JSON. |
+
+![The family on the map in 1935, after one branch crossed the ocean](docs/map.jpg)
+
+## For AI agents
+
+If somebody asks you to research a family, read [`skills/genealogy/SKILL.md`](skills/genealogy/SKILL.md) and then run `pramen guide`. If you work on this repository, read [`AGENTS.md`](AGENTS.md).
 
 ## Status
 
-Young, but in use. Projects of every released version stay readable, commands and the HTTP API may still change before 1.0. It runs on Linux and on one computer; hosting for a whole family comes later. See the [design](docs/design.md), the [roadmap](docs/roadmap.md), the [decisions](docs/adr) and the [changes](CHANGELOG.md). To help, read [CONTRIBUTING.md](CONTRIBUTING.md); for security problems, [SECURITY.md](SECURITY.md).
+Young. Projects of every released version stay readable; commands and the HTTP API may still change before 1.0. It runs on one computer; [hosting for a whole family](docs/roadmap.md) comes later. Everything shown here is an invented family.
 
-## Licence
+Help is welcome, above all from people who research their own family with it: [what was confusing](https://github.com/starvy/pramen/issues) is worth as much as code. See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for problems with privacy or security.
 
 [Apache-2.0](LICENSE). Parts of `pramen-archive` are ported from an MIT project, see its [NOTICE](crates/pramen-archive/NOTICE).

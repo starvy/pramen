@@ -36,7 +36,15 @@ Adding and linking people, photographs, stories, suggestions and undo in the bro
 
 **State:** done with an invented family and Gramps 6.0; released as 0.1.0.
 
-## 5. Hosting
+## 5. More computers
+
+macOS first, then Windows: builds, packages and an installer for each. Listed where agents look for tools, such as the MCP registry.
+
+**Done when** somebody on a Mac gets from the README to their first tree in five minutes.
+
+**State:** not begun. The code has little that is special to Linux.
+
+## 6. Hosting
 
 Accounts and groups; self-hosted first. Connected families after that, with a security review of their own: what comes from others arrives as a suggestion.
 
