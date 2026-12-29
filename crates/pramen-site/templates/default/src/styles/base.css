@@ -191,6 +191,16 @@ figcaption .rights { display: block; }
 .source li + li { border-top: 1px solid var(--faint); }
 .source li:first-child { padding-top: 0.1rem; }
 .source li.shown { padding: 0.9rem 0; }
+.gallery .parts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.75rem; }
+.gallery .parts a { padding: 0.45rem 0.9rem; background: var(--card); border: 1px solid var(--edge); border-radius: 0.4rem; text-decoration: none; }
+.gallery .parts a:hover { border-color: var(--ink); }
+.gallery .parts small { color: var(--soft); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 2rem 1.75rem; margin-top: 1.25rem; }
+.cards a { display: block; }
+.cards img { display: block; width: 100%; height: 9rem; margin-bottom: 0.55rem; object-fit: cover; object-position: left top; border-radius: 3px; box-shadow: 0 1px 2px rgb(60 45 20 / 0.18), 0 4px 14px rgb(60 45 20 / 0.1); }
+.cards.photos { align-items: end; }
+.cards.photos img { width: auto; max-width: 100%; height: auto; max-height: 17rem; }
+.cards .soft { font-size: var(--small); }
 .source .cutting { flex: 1 1 100%; margin-bottom: 0.35rem; }
 .source .cutting img { max-height: 7rem; box-shadow: none; }
 

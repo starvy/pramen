@@ -1,12 +1,14 @@
 ---
 import Text from '../../components/Text.astro';
-import { collator, link, media, pick, records, sources } from '../../data.ts';
+import { collator, link, media, pick, questions, records, sources, stories } from '../../data.ts';
 import { long } from '../../dates.ts';
 import { t } from '../../i18n/index.ts';
 import Page from '../../layouts/Page.astro';
 
 const rank = { original: 0, secondary: 1, oral: 2 };
-const sorted = [...sources.values()].filter((s) => s.records).sort((a, b) => rank[a.quality] - rank[b.quality] || collator.compare(a.title, b.title));
+/** What a text rests on although no record comes from it, such as a book about the region. */
+const cited = new Set([...stories.values(), ...questions.values()].flatMap((x) => JSON.stringify(x).match(/\bS\d+\b/g) ?? []));
+const sorted = [...sources.values()].filter((s) => s.records || cited.has(s.id)).sort((a, b) => Number(!a.records) - Number(!b.records) || rank[a.quality] - rank[b.quality] || collator.compare(a.title, b.title));
 ---
 <Page title={t.records} section="records">
   <div class="page">
@@ -20,7 +22,7 @@ const sorted = [...sources.values()].filter((s) => s.records).sort((a, b) => ran
           {s.url && <p><a href={s.url} rel="noopener">{t.openArchive}</a></p>}
           {s.note && <Text text={s.note} class="reasoning" />}
         </header>
-        <ul>
+        {s.records && <ul>
           {pick(records, s.records).map((r) => (
             <li class:list={{ shown: r.images }}>
               {r.images && <a class="cutting" href={link(r.id)} tabindex="-1" aria-hidden="true"><img src={media((r.images[0].small ?? r.images[0]).src)} alt="" loading="lazy" decoding="async" /></a>}
@@ -28,7 +30,7 @@ const sorted = [...sources.values()].filter((s) => s.records).sort((a, b) => ran
               <span class="soft">{[r.date ? long(r.date) : '', r.page].filter(Boolean).join(', ')}</span>
             </li>
           ))}
-        </ul>
+        </ul>}
       </section>
     ))}
   </div>

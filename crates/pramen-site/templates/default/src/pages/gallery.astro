@@ -1,0 +1,44 @@
+---
+import { collator, link, media, photos, records } from '../data.ts';
+import { long, order } from '../dates.ts';
+import { t } from '../i18n/index.ts';
+import Page from '../layouts/Page.astro';
+import type { SourceRecord } from '../types.ts';
+
+/** What has a picture: photographs, then the entries of records by what they are about, oldest first. */
+const part = (kind: SourceRecord['kind']) => (kind === 'birth' || kind === 'marriage' || kind === 'death' || kind === 'photo' ? kind : 'other');
+const items = [
+  ...[...photos.values()].map((p) => ({ part: 'photo' as const, title: p.title, date: p.date, image: p, href: media(p.src) })),
+  ...[...records.values()].flatMap((r) => (r.images ? [{ part: part(r.kind), title: r.title, date: r.date, image: r.images[0], href: link(r.id)! }] : [])),
+].sort((a, b) => Number(!a.date) - Number(!b.date) || order(a.date) - order(b.date) || collator.compare(a.title, b.title));
+const parts = (['photo', 'birth', 'marriage', 'death', 'other'] as const)
+  .map((name) => ({ name, items: items.filter((i) => i.part === name) }))
+  .filter((p) => p.items.length);
+---
+<Page title={t.gallery} section="gallery">
+  <div class="page gallery">
+    <h1>{t.gallery}</h1>
+    <p class="lead">{t.galleryLead}</p>
+    {parts.length > 1 && (
+      <nav class="parts" aria-label={t.gallery}>
+        {parts.map((p) => <a href={`#${p.name}`}>{t.galleryPart[p.name]} <small>{p.items.length}</small></a>)}
+      </nav>
+    )}
+    {parts.map((p) => (
+      <section id={p.name}>
+        <h2>{t.galleryPart[p.name]}</h2>
+        <ul class:list={['cards', { photos: p.name === 'photo' }]}>
+          {p.items.map(({ title, date, image, href }) => (
+            <li>
+              <a href={href}>
+                <img src={media((image.small ?? image).src)} alt="" loading="lazy" decoding="async" width={(image.small ?? image).width} height={(image.small ?? image).height} />
+                <span>{title}</span>
+              </a>
+              {date && <span class="soft">{long(date)}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Page>

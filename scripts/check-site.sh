@@ -23,7 +23,7 @@ cd "$folder/site"
 npm ci --no-audit --no-fund
 npm run check
 npm run build
-for page in index tree/index people/p2/index records/r1/index stories/t1/index places/g1/index research/index; do
+for page in index tree/index people/p2/index records/r1/index stories/t1/index gallery/index places/g1/index research/index; do
     test -s "dist/$page.html" || { echo "dist/$page.html was not built" >&2; exit 1; }
 done
 test -s dist/media/f1.jpg || { echo 'the picture was not exported' >&2; exit 1; }
