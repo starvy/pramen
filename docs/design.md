@@ -58,6 +58,8 @@ Undo is a new change that restores the state before, and it is refused if somebo
 
 Everything is read through `Engine::project`, on behalf of a viewer. What the viewer may not see is not hidden later in each interface; it does not exist in the project they get. See [ADR 7](adr/0007-one-door-for-reading.md).
 
+The public is such a viewer: `pramen site` writes a website of a project, and whoever may be alive is not in it. See [ADR 9](adr/0009-what-the-public-sees.md).
+
 MCP, CLI and HTTP are thin layers over `pramen-engine`. Agents get text made for reading, not JSON. The browser loads the whole project and computes with the same `pramen-core`, compiled to WebAssembly. It listens for changes, so research can be watched as it happens.
 
 The local server listens on 127.0.0.1 only and checks the `Host` header, because any website could otherwise send requests to it. Writes also need a header and an origin that no other website can have. Whoever writes through it is the owner: a person at the browser.

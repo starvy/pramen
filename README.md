@@ -49,6 +49,13 @@ pramen view R1 -o entry.jpg                                # just the entry, not
 pramen add portrait.jpg --title "Karel in 1790"
 ```
 
+Publish the result as a website that names nobody who may be alive:
+
+```sh
+pramen site new ../novak-web          # says first whom and what it leaves out; needs Node to build
+pramen site update ../novak-web       # new data and pictures, your changes to the design stay
+```
+
 `pramen --project DIR …` works from anywhere; `pramen help` lists every command.
 
 ## Crates
@@ -62,6 +69,7 @@ pramen add portrait.jpg --title "Karel in 1790"
 | `pramen-archive` | Polite downloads from online archives. |
 | `pramen-mcp` | MCP server for agents. |
 | `pramen-server` | Local web server: JSON API, live events, media, UI. |
+| `pramen-site` | Static website: data for the public, pictures, and the [template](crates/pramen-site/templates/default/README.md). |
 | `pramen-cli` | The `pramen` command. |
 | `pramen-web` | Web UI, compiled to WebAssembly. |
 

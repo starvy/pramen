@@ -17,13 +17,14 @@ scripts/build.sh                 # release binary with the UI embedded
 ## Boundaries
 
 ```
-core <- store <- engine <- mcp, server <- cli
+core <- store <- engine <- mcp, server, site <- cli
 core <- web          media, archive: used by the interfaces, never the other way round
 ```
 
 - **core** is pure: no files, database, network, clock or randomness. It must compile to wasm32.
 - **store** is the only crate with SQL. **engine** is the only way to a store: MCP, CLI and server contain no rules of their own. If two interfaces need the same logic, it belongs in the engine.
 - All reads go through `Engine::project`, which knows who is asking (ADR 7). Never hand out media by path.
+- What the public may see is decided in core (ADR 9). `pramen-site` writes down what it gets and filters nothing. A change to its data needs the README of the template and `src/types.ts`; one that old templates cannot read needs a new `FORMAT`.
 - All writes are batches of `Op`s. Do not add a second write path, not even for an import.
 - **No model calls**, no API keys, no prompts to a provider, in any crate. Agents call pramen.
 - Archives are public institutions. Network code goes through the rate limiter, stops at the first refusal and never works around a block.
