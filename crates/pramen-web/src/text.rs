@@ -9,7 +9,7 @@ use pramen_core::{
     },
 };
 
-use crate::{chart::Relation, edit::Role};
+use crate::{api::Act, chart::Relation, edit::Role};
 
 pub const LOADING: &str = "Opening the project…";
 pub const LOAD_FAILED: &str = "The project could not be loaded. Is `pramen serve` running?";
@@ -90,6 +90,7 @@ pub const REPLY: &str = "The answer";
 pub const ABOUT: &str = "About";
 
 pub const NO_ACTIVITY: &str = "Nothing has been changed yet.";
+pub const AT_WORK: &str = "Agents at work";
 pub const SUGGESTIONS: &str = "To decide";
 pub const SUGGESTIONS_HELP: &str =
     "This would change what a person wrote, so nothing has happened yet.";
@@ -663,6 +664,19 @@ pub fn review_all(n: usize) -> String {
 /// Heading of what somebody did on one day.
 pub fn group(who: &str, day: &str) -> String {
     format!("{who}, {day}")
+}
+
+/// Said after the name of an agent; the thing it works on follows if it is known.
+pub fn doing(act: Act, scan: Option<u32>, about: bool) -> String {
+    match (act, scan, about) {
+        (Act::Reading, Some(scan), _) => format!("is reading scan {scan} of"),
+        (Act::Fetching, Some(scan), _) => format!("is downloading scan {scan} of"),
+        (Act::Reading, _, _) => "is reading".to_owned(),
+        (Act::Fetching, _, _) => "is downloading scans".to_owned(),
+        (Act::Searching, _, _) => "is searching the project".to_owned(),
+        (Act::Writing, _, true) => "has just written about".to_owned(),
+        (Act::Writing, _, false) => "has just written something".to_owned(),
+    }
 }
 
 pub fn just_changed(who: &str, reason: &str) -> String {

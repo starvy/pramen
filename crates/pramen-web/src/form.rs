@@ -25,7 +25,7 @@ use crate::{
 /// One open form: the project as it was when the form opened, and how saving goes.
 #[derive(Debug, Clone, Copy)]
 pub struct Form {
-    pub state: State,
+    state: StoredValue<State>,
     base: RwSignal<Arc<Project>>,
     busy: RwSignal<bool>,
     problem: RwSignal<Option<Problem>>,
@@ -41,11 +41,15 @@ enum Problem {
 impl Form {
     pub fn new(state: State) -> Self {
         Self {
-            state,
+            state: StoredValue::new(state),
             base: RwSignal::new(state.project.get_untracked().unwrap_or_default()),
             busy: RwSignal::new(false),
             problem: RwSignal::new(None),
         }
+    }
+
+    pub fn state(self) -> State {
+        self.state.get_value()
     }
 
     /// The project as it was when the form opened.
@@ -59,11 +63,12 @@ impl Form {
 
     /// Stores `ops`, offers to take them back, and closes the form. Whatever goes wrong, it stays open.
     pub fn save(self, ops: Vec<Op>, reason: String, then: impl FnOnce(Applied) + 'static) {
+        let state = self.state();
         if self.busy.get_untracked() {
             return;
         }
         if ops.is_empty() {
-            self.state.close_form();
+            state.close_form();
             return;
         }
         let base = self.base();
@@ -79,9 +84,9 @@ impl Form {
             let _ = self.busy.try_set(false);
             match result {
                 Ok(applied) => {
-                    self.state.close_form();
+                    state.close_form();
                     if let Some(number) = applied.number {
-                        self.state.saved(reason, vec![number]);
+                        state.saved(reason, vec![number]);
                     }
                     then(applied);
                 }
@@ -99,7 +104,7 @@ impl Form {
 
     /// From now on, what is stored counts as seen.
     fn accept_present(self) {
-        if let Some(now) = self.state.project.get_untracked() {
+        if let Some(now) = self.state().project.get_untracked() {
             self.base.set(now);
         }
         self.problem.set(None);
@@ -118,7 +123,7 @@ pub fn Frame(
     remove: Option<(&'static str, Callback<()>)>,
     children: Children,
 ) -> impl IntoView {
-    let state = form.state;
+    let state = form.state();
     let element = NodeRef::<html::Form>::new();
     // The first field takes the focus, without the page jumping.
     Effect::new(move |_| {
@@ -175,7 +180,7 @@ fn focus_first(form: &web_sys::HtmlFormElement) {
 }
 
 fn conflict(form: Form, by: u32, save: Callback<()>) -> impl IntoView {
-    let state = form.state;
+    let state = form.state();
     let told = move || {
         state.changes.with(|changes| {
             changes.iter().find(|c| c.number == by).map_or_else(

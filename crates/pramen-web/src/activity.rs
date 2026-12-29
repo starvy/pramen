@@ -12,6 +12,7 @@ use crate::{
     app::{State, is_unreviewed},
     diff::{self, Field, Happened, Told},
     edit, model,
+    presence::AtWork,
     record::prose,
     route::href,
     text,
@@ -78,6 +79,7 @@ pub fn Activity() -> impl IntoView {
         <div class="page activity">
             <h1>{text::ACTIVITY}</h1>
             <p class="lead">{lead}</p>
+            <AtWork />
             <Show when=move || { asked() > 0 }>
                 <section>
                     <h2>{text::SUGGESTIONS}</h2>

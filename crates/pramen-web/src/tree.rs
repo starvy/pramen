@@ -14,6 +14,7 @@ use crate::{
     editor::What,
     layout::{Link, Node},
     model::Relative,
+    presence::AtWork,
     record::PersonLink,
     route::{Page, Route, href},
     text,
@@ -355,6 +356,7 @@ fn Drawing() -> impl IntoView {
             </div>
         </div>
         <div class="bar">
+        <AtWork />
         <div class="tools">
             <button title=text::ZOOM_IN aria-label=text::ZOOM_IN on:click=move |_| zoom(1.25)>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
@@ -461,9 +463,12 @@ fn fold_button(id: Id, name: &str, fold: Fold) -> Option<impl IntoView + use<>> 
 
 fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     let id = card.id;
+    let state = expect_context::<State>();
     view! {
         <div
             class=format!("card {}", card.line.class())
+            class:arrived=state.arrived.with_untracked(|a| a.contains(&id))
+            class:concerned=move || state.concerned.with(|c| c.contains(&id))
             class:root=node.key.is_empty()
             style=format!("left:{:.1}px;top:{:.1}px;width:{:.1}px", node.x, node.y, node.width)
         >
@@ -479,9 +484,12 @@ fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView
 
 fn row(node: &Node, n: usize, row: &Row, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     let id = row.id;
+    let state = expect_context::<State>();
     view! {
         <div
             class=format!("row {}", row.line.class())
+            class:arrived=state.arrived.with_untracked(|a| a.contains(&id))
+            class:concerned=move || state.concerned.with(|c| c.contains(&id))
             style=format!("left:{:.1}px;top:{:.1}px;height:{ROW}px", node.x + row_left(row.depth), node.y + row_top(n))
         >
             <span class="relation">{row.relation.clone()}</span>

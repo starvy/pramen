@@ -8,10 +8,11 @@ use wasm_bindgen::JsCast;
 
 use crate::{
     activity::Activity,
-    api::{self, ChangeEntry, Failure},
+    api::{self, ChangeEntry, Failure, Presence},
     chart::{Chart, Lines, chart},
     editor::{Open, What},
     panel::Panel,
+    presence::concerned,
     questions::Questions,
     route::{Page, Route, href},
     search::Search,
@@ -42,6 +43,11 @@ pub struct State {
     pub page: RwSignal<Page>,
     /// What agents would like to change in what a person wrote.
     pub suggestions: RwSignal<Vec<Suggestion>>,
+    pub agents: RwSignal<Vec<Presence>>,
+    /// People the agents are working on.
+    pub concerned: Memo<BTreeSet<Id>>,
+    /// People who have just come into the tree, for as long as it takes to see it.
+    pub arrived: RwSignal<BTreeSet<Id>>,
     pub open: RwSignal<Option<Open>>,
     /// Whether something was typed into the open form.
     pub typed: RwSignal<bool>,
@@ -80,6 +86,14 @@ impl State {
         });
         let unfolded = RwSignal::new(BTreeSet::new());
         let gaps = RwSignal::new(None);
+        let agents = RwSignal::new(Vec::new());
+        let concerned = Memo::new(move |_| {
+            project.with(|p| {
+                let p = p.as_deref();
+                p.map(|p| agents.with(|agents| concerned(p, agents)))
+                    .unwrap_or_default()
+            })
+        });
         let chart = Memo::new(move |_| {
             project.with(|p| {
                 let p = p.as_deref()?;
@@ -104,6 +118,9 @@ impl State {
             route: RwSignal::new(route),
             page: RwSignal::new(page),
             suggestions: RwSignal::new(Vec::new()),
+            agents,
+            concerned,
+            arrived: RwSignal::new(BTreeSet::new()),
             open: RwSignal::new(None),
             typed: RwSignal::new(false),
             failed: RwSignal::new(false),
@@ -153,6 +170,7 @@ impl State {
             match api::project().await {
                 Ok(project) => {
                     self.failed.set(false);
+                    self.welcome(&project);
                     self.project.set(Some(Arc::new(project)));
                 }
                 Err(_) => self.failed.set(true),
@@ -175,6 +193,22 @@ impl State {
                 self.suggestions.set(suggestions);
             }
         });
+    }
+
+    /// Remembers who is new in `next`, so that the tree can let them grow in.
+    fn welcome(self, next: &Project) {
+        let new = self.with_untracked(|old| {
+            let ids = next.persons().map(|(id, _)| id);
+            ids.filter(|id| old.person(*id).is_none()).collect()
+        });
+        if self.project.with_untracked(Option::is_none) || BTreeSet::is_empty(&new) {
+            return;
+        }
+        self.arrived.set(new);
+        set_timeout(
+            move || self.arrived.update_untracked(BTreeSet::clear),
+            Duration::from_secs(3),
+        );
     }
 
     fn notify(self, text: String, then: Then) {
@@ -281,10 +315,14 @@ pub fn App() -> impl IntoView {
     state.reload(false);
     api::listen(
         move |_| state.reload(true),
+        move |agents| state.agents.set(agents),
         move |connected| {
             // After a break, something may have been missed.
             if connected && !state.connected.get_untracked() {
                 state.reload(true);
+            }
+            if !connected {
+                state.agents.set(Vec::new());
             }
             state.connected.set(connected);
         },

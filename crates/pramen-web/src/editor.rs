@@ -334,7 +334,7 @@ pub fn RelativeForm(person: Id, role: Role) -> impl IntoView {
         .map(|(id, _, _)| text::already_parent(&model::person_name(&base, *id), role))
         .next();
     if role == Role::Sibling && parents.is_empty() {
-        return no_parents(form.state, person, &name).into_any();
+        return no_parents(form.state(), person, &name).into_any();
     }
 
     let of = name.clone();

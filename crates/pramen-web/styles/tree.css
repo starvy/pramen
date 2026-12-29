@@ -41,10 +41,22 @@ main.is-tree { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gap:hover { color: var(--ink); background: var(--card); border-style: solid; }
 .gap::after { content: ''; position: absolute; inset: -8px -4px; }
 
+/* agents at work: a breath, not an alarm */
+.at-work { display: grid; gap: 0.25rem; font-size: var(--small); color: var(--soft); }
+.at-work li { display: flex; align-items: baseline; gap: 0.6rem; }
+.at-work b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.pulse { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--certain); animation: breathe 3.5s ease-in-out infinite; }
+.bar .at-work { position: absolute; left: var(--gutter); bottom: calc(100% + 0.75rem); max-width: min(28rem, calc(100% - 2 * var(--gutter))); padding: 0.6rem 0.9rem; background: var(--card); border: 1px solid var(--rule); border-radius: 0.5rem; }
+.activity .at-work { margin-top: 1rem; }
+.concerned a::after { content: ''; position: absolute; inset: -8px -12px; z-index: -1; border-radius: 8px; box-shadow: 0 0 1.4rem var(--c); opacity: 0.45; pointer-events: none; animation: breathe 3.5s ease-in-out infinite; }
+.arrived a { animation: arrive 1.2s ease-out; }
+@keyframes breathe { 50% { opacity: 0.2; } }
+@keyframes arrive { from { opacity: 0; transform: translateX(-0.75rem); } }
+
 .generations { position: absolute; inset: 0 0 auto; height: 2.5rem; overflow: hidden; pointer-events: none; background: linear-gradient(var(--paper) 65%, transparent); }
 .generations span { position: absolute; left: 0; top: 0.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 0.9375rem/1.3 var(--serif); color: var(--soft); }
 
-.bar { display: flex; align-items: center; gap: 0.5rem 1.75rem; padding: 0.6rem var(--gutter); border-top: 1px solid var(--rule); background: var(--paper); }
+.bar { position: relative; display: flex; align-items: center; gap: 0.5rem 1.75rem; padding: 0.6rem var(--gutter); border-top: 1px solid var(--rule); background: var(--paper); }
 .tools { flex: none; display: flex; background: var(--card); border: 1px solid var(--rule); border-radius: 0.5rem; }
 .tools button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; background: none; border: 0; }
 .tools button + button { border-left: 1px solid var(--rule); }

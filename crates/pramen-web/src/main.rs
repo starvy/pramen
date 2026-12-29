@@ -19,6 +19,7 @@ mod layout;
 mod markdown;
 mod model;
 mod panel;
+mod presence;
 mod questions;
 mod record;
 mod route;

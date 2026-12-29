@@ -29,6 +29,25 @@ pub struct ChangeEntry {
     pub ids: Vec<Id>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Act {
+    Reading,
+    Searching,
+    Fetching,
+    Writing,
+}
+
+/// An agent at work, and what it did last.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Presence {
+    pub agent: String,
+    pub act: Act,
+    pub ids: Vec<Id>,
+    /// Which scan of the source in `ids`.
+    pub scan: Option<u32>,
+}
+
 /// What a batch did.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Applied {
@@ -173,7 +192,11 @@ pub async fn set_root(person: Id) -> Answer<()> {
 }
 
 /// Listens for the whole life of the page. The browser reconnects by itself.
-pub fn listen(on_change: impl Fn(u32) + 'static, on_connection: impl Fn(bool) + Clone + 'static) {
+pub fn listen(
+    on_change: impl Fn(u32) + 'static,
+    on_agents: impl Fn(Vec<Presence>) + 'static,
+    on_connection: impl Fn(bool) + Clone + 'static,
+) {
     let Ok(events) = EventSource::new("api/events") else {
         return;
     };
@@ -185,14 +208,23 @@ pub fn listen(on_change: impl Fn(u32) + 'static, on_connection: impl Fn(bool) + 
                 .unwrap_or(0),
         );
     });
+    let agents = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| {
+        let list = e.data().as_string();
+        on_agents(
+            list.and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default(),
+        );
+    });
     let connected = on_connection.clone();
     let open = Closure::<dyn Fn()>::new(move || connected(true));
     let error = Closure::<dyn Fn()>::new(move || on_connection(false));
     // An error here means the event source is gone, and then there is nothing to listen to.
     let _ = events.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());
+    let _ = events.add_event_listener_with_callback("agents", agents.as_ref().unchecked_ref());
     events.set_onopen(Some(open.as_ref().unchecked_ref()));
     events.set_onerror(Some(error.as_ref().unchecked_ref()));
     change.forget();
+    agents.forget();
     open.forget();
     error.forget();
 }
