@@ -501,6 +501,26 @@ pub fn sources_that_are(q: Quality) -> &'static str {
     of("sources_that_are", q)
 }
 
+/// How many people the poster shows, how far back they go, and the years they lived in.
+pub fn family_in_numbers(
+    ancestors: usize,
+    generations: usize,
+    years: Option<(i32, i32)>,
+) -> String {
+    let ancestors = count("phrases.poster_ancestors", ancestors, &[]);
+    let generations = count("phrases.poster_generations", generations, &[]);
+    let numbers = phrase!("family_in_numbers", ancestors, generations);
+    match years {
+        Some((first, last)) if first != last => format!("{numbers}, {first}–{last}"),
+        _ => numbers,
+    }
+}
+
+/// The smallest paper on which everything can be read, as the 3 of A3.
+pub fn reads_well(sheet: u32) -> String {
+    phrase!("reads_well", sheet)
+}
+
 pub fn records_read(n: usize) -> String {
     count("phrases.records_read", n, &[])
 }

@@ -60,6 +60,29 @@ words! {
     zoom_out
     show_gaps
     exact_dates
+    poster
+    poster_title
+    for_whom
+    for_everybody
+    for_family
+    for_everybody_help
+    for_family_help
+    generations
+    dates
+    to_the_day
+    in_years
+    paper
+    day
+    night
+    save_picture
+    drawing
+    print
+    back_to_tree
+    no_picture_saved
+    nobody_on_poster
+    living_person
+    wide_water
+    pale_water
     reset
     doubt_line
     doubt_line_help

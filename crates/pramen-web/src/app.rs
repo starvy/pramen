@@ -21,6 +21,7 @@ use crate::{
     language::{Choice, get, switch},
     model,
     panel::Panel,
+    poster::PosterPage,
     presence::concerned,
     questions::{NEW_QUESTION, Questions},
     route::{Page, Route, href},
@@ -436,6 +437,7 @@ fn title(state: State) -> String {
         }
         Route::Page(Page::Stories | Page::NewStory) => Some(word::stories().to_owned()),
         Route::Page(Page::Map) => Some(word::map().to_owned()),
+        Route::Page(Page::Poster) => Some(word::poster().to_owned()),
         Route::Page(Page::Gallery) => Some(word::gallery().to_owned()),
         Route::Page(Page::Sources) => Some(word::sources().to_owned()),
         Route::Page(Page::Questions) => Some(word::questions().to_owned()),
@@ -564,6 +566,7 @@ pub fn App(
                         Page::Stories => view! { <Stories /> }.into_any(),
                         Page::NewStory => view! { <NewStory /> }.into_any(),
                         Page::Map => view! { <Atlas /> }.into_any(),
+                        Page::Poster => view! { <PosterPage /> }.into_any(),
                         Page::Gallery => view! { <Gallery /> }.into_any(),
                         Page::Sources => view! { <Sources /> }.into_any(),
                         Page::Source(id) => view! { <SourcePage id /> }.into_any(),

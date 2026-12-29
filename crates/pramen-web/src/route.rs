@@ -15,6 +15,8 @@ pub enum Page {
     /// One source with all its records and scans; its panel says only the most important.
     Source(Id),
     Map,
+    /// The tree that is open, on one sheet.
+    Poster,
     Questions,
     History,
 }
@@ -37,6 +39,7 @@ impl Route {
             "gallery" => return Self::Page(Page::Gallery),
             "sources" => return Self::Page(Page::Sources),
             "map" => return Self::Page(Page::Map),
+            "poster" => return Self::Page(Page::Poster),
             "questions" => return Self::Page(Page::Questions),
             "history" => return Self::Page(Page::History),
             _ => {}
@@ -79,6 +82,7 @@ impl Page {
             Self::Sources => "#/sources".into(),
             Self::Source(id) => format!("#/sources/{id}"),
             Self::Map => "#/map".into(),
+            Self::Poster => "#/poster".into(),
             Self::Questions => "#/questions".into(),
             Self::History => "#/history".into(),
         }
@@ -105,6 +109,7 @@ mod tests {
             Page::Sources,
             Page::Source(id("S3")),
             Page::Map,
+            Page::Poster,
             Page::Story(id("T2")),
             Page::Questions,
             Page::History,

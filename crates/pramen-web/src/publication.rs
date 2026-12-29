@@ -150,7 +150,7 @@ fn ops(project: &Project, id: Id, to: Reach) -> Vec<Op> {
         .collect()
 }
 
-fn this_year() -> i32 {
+pub fn this_year() -> i32 {
     i32::try_from(js_sys::Date::new_0().get_full_year()).unwrap_or(i32::MAX)
 }
 

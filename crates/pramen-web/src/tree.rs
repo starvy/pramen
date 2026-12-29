@@ -17,6 +17,7 @@ use crate::{
     edit::Role,
     editor::What,
     face::Face,
+    icon::{Icon, icon},
     journey::Upstream,
     layout::{Link, Node},
     presence::AtWork,
@@ -359,6 +360,7 @@ fn Drawing() -> impl IntoView {
             >
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v11h-13zM3.5 9h13M7 3.5v3M13 3.5v3" /></svg>
             </button>
+            <a href=Page::Poster.href() title=word::poster() aria-label=word::poster()>{icon(Icon::Poster)}</a>
         </div>
             {move || elsewhere(state)}
             <AtWork />

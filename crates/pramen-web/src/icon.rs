@@ -24,6 +24,8 @@ pub enum Icon {
     Whole,
     /// A line that ends in a spring.
     Source,
+    /// A stream on a framed sheet.
+    Poster,
 }
 
 impl Icon {
@@ -48,6 +50,7 @@ impl Icon {
             Self::Source => {
                 "M1.5 4c5 0 2.5 9 7 9M18.5 13a5 5 0 1 1-10 0a5 5 0 1 1 10 0M13.5 13h.01"
             }
+            Self::Poster => "M2.5 4h15v12h-15zM5 7c5 0 4 3 9.5 3M5 13c5 0 4-3 9.5-3",
             Self::Undo => "M4 8h8.5a4 4 0 0 1 0 8H8M7.5 4.5L4 8l3.5 3.5",
         }
     }
