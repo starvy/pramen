@@ -2,7 +2,7 @@
 
 use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Op,
-    model::{Certainty, Claim, Parentage, Sex},
+    model::{Certainty, Claim, File, Parentage, Sex},
 };
 use serde_json::{Map, Value, json};
 
@@ -103,6 +103,21 @@ pub fn claim(before: Option<(Id, &Claim)>, claim: Claim, place: Option<&Pick>) -
             ops.extend(update(id, &before, &after));
         }
     }
+    ops
+}
+
+/// Stores what is said about a file, with a place that may be new.
+pub fn file(id: Id, before: &File, after: File, place: Option<&Pick>) -> Vec<Op> {
+    let mut ops = Vec::new();
+    let mut after = Entity::File(File {
+        place: None,
+        ..after
+    })
+    .to_json();
+    if let Some(place) = place {
+        after["place"] = reference(&mut ops, place, Kind::Place, "$place");
+    }
+    ops.extend(update(id, &Entity::File(before.clone()).to_json(), &after));
     ops
 }
 

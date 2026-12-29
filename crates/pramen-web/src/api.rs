@@ -191,6 +191,22 @@ pub async fn apply(ops: &[Op], reason: &str, seen: &Seen) -> Answer<Applied> {
     read(send("api/v1/changes", &Edit { ops, reason, seen }).await?).await
 }
 
+/// A file that came into the project.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Stored {
+    /// Nothing if it was there already.
+    pub number: Option<u32>,
+    pub id: Id,
+}
+
+pub async fn upload(file: &web_sys::File, title: &str, person: Id) -> Answer<Stored> {
+    let title = js_sys::encode_uri_component(title);
+    let url = format!("api/files?title={title}&person={person}");
+    let request = post(&url).body(file.clone());
+    let request = request.map_err(|e| Failure::Refused(e.to_string()))?;
+    read(answer(request.send().await).await?).await
+}
+
 pub async fn undo(number: u32) -> Answer<()> {
     let url = format!("api/v1/changes/{number}/undo");
     answer(post(&url).send().await).await.map(drop)

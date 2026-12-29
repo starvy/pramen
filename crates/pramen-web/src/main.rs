@@ -19,6 +19,7 @@ mod layout;
 mod markdown;
 mod model;
 mod panel;
+mod pictures;
 mod presence;
 mod questions;
 mod record;
@@ -27,6 +28,7 @@ mod search;
 mod stories;
 mod text;
 mod tree;
+mod writing;
 
 fn main() {
     console_error_panic_hook::set_once();

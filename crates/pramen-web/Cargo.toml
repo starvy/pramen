@@ -18,17 +18,22 @@ serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = [
+    "DataTransfer",
     "DomRect",
+    "DragEvent",
     "Element",
     "EventSource",
+    "File",
+    "FileList",
     "HtmlElement",
     "HtmlFormElement",
     "HtmlInputElement",
+    "HtmlTextAreaElement",
     "KeyboardEvent",
     "Location",
     "MessageEvent",
-    "PointerEvent",
     "Node",
+    "PointerEvent",
     "ScrollBehavior",
     "ScrollIntoViewOptions",
     "WheelEvent",

@@ -3,7 +3,7 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use leptos::{ev, prelude::*, task::spawn_local};
-use pramen_core::{ActorKind, Finding, Id, Project, change::Suggestion, check::check};
+use pramen_core::{ActorKind, Finding, Id, Kind, Project, change::Suggestion, check::check};
 use wasm_bindgen::JsCast;
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     stories::{Stories, Story},
     text,
     tree::Tree,
+    writing::{Draft, NEW_STORY, NewStory},
 };
 
 /// Ancestors in a tree that is still being entered.
@@ -51,6 +52,8 @@ pub struct State {
     pub open: RwSignal<Option<Open>>,
     /// Whether something was typed into the open form.
     pub typed: RwSignal<bool>,
+    /// A story that is not saved yet.
+    pub draft: RwSignal<Option<Draft>>,
     failed: RwSignal<bool>,
     connected: RwSignal<bool>,
     notice: RwSignal<Option<Notice>>,
@@ -123,6 +126,7 @@ impl State {
             arrived: RwSignal::new(BTreeSet::new()),
             open: RwSignal::new(None),
             typed: RwSignal::new(false),
+            draft: RwSignal::new(None),
             failed: RwSignal::new(false),
             connected: RwSignal::new(true),
             notice: RwSignal::new(None),
@@ -144,9 +148,17 @@ impl State {
     pub fn open_form(self, on: Id, what: What) {
         self.typed.set(false);
         self.open.set(Some(Open { on, what }));
-        if self.route.get_untracked() != Route::Panel(on) {
+        if !shows(self.route.get_untracked(), on) {
             go(&href(on));
         }
+    }
+
+    /// The form that makes up the page itself.
+    pub fn open_here(self, on: Id) {
+        self.open.set(Some(Open {
+            on,
+            what: What::Entry,
+        }));
     }
 
     pub fn close_form(self) {
@@ -154,6 +166,7 @@ impl State {
             return;
         }
         self.open.set(None);
+        self.draft.set(None);
         // The focus was in the form; keep it near for the keyboard.
         request_animation_frame(|| {
             let panel = document().query_selector(".panel").ok().flatten();
@@ -285,7 +298,6 @@ impl State {
     }
 
     pub fn close_panel(self) {
-        self.close_form();
         go(&self.page.get_untracked().href());
     }
 }
@@ -295,7 +307,17 @@ pub fn go(href: &str) {
     let _ = window().location().set_hash(href);
 }
 
-fn current_route() -> Route {
+/// Whether `on` is what `route` is about, so that a form for it can stand there.
+fn shows(route: Route, on: Id) -> bool {
+    // A new story has no address of its own yet.
+    if on == NEW_STORY {
+        route == Route::Page(Page::NewStory)
+    } else {
+        route == Route::parse(&href(on))
+    }
+}
+
+pub fn current_route() -> Route {
     Route::parse(&window().location().hash().unwrap_or_default())
 }
 
@@ -329,6 +351,20 @@ pub fn App() -> impl IntoView {
     );
     let _ = window_event_listener(ev::hashchange, move |_| {
         let route = current_route();
+        // A form belongs to the entry it was opened on.
+        if let Some(open) = state.open.get_untracked()
+            && !shows(route, open.on)
+            // Somebody who writes a story may look things up in the panel beside it.
+            && !(open.on.kind == Kind::Story && matches!(route, Route::Panel(_)))
+        {
+            // A story is kept as a draft; anything else would be lost.
+            let lost = state.typed.get_untracked() && open.on.kind != Kind::Story;
+            if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+                return go(&href(open.on));
+            }
+            state.open.set(None);
+            state.typed.set(false);
+        }
         if let Some(page) = route.page() {
             if let Page::Tree(centre) = page {
                 state.centre.set(centre);
@@ -338,15 +374,12 @@ pub fn App() -> impl IntoView {
                 state.page.set(page);
             }
         }
-        // A form belongs to the entry it was opened on.
-        if state
-            .open
-            .get_untracked()
-            .is_some_and(|open| route != Route::Panel(open.on))
-        {
-            state.close_form();
-        }
         state.route.set(route);
+    });
+    let _ = window_event_listener(ev::beforeunload, move |e| {
+        if state.typed.get_untracked() {
+            e.prevent_default();
+        }
     });
     let _ = window_event_listener(ev::keydown, move |e| {
         let open = matches!(state.route.get_untracked(), Route::Panel(_));
@@ -380,6 +413,7 @@ pub fn App() -> impl IntoView {
                     match state.page.get() {
                         Page::Story(id) => view! { <Story id /> }.into_any(),
                         Page::Stories => view! { <Stories /> }.into_any(),
+                        Page::NewStory => view! { <NewStory /> }.into_any(),
                         Page::Activity => view! { <Activity /> }.into_any(),
                         _ => view! { <Questions /> }.into_any(),
                     }

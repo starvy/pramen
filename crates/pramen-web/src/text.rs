@@ -155,6 +155,28 @@ pub const NEEDS_VALUE: &str = "Say what it is first.";
 pub const NEEDS_PARTNER: &str =
     "Choose whom. Somebody who is not in the tree yet can be added as a partner.";
 
+pub const TITLE: &str = "Title";
+pub const NEEDS_TITLE: &str = "Say what it shows first.";
+pub const RIGHTS_FROM: &str = "Where it comes from and who may use it";
+pub const ADD_PHOTOS: &str = "Drop photographs or documents here, or choose them";
+pub const WHO_IS_ON_IT: &str = "Who is on it?";
+pub const WHO_IS_THIS: &str = "Who is this?";
+pub const DRAW_HELP: &str =
+    "Draw a box around a face, then say who it is. Without a box, somebody is just on the picture.";
+pub const NAME_THE_BOX: &str =
+    "Say who is in the box you have drawn, or click the picture to drop it.";
+
+pub const WRITE_STORY: &str = "Write a story";
+pub const STORY_TEXT: &str = "Story";
+pub const NEEDS_STORY: &str = "A story needs a title and some text.";
+pub const MARKDOWN_HELP: &str =
+    "An empty line starts a paragraph, ## a heading, **bold**, *italic*, - a list.";
+pub const CITE: &str = "Name a person, a record or a picture (or type @ in the text)";
+pub const PREVIEW: &str = "How it will read";
+pub const DRAFT_BACK: &str = "This is what you wrote before and had not saved.";
+pub const STILL_RIGHT: &str = "The story is still right";
+pub const LEAVE: &str = "What you typed is not saved yet. Leave it?";
+
 pub const HOW_SURE: &str = "How sure are you?";
 pub const CERTAIN_NEEDS_RECORD: &str =
     "“Certain” needs a record. Until there is one, this stays marked as unproven.";
@@ -791,6 +813,40 @@ fn capital(text: &str) -> String {
 }
 
 // Reasons under which changes of a person are kept in the history.
+
+pub fn photo_of(name: &str) -> String {
+    format!("Photograph of {name}")
+}
+
+pub fn uploading(left: usize) -> String {
+    match left {
+        1 => "Storing the last one…".to_owned(),
+        n => format!("Storing, {n} to go…"),
+    }
+}
+
+pub fn uploaded(n: usize) -> String {
+    match n {
+        1 => "One file added".to_owned(),
+        n => format!("{n} files added"),
+    }
+}
+
+pub fn described(title: &str) -> String {
+    format!("“{title}” described")
+}
+
+pub fn marked(title: &str) -> String {
+    format!("People marked on “{title}”")
+}
+
+pub fn wrote(title: &str) -> String {
+    format!("Story “{title}” written")
+}
+
+pub fn read_again(title: &str) -> String {
+    format!("Story “{title}” read again, still right")
+}
 
 pub fn added(what: &str) -> String {
     format!("{what} added")

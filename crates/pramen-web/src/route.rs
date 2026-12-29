@@ -9,6 +9,7 @@ pub enum Page {
     Tree(Option<Id>),
     Stories,
     Story(Id),
+    NewStory,
     Questions,
     Activity,
 }
@@ -27,6 +28,7 @@ impl Route {
         let path = hash.trim_start_matches('#').trim_matches('/');
         match path {
             "stories" => return Self::Page(Page::Stories),
+            "stories/new" => return Self::Page(Page::NewStory),
             "questions" => return Self::Page(Page::Questions),
             "activity" => return Self::Page(Page::Activity),
             _ => {}
@@ -60,6 +62,7 @@ impl Page {
             Self::Tree(Some(id)) => format!("#/tree/{id}"),
             Self::Stories => "#/stories".into(),
             Self::Story(id) => href(id),
+            Self::NewStory => "#/stories/new".into(),
             Self::Questions => "#/questions".into(),
             Self::Activity => "#/activity".into(),
         }
@@ -81,6 +84,7 @@ mod tests {
             Page::Tree(None),
             Page::Tree(Some(id("P7"))),
             Page::Stories,
+            Page::NewStory,
             Page::Story(id("T2")),
             Page::Questions,
             Page::Activity,

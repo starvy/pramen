@@ -34,6 +34,8 @@ pub enum What {
     Relative(Role),
     /// Joining two entries for one person.
     Same,
+    /// Marking who is on a picture.
+    Marks,
 }
 
 /// Opens a form. Gone while one is open, so there is one thing to do at a time.

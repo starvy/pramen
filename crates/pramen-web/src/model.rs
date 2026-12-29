@@ -2,7 +2,7 @@
 //! only when something it shows has changed.
 
 use pramen_core::{
-    Entity, HistoricalDate, Id, Kind, Project,
+    Entity, HistoricalDate, Id, Kind, Project, Region,
     check::Finding,
     model::{
         Certainty, Claim, ClaimKind, Lookup, Outcome, Parentage, Quality, RecordKind,
@@ -566,7 +566,8 @@ pub fn place(project: &Project, lines: &Lines, id: Id) -> Option<PlaceView> {
 pub struct FileView {
     pub card: FileCard,
     pub place: Option<PlaceLink>,
-    pub people: Vec<Relative>,
+    /// With where on the picture they are.
+    pub people: Vec<(Relative, Option<Region>)>,
     pub source: Option<SourceLine>,
     pub rights: String,
     pub note: Prose,
@@ -581,7 +582,7 @@ pub fn file(project: &Project, lines: &Lines, id: Id) -> Option<FileView> {
         people: f
             .people
             .iter()
-            .map(|d| relative(project, lines, d.person))
+            .map(|d| (relative(project, lines, d.person), d.region))
             .collect(),
         source: f.source.and_then(|id| source_line(project, id)),
         rights: f.rights.clone(),
@@ -768,6 +769,22 @@ pub fn find_records(project: &Project, query: &str) -> Vec<Choice> {
                     .collect::<Vec<_>>()
                     .join(", "),
             }
+        })
+        .collect()
+}
+
+pub fn find_files(project: &Project, query: &str) -> Vec<Choice> {
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
+    let cards = project.files().filter_map(|(id, _)| file_card(project, id));
+    cards
+        .filter(|f| f.is_picture && names_match(query, [f.title.as_str()]))
+        .take(OFFERED)
+        .map(|f| Choice {
+            id: f.id,
+            label: f.title,
+            detail: f.date.map(text::date).unwrap_or_default(),
         })
         .collect()
 }

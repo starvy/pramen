@@ -70,3 +70,33 @@
   /* smaller text makes phones zoom into the field */
   .field :is(input, select, textarea) { font-size: 1.0625rem; }
 }
+
+.uploader { position: relative; display: grid; place-items: center; min-height: 4.5rem; margin-top: 1rem; padding: 0.75rem 1rem; border: 1px dashed #a3967f; border-radius: 0.5rem; text-align: center; color: var(--soft); font-weight: 600; }
+.uploader input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.uploader:hover, .uploader.over { color: var(--ink); background: var(--faint); border-style: solid; }
+.uploader:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.marked { position: relative; width: fit-content; max-width: 100%; }
+.marked img { display: block; width: auto; max-width: 100%; max-height: 78vh; border-radius: 3px; }
+.drawing { cursor: crosshair; touch-action: none; user-select: none; }
+.drawing img { pointer-events: none; }
+.mark-box { position: absolute; border: 2px solid #fffdf5; border-radius: 3px; box-shadow: 0 0 0 1px rgb(33 26 18 / 0.7), inset 0 0 0 1px rgb(33 26 18 / 0.4); }
+.scan a.mark-box { opacity: 0; transition: opacity 0.15s; }
+.marked:hover a.mark-box, a.mark-box:focus-visible { opacity: 1; }
+.mark-box > span { position: absolute; left: -2px; top: 100%; margin-top: 3px; padding: 0 0.4em; background: var(--ink); color: var(--card); border-radius: 3px; font-size: 0.875rem; white-space: nowrap; }
+.mark-box > span:empty { display: none; }
+.drawing .mark-box { pointer-events: none; }
+.mark-box.open { border-style: dashed; }
+@media (hover: none) { .scan a.mark-box { opacity: 1; } }
+
+.page.story.editing { max-width: calc(80rem + 2 * var(--gutter)); }
+.page.story article > .edit { float: right; }
+.writing { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.write { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.write textarea { font-size: 1.0625rem; line-height: 1.6; min-height: 24rem; }
+.preview { min-width: 0; padding: 0 1.25rem 1.25rem; background: var(--card); border: 1px solid var(--rule); border-radius: 0.4rem; }
+.preview h4 { margin: 0.9rem 0 0; font: 600 0.9375rem/1.4 var(--sans); color: var(--soft); }
+.preview .prose { margin-top: 0.75rem; }
+@media (max-width: 60rem) {
+  .writing { grid-template-columns: minmax(0, 1fr); }
+  .write textarea { min-height: 14rem; height: 45vh; }
+}

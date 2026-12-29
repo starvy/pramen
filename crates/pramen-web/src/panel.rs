@@ -11,6 +11,7 @@ use crate::{
     model::{
         self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView,
     },
+    pictures::{FileForm, MarksForm, Uploader, place_of},
     record::{
         Audience, Badge, Citation, Files, Links, Lookups, PersonLink, Picture, PlaceName,
         RecordBody, RecordList, prose,
@@ -82,7 +83,7 @@ fn entry(state: State, id: Id) -> AnyView {
         Kind::File => follow(
             state,
             move |p, lines| model::file(p, lines, id),
-            |f| file_view(f).into_any(),
+            move |f| file_view(state, f).into_any(),
         ),
         _ => follow(
             state,
@@ -99,10 +100,11 @@ fn follow<T: Clone + PartialEq + Send + Sync + 'static>(
 ) -> AnyView {
     let found = Memo::new(move |before: Option<&Option<T>>| {
         // Nothing moves under the hands of somebody who is typing.
-        if let Some(before) = before
+        // What is not there yet may still arrive.
+        if let Some(Some(before)) = before
             && state.open.with(Option::is_some)
         {
-            return before.clone();
+            return Some(before.clone());
         }
         state.with(|p| state.lines.with(|lines| find(p, lines)))
     });
@@ -251,9 +253,11 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                 {children(state, id, p.children)}
                 {add_relatives(state, id)}
             </section>
-            {(!p.photos.is_empty()).then(|| view! {
-                <section><h2>{text::PHOTOS}</h2><Files files=p.photos /></section>
-            })}
+            <section>
+                <h2>{text::PHOTOS}</h2>
+                {(!p.photos.is_empty()).then(|| view! { <Files files=p.photos /> })}
+                <Uploader person=id />
+            </section>
             {(!p.stories.is_empty()).then(|| view! {
                 <section><h2>{text::STORIES}</h2><Links links=p.stories /></section>
             })}
@@ -542,35 +546,62 @@ fn place_view(p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
     }
 }
 
-fn file_view(f: FileView) -> impl IntoView {
-    let url = model::file_url(f.card.id);
+fn file_heading(f: &FileView) -> AnyView {
     let under = view! {
         {line("lifespan", f.card.date.map(text::date).unwrap_or_default())}
-        {places(f.place.into_iter().collect())}
-        <Audience of=f.audience />
+        {places(f.place.clone().into_iter().collect())}
+        <Audience of=f.audience.clone() />
     };
-    let content = if f.card.is_picture {
-        view! {
-            <figure class="scan whole">
-                <a href=url.clone() target="_blank" title=text::OPEN_IMAGE>
-                    <Picture src=model::picture_url(f.card.id) alt=f.card.title.clone() />
+    let title = f.card.title.clone();
+    let edit = view! { <EditButton on=f.card.id what=What::Entry label=text::edit(&title) /> };
+    heading(edit, title, under).into_any()
+}
+
+/// The picture with the people on it, each a link in its box.
+fn marked(f: &FileView) -> AnyView {
+    let id = f.card.id;
+    let boxes = f.people.iter().filter_map(|(person, region)| {
+        let (person, region) = (person.clone(), (*region)?);
+        Some(view! {
+            <a class="mark-box" style=place_of(region) href=href(person.id)><span>{person.name}</span></a>
+        })
+    });
+    view! {
+        <figure class="scan whole">
+            <div class="marked">
+                <a href=model::file_url(id) target="_blank" title=text::OPEN_IMAGE>
+                    <Picture src=model::picture_url(id) alt=f.card.title.clone() />
                 </a>
-            </figure>
-        }
-        .into_any()
+                {boxes.collect_view()}
+            </div>
+        </figure>
+        <AddButton on=id what=What::Marks label=text::WHO_IS_ON_IT />
+    }
+    .into_any()
+}
+
+fn file_view(state: State, f: FileView) -> impl IntoView {
+    let id = f.card.id;
+    let (head, picture) = (f.clone(), f.clone());
+    let content = if f.card.is_picture {
+        let form = move || view! { <MarksForm id /> }.into_any();
+        or_form(state, id, What::Marks, move || marked(&picture), form).into_any()
     } else {
+        let url = model::file_url(id);
         view! { <p><a href=url download="">{text::OPEN_FILE}</a></p> }.into_any()
     };
+    let form = move || view! { <FileForm id /> }.into_any();
+    let people = f.people.into_iter().map(|(person, _)| person).collect();
     view! {
         <article class=format!("entry {}", Line::Outside.class())>
-            {heading((), f.card.title, under)}
+            {or_form(state, id, What::Entry, move || file_heading(&head), form)}
             <div class="record-body">
                 {content}
                 {note(f.note)}
                 {(!f.rights.is_empty()).then(|| view! { <p class="citation">{text::RIGHTS}": "{f.rights}</p> })}
                 {f.source.map(|source| view! { <Citation source /> })}
             </div>
-            {relatives(text::PEOPLE, f.people)}
+            {relatives(text::PEOPLE, people)}
         </article>
     }
 }

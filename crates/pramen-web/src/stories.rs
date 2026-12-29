@@ -2,16 +2,19 @@
 
 use std::collections::BTreeMap;
 
-use leptos::prelude::*;
-use pramen_core::{Id, Project};
+use leptos::{prelude::*, task::spawn_local};
+use pramen_core::{Id, Op, Project};
 
 use crate::{
+    api,
     app::State,
+    editor::{EditButton, What},
     markdown::{Piece, Shape, cited, parse, plain},
     model::{self, Link, Relative, picture_url},
     record::{Links, PersonLink, Picture},
     route::{Page, href},
     text,
+    writing::StoryForm,
 };
 
 /// Letters of a story shown in the list.
@@ -33,6 +36,7 @@ pub fn Stories() -> impl IntoView {
     view! {
         <div class="page">
             <h1>{text::STORIES}</h1>
+            <p class="act"><a href=Page::NewStory.href()>{text::WRITE_STORY}</a></p>
             {move || {
                 let all = all.get();
                 if all.is_empty() {
@@ -86,18 +90,52 @@ struct StoryView {
     audience: Option<String>,
     people: Vec<Relative>,
     outdated: Vec<Link>,
+    told: Told,
+}
+
+/// The text of a story, ready to be read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Told {
     text: Vec<Piece>,
     /// What the numbers in the text stand for, in order.
     notes: Vec<(Id, Link)>,
 }
 
+impl Told {
+    pub fn new(project: &Project, markdown: &str) -> Self {
+        let text = parse(markdown);
+        let notes = cited(&text)
+            .into_iter()
+            .filter_map(|id| Some((id, model::mention(project, id)?)))
+            .collect();
+        Self { text, notes }
+    }
+
+    pub fn show(self) -> impl IntoView {
+        let numbers: Notes = self
+            .notes
+            .iter()
+            .enumerate()
+            .map(|(n, (id, link))| (*id, (n + 1, link.clone())))
+            .collect();
+        view! {
+            <div class="prose">{pieces(self.text, &numbers)}</div>
+            {(!self.notes.is_empty()).then(|| view! {
+                <section class="notes" lang="en">
+                    <h2>{text::RESTS_ON}</h2>
+                    <ol>
+                        {self.notes.into_iter().map(|(_, link)| view! {
+                            <li><a href=href(link.to)>{link.label}</a></li>
+                        }).collect_view()}
+                    </ol>
+                </section>
+            })}
+        }
+    }
+}
+
 fn story(state: State, project: &Project, id: Id) -> Option<StoryView> {
     let s = project.story(id)?;
-    let text = parse(&s.text);
-    let notes = cited(&text)
-        .into_iter()
-        .filter_map(|id| Some((id, model::mention(project, id)?)))
-        .collect();
     let people = &s.people;
     Some(StoryView {
         title: s.title.clone(),
@@ -114,8 +152,7 @@ fn story(state: State, project: &Project, id: Id) -> Option<StoryView> {
             .into_iter()
             .filter_map(|id| model::mention(project, id))
             .collect(),
-        text,
-        notes,
+        told: Told::new(project, &s.text),
     })
 }
 
@@ -123,15 +160,11 @@ fn story(state: State, project: &Project, id: Id) -> Option<StoryView> {
 pub fn Story(id: Id) -> impl IntoView {
     let state = expect_context::<State>();
     let found = Memo::new(move |_| state.with(|p| story(state, p, id)));
-    let show = |s: StoryView| {
-        let numbers: Notes = s
-            .notes
-            .iter()
-            .enumerate()
-            .map(|(n, (id, link))| (*id, (n + 1, link.clone())))
-            .collect();
+    let open = Memo::new(move |_| state.open.with(|open| open.is_some_and(|o| o.on == id)));
+    let show = move |s: StoryView| {
         view! {
             <article>
+                <EditButton on=id what=What::Entry label=text::edit(&s.title) />
                 <h1>{s.title}</h1>
                 {s.audience.map(|who| view! { <p><span class="audience">{who}</span></p> })}
                 {(!s.people.is_empty()).then(|| view! {
@@ -144,34 +177,52 @@ pub fn Story(id: Id) -> impl IntoView {
                         <h2>{text::CHECK_AGAIN}</h2>
                         <p>{text::CHECK_AGAIN_HELP}</p>
                         <Links links=s.outdated />
+                        <button class="plain-button" on:click=move |_| still_right(state, id)>{text::STILL_RIGHT}</button>
                     </section>
                 })}
-                <div class="prose" lang=(!s.language.is_empty()).then_some(s.language)>
-                    {pieces(s.text, &numbers)}
-                </div>
-                {(!s.notes.is_empty()).then(|| view! {
-                    <section class="notes">
-                        <h2>{text::RESTS_ON}</h2>
-                        <ol>
-                            {s.notes.into_iter().map(|(_, link)| view! {
-                                <li><a href=href(link.to)>{link.label}</a></li>
-                            }).collect_view()}
-                        </ol>
-                    </section>
-                })}
+                <div lang=(!s.language.is_empty()).then_some(s.language)>{s.told.show()}</div>
             </article>
         }
         .into_any()
     };
     view! {
-        <div class="page story">
+        <div class="page story" class:editing=open>
             <p class="back"><a href=Page::Stories.href()>{text::ALL_STORIES}</a></p>
-            {move || found.get().map_or_else(
-                || view! { <p class="lead">{text::GONE}</p> }.into_any(),
-                show,
-            )}
+            {move || if open.get() {
+                view! { <StoryForm id /> }.into_any()
+            } else {
+                found.get().map_or_else(
+                    || view! { <p class="lead">{text::GONE}</p> }.into_any(),
+                    show,
+                )
+            }}
         </div>
     }
+}
+
+/// Somebody read the story again after what it cites had changed.
+fn still_right(state: State, id: Id) {
+    let project = state.project.get_untracked().unwrap_or_default();
+    let newest = state
+        .changes
+        .with_untracked(|c| c.first().map_or(0, |c| c.number));
+    let checked = Op::Update {
+        id: id.to_string(),
+        set: [("checked".to_owned(), newest.into())]
+            .into_iter()
+            .collect(),
+        add: serde_json::Map::new(),
+        rev: None,
+    };
+    let title = project.story(id).map(|s| s.title.clone());
+    let reason = text::read_again(&title.unwrap_or_default());
+    let seen = [(id, project.revision(id))].into_iter().collect();
+    spawn_local(async move {
+        match api::apply(&[checked], &reason, &seen).await {
+            Ok(applied) => state.saved(reason, applied.number.into_iter().collect()),
+            Err(failure) => state.tell(failure.to_string()),
+        }
+    });
 }
 
 /// Number and target of everything cited.
