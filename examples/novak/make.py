@@ -3,7 +3,7 @@
 
     python3 examples/novak/make.py FOLDER        # needs `pramen` on the PATH and Pillow
 
-The registers are drawn by this script. Lhota and Kunov do not exist; the cities do.
+The registers and portraits are drawn by these scripts. Lhota and Kunov do not exist; the cities do.
 """
 
 import json
@@ -11,9 +11,13 @@ import os
 import random
 import subprocess
 import sys
+import tempfile
+from functools import cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from portraits import album
 
 random.seed(1851)
 
@@ -40,6 +44,8 @@ PEOPLE = {
     "frank": ("Frank Novak", "male", "1911-08-12", "1979", "rapids", "printer"),
     "antonin": ("Antonín Novák", "male", "1887-06-12", "1916-07-04", "lhota", "smith"),
 }
+# Their baptisms are still to be found.
+UNPROVEN = {"barbora", "simon", "magdalena"}
 # child: father, mother
 PARENTS = {
     "emma": ("josef", "marie"),
@@ -98,6 +104,7 @@ FONTS = [
 ]
 
 
+@cache
 def font(size):
     path = next((f for f in FONTS if os.path.exists(f)), None)
     return ImageFont.truetype(path, size) if path else ImageFont.load_default(size)
@@ -129,16 +136,17 @@ def baptism(child):
 
 
 def filler():
-    names = list(LATIN.values())
-    surnames = list(GERMAN.values())
-    a, b, c = (random.choice(names) for _ in range(3))
-    s = random.choice(surnames)
+    given = {sex: sorted({LATIN[p[0].split()[0]] for p in PEOPLE.values() if p[1] == sex and p[0].split()[0] in LATIN}) for sex in ("male", "female")}
+    girl = random.random() < 0.5
+    child = random.choice(given["female" if girl else "male"])
+    father, mother = random.choice(given["male"]), random.choice(given["female"])
+    one, other = random.sample(GODPARENTS, 2)
     return [
-        f"Die {random.randint(1, 28)}. ejusdem baptizatus est",
-        f"{a}, filius legit.",
-        f"Pater {b} {s}, {random.choice(list(WORK.values()))} de Lhota",
-        f"Mater {c}",
-        f"Patrini {random.choice(GODPARENTS)[0]} et {random.choice(GODPARENTS)[0]}",
+        f"Die {random.randint(1, 28)}. ejusdem {'baptizata' if girl else 'baptizatus'} est",
+        f"{child}, {'filia' if girl else 'filius'} legit.",
+        f"Pater {father} {random.choice(list(GERMAN.values()))}, {random.choice(list(WORK.values()))} de Lhota",
+        f"Mater {mother}",
+        f"Patrini {one[0]} et {other[0]}",
     ]
 
 
@@ -146,7 +154,7 @@ def page(path, year, number, entry, row):
     """Draws one page of a register with `entry` as the `row`th of four."""
     w, h = 1500, 2100
     paper = Image.new("RGB", (w, h), (229, 213, 180))
-    spots = Image.effect_noise((w // 6, h // 6), 38).resize((w, h)).filter(ImageFilter.GaussianBlur(9))
+    spots = Image.effect_noise((w // 6, h // 6), 38).filter(ImageFilter.GaussianBlur(1.5)).resize((w, h))
     paper = Image.blend(paper, Image.merge("RGB", [spots.point(lambda v, k=k: int(v * k)) for k in (1.5, 1.36, 1.1)]), 0.24)
     draw = ImageDraw.Draw(paper)
     ink, faint = (62, 40, 24), (150, 112, 78)
@@ -168,13 +176,13 @@ def page(path, year, number, entry, row):
         draw.line((70, top + 430, w - 70, top + 430), fill=faint, width=1)
     shade = Image.linear_gradient("L").rotate(90).resize((w, h)).point(lambda v: 255 - max(0, 60 - v))
     paper = Image.composite(paper, Image.new("RGB", (w, h), (120, 92, 60)), shade)
-    paper = paper.rotate(random.uniform(-0.5, 0.5), resample=Image.BICUBIC, fillcolor=(196, 176, 140))
+    paper = paper.rotate(random.uniform(-0.5, 0.5), resample=Image.BILINEAR, fillcolor=(196, 176, 140))
     path.parent.mkdir(parents=True, exist_ok=True)
     paper.filter(ImageFilter.GaussianBlur(0.7)).save(path, quality=84)
     return f"0.03,{(200 + row * 460 - 14) / h:.3f},0.94,{452 / h:.3f}"
 
 
-def batch(folder):
+def batch(folder, pictures):
     ops = []
 
     def create(entity, ref=None, /, **data):
@@ -200,7 +208,7 @@ def batch(folder):
     for ref, (name, sex, born, died, home, work) in sorted(PEOPLE.items(), key=lambda p: p[1][2]):
         year, lines, godparents = baptism(ref)
         cites = []
-        if home in ("lhota", "kunov"):
+        if home in ("lhota", "kunov") and ref not in UNPROVEN:
             book = "old" if int(year) <= 1800 else "new"
             last[book] += random.randint(2, 6)
             scan, row = last[book], random.randint(0, 3)
@@ -289,6 +297,9 @@ The list calls him *Zimmermann*, a carpenter from Lhota, and already knows where
 ## Four at the table
 
 In January 1920 the census found them together: Joseph, Mary, Frank who was eight, and Emma who was four [$house].""")
+    for number, (date, place, regions) in enumerate(pictures, start=1):
+        people = [{"person": "$" + who, "region": region} for who, region in regions.items()]
+        ops.append({"op": "update", "id": f"F{number}", "set": {"date": date, "place": "$" + place, "note": "Drawn for this example.", "people": people}})
     return ops
 
 
@@ -300,7 +311,16 @@ def main():
         subprocess.run(["pramen", "-C", str(folder), "--actor", "example", *args], check=True, stdout=subprocess.DEVNULL, **kwargs)
 
     pramen("init", "--title", "Novák of Lhota")
-    ops = batch(folder)
+    pictures = []
+    with tempfile.TemporaryDirectory() as desk:
+        for picture, title, date, place, regions in album(font):
+            who = next(iter(regions), "")
+            title = title.replace(who + ",", PEOPLE[who][0] + ",") if who else title
+            path = Path(desk) / f"{len(pictures)}.jpg"
+            picture.save(path, quality=90)
+            pramen("add", str(path), "--title", title)
+            pictures.append((date, place, regions))
+    ops = batch(folder, pictures)
     pramen("apply", "--reason", "A family that never lived", "-", input=json.dumps(ops).encode())
     pramen("root", "P1")
     print(f"look at it with: pramen -C {folder} serve")
