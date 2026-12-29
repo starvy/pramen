@@ -2,6 +2,7 @@
 
 mod fetch;
 mod gedcom;
+mod install;
 mod site;
 mod token;
 mod view;
@@ -15,14 +16,22 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory as _, Parser, Subcommand};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
 use pramen_engine::{Engine, guide};
 use pramen_media::Media;
 
+/// The one place where anybody asks how old their pramen is.
+const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    "\nIt never looks for a newer version by itself; see ",
+    env!("CARGO_PKG_REPOSITORY"),
+    "/releases"
+);
+
 /// Evidence-first genealogy for people and AI agents.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(name = "pramen", version, long_version = LONG_VERSION)]
 struct Cli {
     /// Folder of the project.
     #[arg(
@@ -177,6 +186,9 @@ enum Command {
         #[arg(long, default_value_t = 4777)]
         port: u16,
     },
+    /// Write the man pages and shell completions into a folder laid out like `/usr/share`.
+    #[command(hide = true)]
+    InstallFiles { dir: PathBuf },
 }
 
 fn parse_scans(text: &str) -> Result<RangeInclusive<u32>, String> {
@@ -263,12 +275,13 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Guide => return print(&format!("{}\n\n{}\n", guide::INSTRUCTIONS, guide::APPLY)),
         Command::Pace(args) => return print(&fetch::pace(&args, agent)?),
+        Command::InstallFiles { dir } => return install::write(Cli::command(), &dir),
         _ => {}
     }
 
     let mut engine = Engine::open(&cli.project, actor)?;
     let text = match cli.command {
-        Command::Init { .. } | Command::Guide | Command::Pace(_) => {
+        Command::Init { .. } | Command::Guide | Command::Pace(_) | Command::InstallFiles { .. } => {
             unreachable!("handled above")
         }
         Command::Brief => engine.brief_text()?,

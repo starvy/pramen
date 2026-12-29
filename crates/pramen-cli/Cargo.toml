@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [[bin]]
@@ -17,6 +18,8 @@ embed-web = ["pramen-server/embed-web"]
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
 jiff.workspace = true
 pramen-archive.workspace = true
 pramen-core.workspace = true
