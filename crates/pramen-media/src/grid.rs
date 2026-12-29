@@ -84,7 +84,7 @@ fn blend(picture: &mut RgbImage, x: u32, y: u32) {
 }
 
 /// Writes digits on a white patch, clipped at the edges.
-fn write(picture: &mut RgbImage, left: u32, top: u32, scale: u32, text: &str) {
+pub fn write(picture: &mut RgbImage, left: u32, top: u32, scale: u32, text: &str) {
     let mut put = |x: u32, y: u32, colour| {
         if let Some(pixel) = picture.get_pixel_mut_checked(left + x, top + y) {
             *pixel = colour;

@@ -9,7 +9,7 @@ use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
 use pramen_engine::{Act, Engine, EngineError, Session, guide};
-use pramen_media::{Media, MediaError, ViewOptions, view};
+use pramen_media::{Media, MediaError, Scans, View, ViewOptions, sheet, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
     handler::server::wrapper::Parameters,
@@ -109,6 +109,9 @@ pub struct ViewArgs {
     source: Option<String>,
     #[serde(default)]
     scan: Option<u32>,
+    /// Last of several scans that start with `scan`, for one sheet of up to 40, each with its number.
+    #[serde(default)]
+    to: Option<u32>,
     /// Record id whose entry to show, instead of `source` and `scan`.
     #[serde(default)]
     record: Option<String>,
@@ -193,6 +196,27 @@ type Answer<T = String> = Result<T, String>;
 
 fn parse<T: std::str::FromStr<Err: std::fmt::Display>>(text: &str) -> Answer<T> {
     text.parse().map_err(|e: T::Err| e.to_string())
+}
+
+fn picture_of(view: &View) -> [ContentBlock; 2] {
+    let caption = format!("{}x{} px, region {}", view.width, view.height, view.region);
+    let image = BASE64_STANDARD.encode(&view.jpeg);
+    [
+        ContentBlock::text(caption),
+        ContentBlock::image(image, "image/jpeg"),
+    ]
+}
+
+/// Many scans on one sheet, and a word about those that are not here.
+fn several(Scans { present, missing }: &Scans, options: &ViewOptions) -> Answer<CallToolResult> {
+    let view = match (present.as_slice(), missing) {
+        ([], Some(missing)) => return Err(missing.to_string()),
+        ([(_, path)], _) => view(path, options),
+        (scans, _) => sheet(scans, options),
+    };
+    let mut content = picture_of(&view.map_err(|e| e.to_string())?).to_vec();
+    content.extend(missing.as_ref().map(|m| ContentBlock::text(m.to_string())));
+    Ok(CallToolResult::success(content))
 }
 
 fn parse_kind(text: &str) -> Answer<Kind> {
@@ -311,7 +335,7 @@ impl PramenServer {
     }
 
     #[tool(
-        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`.",
+        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`. To leaf through a volume, look at several scans on one sheet with `to`; a `region` then shows the same part of each, such as the margins.",
         annotations(read_only_hint = true)
     )]
     async fn view(
@@ -357,6 +381,11 @@ impl PramenServer {
                             })
                             .map_err(error)?;
                         engine.note(Act::Reading, &[source], Some(scan));
+                        if let Some(to) = args.to.filter(|to| *to != scan) {
+                            let scans = media.scans_in(source, scan..=to).map_err(error)?;
+                            drop(engine);
+                            return several(&scans, &options);
+                        }
                         vec![media.scan(source, scan).map(|path| (path, None))]
                     }
                     _ => return Err("give either `record`, or `source` and `scan`".to_owned()),
@@ -379,12 +408,7 @@ impl PramenServer {
                 match picture {
                     Ok(view) => {
                         shown = true;
-                        content.push(ContentBlock::text(format!(
-                            "{}x{} px, region {}",
-                            view.width, view.height, view.region
-                        )));
-                        let image = BASE64_STANDARD.encode(view.jpeg);
-                        content.push(ContentBlock::image(image, "image/jpeg"));
+                        content.extend(picture_of(&view));
                     }
                     Err(e) => content.push(ContentBlock::text(e.to_string())),
                 }

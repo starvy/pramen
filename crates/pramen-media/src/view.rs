@@ -9,7 +9,7 @@ use pramen_core::Region;
 
 use crate::{MediaError, grid};
 
-const JPEG_QUALITY: u8 = 85;
+pub const JPEG_QUALITY: u8 = 85;
 /// More enlargement adds pixels, not information.
 const MAX_UPSCALE: f64 = 2.0;
 /// Generous for a scan of a register, far too small for a decompression bomb.
@@ -51,8 +51,18 @@ pub struct View {
 
 /// Renders a scan, or a part of it, as JPEG.
 pub fn view(path: &Path, options: &ViewOptions) -> Result<View, MediaError> {
-    let page = open(path)?;
     let region = options.region.unwrap_or(Region::FULL);
+    let picture = render(&open(path)?, region, options);
+    Ok(View {
+        jpeg: encode(&picture, JPEG_QUALITY)?,
+        width: picture.width(),
+        height: picture.height(),
+        region,
+    })
+}
+
+/// The part of a page that `options` ask for, in grey or plain colours.
+pub fn render(page: &DynamicImage, region: Region, options: &ViewOptions) -> DynamicImage {
     let (x, y, w, h) = region.pixels(page.width(), page.height());
     let mut picture = page.crop_imm(x, y, w, h);
     if options.enhance {
@@ -73,17 +83,15 @@ pub fn view(path: &Path, options: &ViewOptions) -> Result<View, MediaError> {
         // JPEG has no transparency.
         picture = DynamicImage::ImageRgb8(picture.into_rgb8());
     }
+    picture
+}
 
+pub fn encode(picture: &DynamicImage, quality: u8) -> Result<Vec<u8>, MediaError> {
     let mut jpeg = Vec::new();
     picture
-        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY))
+        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, quality))
         .map_err(MediaError::Encode)?;
-    Ok(View {
-        jpeg,
-        width: picture.width(),
-        height: picture.height(),
-        region,
-    })
+    Ok(jpeg)
 }
 
 /// A photograph as JPEG without anything a camera or program wrote beside the picture, such as the place where
@@ -93,14 +101,10 @@ pub fn redrawn(path: &Path) -> Result<Vec<u8>, MediaError> {
     if !matches!(picture, DynamicImage::ImageLuma8(_)) {
         picture = DynamicImage::ImageRgb8(picture.into_rgb8());
     }
-    let mut jpeg = Vec::new();
-    picture
-        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, 92))
-        .map_err(MediaError::Encode)?;
-    Ok(jpeg)
+    encode(&picture, 92)
 }
 
-fn open(path: &Path) -> Result<DynamicImage, MediaError> {
+pub fn open(path: &Path) -> Result<DynamicImage, MediaError> {
     let decode = |source: ImageError| match source {
         ImageError::IoError(e) if e.kind() == io::ErrorKind::NotFound => {
             MediaError::Missing(path.to_owned())

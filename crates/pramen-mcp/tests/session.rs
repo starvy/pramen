@@ -161,6 +161,29 @@ async fn view_returns_an_image() {
     assert!(missing.contains("scan 50 of S1"), "{missing}");
 }
 
+#[tokio::test]
+async fn several_scans_come_on_one_sheet() {
+    let (dir, client) = session().await;
+    apply_example(&client).await;
+    let folder = dir.path().join("media/scans/S1");
+    std::fs::create_dir_all(&folder).unwrap();
+    for scan in [3, 4, 6] {
+        let path = folder.join(format!("{scan:04}.jpg"));
+        image::RgbImage::new(100, 80).save(path).unwrap();
+    }
+    let args = json!({"source": "S1", "scan": 3, "to": 6});
+    let result = call(&client, "view", args).await;
+    assert!(result.content[1].as_image().is_some());
+    let missing = &result.content[2].as_text().unwrap().text;
+    assert!(missing.contains("scans 5 of S1"), "{missing}");
+
+    for (to, expected) in [(2, "2 to 40 scans"), (4000, "2 to 40 scans")] {
+        let args = json!({"source": "S1", "scan": 3, "to": to});
+        let (text, failed) = ask(&client, "view", args).await;
+        assert!(failed && text.contains(expected), "{text}");
+    }
+}
+
 /// Tool descriptions are paid for in every session of every agent.
 #[tokio::test]
 async fn the_tools_stay_cheap() {

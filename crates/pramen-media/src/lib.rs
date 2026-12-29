@@ -5,11 +5,13 @@
 
 mod grid;
 mod library;
+mod sheet;
 mod view;
 
 use std::{io, path::PathBuf};
 
-pub use library::{Media, Stored, extension_of};
+pub use library::{Media, Scans, Stored, extension_of};
+pub use sheet::{MAX_PAGES, sheet};
 pub use view::{View, ViewOptions, redrawn, view};
 
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +34,13 @@ pub enum MediaError {
         source_id: pramen_core::Id,
         scan: u32,
     },
+    #[error("scans {} of {source_id} are not downloaded; get them with `pramen fetch`", scans.iter().map(u32::to_string).collect::<Vec<_>>().join(", "))]
+    NoScans {
+        source_id: pramen_core::Id,
+        scans: Vec<u32>,
+    },
+    #[error("a sheet shows 2 to {MAX_PAGES} scans, not {0}")]
+    SheetSize(usize),
     #[error("{0} has no image; look for its page in the source")]
     NoImage(pramen_core::Id),
     #[error("{} has no ending such as .jpg or .pdf, so its type is unknown", .0.display())]

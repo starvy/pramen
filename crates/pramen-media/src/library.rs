@@ -2,13 +2,22 @@ use std::{
     fmt::Write as _,
     fs,
     io::{self, Read as _, Write as _},
+    ops::RangeInclusive,
     path::{Path, PathBuf},
 };
 
 use pramen_core::{Id, Kind, Project, Region, model::File};
 use sha2::{Digest as _, Sha256};
 
-use crate::MediaError;
+use crate::{MediaError, sheet::MAX_PAGES};
+
+/// Some scans of a source, by their numbers.
+#[derive(Debug)]
+pub struct Scans {
+    pub present: Vec<(u32, PathBuf)>,
+    /// What to say of those that are not here.
+    pub missing: Option<MediaError>,
+}
 
 /// The `media` folder of a project.
 ///
@@ -108,6 +117,23 @@ impl Media {
                 source_id: source,
                 scan,
             })
+    }
+
+    /// The scans of a range, at most as many as fit on a [`sheet`](crate::sheet).
+    pub fn scans_in(&self, source: Id, range: RangeInclusive<u32>) -> Result<Scans, MediaError> {
+        if range.end().saturating_sub(*range.start()) as usize >= MAX_PAGES {
+            let asked = range.end() - range.start();
+            return Err(MediaError::SheetSize((asked as usize).saturating_add(1)));
+        }
+        let mut present = self.scans_present(source)?;
+        present.retain(|(n, _)| range.contains(n));
+        let missing = range.filter(|n| !present.iter().any(|(m, _)| m == n));
+        let missing: Vec<u32> = missing.collect();
+        let missing = (!missing.is_empty()).then_some(MediaError::NoScans {
+            source_id: source,
+            scans: missing,
+        });
+        Ok(Scans { present, missing })
     }
 
     /// Where the content of a file lies.

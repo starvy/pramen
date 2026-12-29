@@ -68,6 +68,7 @@ pramen find nowak        # finds Novák: spelling does not matter
 pramen show P1
 pramen brief             # where the research stands
 pramen fetch S1 41 https://images.example.org/12-3/41.jpg   # politely, and none twice
+pramen view S1 40-55 -o pages.jpg                         # leaf through a volume on one sheet
 pramen view R1 -o entry.jpg                                # just the entry, not the page
 pramen add portrait.jpg --title "Karel in 1790"
 pramen import tree.ged --dry-run                           # what another program knows, and what would not fit
