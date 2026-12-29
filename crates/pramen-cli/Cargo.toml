@@ -1,0 +1,34 @@
+[package]
+name = "pramen-cli"
+description = "The `pramen` command."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pramen"
+path = "src/main.rs"
+
+[features]
+embed-web = ["pramen-server/embed-web"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+pramen-archive.workspace = true
+pramen-core.workspace = true
+pramen-engine.workspace = true
+pramen-mcp.workspace = true
+pramen-media.workspace = true
+pramen-server.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

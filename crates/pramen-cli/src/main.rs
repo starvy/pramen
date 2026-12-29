@@ -1,0 +1,342 @@
+//! The `pramen` command: everything the engine can do, for terminals, scripts and agents without MCP.
+
+mod fetch;
+mod view;
+
+use std::{
+    io::{Read as _, Write as _},
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+
+use anyhow::{Context as _, Result};
+use clap::{Parser, Subcommand};
+use pramen_core::{Actor, ActorKind, Id, Kind, Op};
+use pramen_engine::{Engine, guide};
+use pramen_media::Media;
+
+/// Evidence-first genealogy for people and AI agents.
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    /// Folder of the project.
+    #[arg(
+        long,
+        short = 'C',
+        global = true,
+        env = "PRAMEN_PROJECT",
+        default_value = "."
+    )]
+    project: PathBuf,
+    /// Name under which changes are recorded.
+    #[arg(long, global = true, env = "PRAMEN_ACTOR")]
+    actor: Option<String>,
+    /// Record changes as made by an AI agent, so that they wait for review.
+    #[arg(long, global = true, env = "PRAMEN_AGENT")]
+    agent: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Create a project.
+    Init {
+        #[arg(long)]
+        title: String,
+    },
+    /// State of the research on one screen.
+    Brief,
+    /// Search names in any spelling, places, years and texts.
+    Find {
+        #[arg(required = true)]
+        query: Vec<String>,
+        /// `person`, `source`, `record`, `place`, …
+        #[arg(long, value_parser = parse_kind)]
+        kind: Option<Kind>,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Everything about the given entities, such as P1 or R12.
+    Show {
+        #[arg(required = true)]
+        ids: Vec<Id>,
+    },
+    /// Which scan of a source shows a page.
+    Locate {
+        source: Id,
+        /// `393`, `214r`, `214v`, or a mark such as the letter `W`.
+        page: String,
+        #[arg(long, default_value = "")]
+        section: String,
+    },
+    /// Download images of scans into the project, politely and none twice.
+    Fetch(fetch::FetchArgs),
+    /// Show or set how fast a site may be asked. Only the owner of this computer sets it.
+    Pace(fetch::PaceArgs),
+    /// Save a view of a scan, a record or a file as JPEG.
+    View(view::ViewArgs),
+    /// Copy a photograph or document into the project.
+    Add {
+        file: PathBuf,
+        /// What it shows.
+        #[arg(long)]
+        title: String,
+    },
+    /// Apply a batch of operations, all or none. See `pramen guide`.
+    Apply {
+        /// JSON array of operations; `-` reads standard input.
+        file: PathBuf,
+        /// Why, in one sentence.
+        #[arg(long, short)]
+        reason: String,
+        /// Check and report without storing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Contradictions and weak spots.
+    Check,
+    /// Who changed what and why, newest first.
+    History {
+        id: Option<Id>,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+    /// Revert one change set by a new one.
+    Undo { number: u32 },
+    /// Mark change sets as looked at.
+    Review {
+        #[arg(required = true)]
+        numbers: Vec<u32>,
+    },
+    /// Changes agents would like to make to what a person wrote.
+    Suggestions,
+    /// Carry out a suggestion.
+    Accept { number: u32 },
+    /// Drop a suggestion.
+    Decline { number: u32 },
+    /// Remove a person or file for good, also from history and backups. This cannot be undone.
+    Erase {
+        id: Id,
+        /// Confirms that it cannot be undone.
+        #[arg(long, required = true)]
+        forever: bool,
+    },
+    /// Set the person the research starts from.
+    Root { person: Id },
+    /// Print the whole project as JSON.
+    Export,
+    /// Print the rules of research and the format of operations.
+    Guide,
+    /// Serve the project to an AI agent over MCP on standard input and output.
+    Mcp,
+    /// Open the project in a browser.
+    Serve {
+        #[arg(long, default_value_t = 4777)]
+        port: u16,
+    },
+}
+
+fn parse_kind(text: &str) -> Result<Kind, String> {
+    let names = || Kind::ALL.map(Kind::as_str).join(", ");
+    Kind::ALL
+        .into_iter()
+        .find(|kind| kind.as_str() == text)
+        .ok_or_else(|| format!("use one of {}", names()))
+}
+
+/// Agents that run commands announce themselves in the environment. Their changes must not pass for those
+/// of the person whose terminal they use.
+fn agent_in_environment() -> Option<&'static str> {
+    [
+        ("CLAUDECODE", "Claude Code"),
+        ("GEMINI_CLI", "Gemini CLI"),
+        ("CURSOR_AGENT", "Cursor"),
+    ]
+    .into_iter()
+    .find(|(variable, _)| std::env::var_os(variable).is_some_and(|value| !value.is_empty()))
+    .map(|(_, name)| name)
+}
+
+fn main() -> ExitCode {
+    // Standard output belongs to answers and to the MCP protocol; logs go to standard error.
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("PRAMEN_LOG")
+                .unwrap_or_else(|_| "warn".into()),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        // `pramen show P1 | head` closes the pipe early, which is fine.
+        Err(e) if is_broken_pipe(&e) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn is_broken_pipe(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe)
+}
+
+fn print(text: &str) -> Result<()> {
+    let mut out = std::io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    Ok(out.flush()?)
+}
+
+fn run(cli: Cli) -> Result<()> {
+    let detected = agent_in_environment();
+    let agent = cli.agent || detected.is_some();
+    let kind = if agent {
+        ActorKind::Agent
+    } else {
+        ActorKind::Human
+    };
+    let name = cli
+        .actor
+        .clone()
+        .unwrap_or_else(|| detected.unwrap_or(kind.as_str()).to_owned());
+    let actor = Actor { kind, name };
+    match cli.command {
+        Command::Init { title } => {
+            Engine::create(&cli.project, &title, actor)?;
+            return print(&format!(
+                "created project `{title}` in {}\n",
+                cli.project.display()
+            ));
+        }
+        Command::Guide => return print(&format!("{}\n\n{}\n", guide::INSTRUCTIONS, guide::APPLY)),
+        Command::Pace(args) => return print(&fetch::pace(&args, agent)?),
+        _ => {}
+    }
+
+    let mut engine = Engine::open(&cli.project, actor)?;
+    let text = match cli.command {
+        Command::Init { .. } | Command::Guide | Command::Pace(_) => {
+            unreachable!("handled above")
+        }
+        Command::Brief => engine.brief_text()?,
+        Command::Find { query, kind, limit } => engine.find_text(&query.join(" "), kind, limit)?,
+        Command::Show { ids } => engine.show_text(&ids)?,
+        Command::Locate {
+            source,
+            page,
+            section,
+        } => engine.locate_text(source, &section, &page)?,
+        Command::Fetch(args) => return fetch::run(&mut engine, &args),
+        Command::View(args) => view::run(&mut engine, &args)?,
+        Command::Add { file, title } => add(&mut engine, &file, &title)?,
+        Command::Apply {
+            file,
+            reason,
+            dry_run,
+        } => {
+            let ops = read_ops(&file)?;
+            engine.apply(&ops, &reason, dry_run)?.text(dry_run)
+        }
+        Command::Check => engine.check_text()?,
+        Command::History { id, limit } => engine.history_text(id, limit)?,
+        Command::Undo { number } => format!("undid #{number} as #{}\n", engine.undo(number)?),
+        Command::Review { numbers } => {
+            for number in &numbers {
+                engine.review(*number)?;
+            }
+            format!("reviewed {} change sets\n", numbers.len())
+        }
+        Command::Suggestions => engine.suggestions_text()?,
+        Command::Accept { number } => engine.accept(number)?.text(false),
+        Command::Decline { number } => {
+            engine.decline(number)?;
+            format!("declined suggestion {number}\n")
+        }
+        Command::Erase { id, .. } => erase(&mut engine, id)?,
+        Command::Root { person } => {
+            engine.set_root(person)?;
+            format!("research starts from {person}\n")
+        }
+        Command::Export => serde_json::to_string_pretty(&engine.project()?.export())? + "\n",
+        Command::Mcp => {
+            return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
+        }
+        Command::Serve { port } => return serve(engine, port),
+    };
+    print(&text)
+}
+
+fn serve(engine: Engine, port: u16) -> Result<()> {
+    let ready = |address| {
+        // Nobody may be listening on standard output, and the server runs regardless.
+        let _ = print(&format!("http://{address}  (Ctrl+C stops)\n"));
+    };
+    let stop = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    runtime()?
+        .block_on(pramen_server::serve(engine, port, ready, stop))
+        .with_context(|| format!("port {port}"))
+}
+
+fn add(engine: &mut Engine, file: &Path, title: &str) -> Result<String> {
+    let stored = Media::of_project(engine.dir()).add(file)?;
+    let same = engine
+        .project()?
+        .files()
+        .find(|(_, f)| f.hash == stored.hash)
+        .map(|(id, _)| id);
+    if let Some(id) = same {
+        return Ok(format!("already there as {id}\n"));
+    }
+    let op = serde_json::from_value(serde_json::json!({
+        "op": "create", "kind": "file",
+        "data": {"title": title, "hash": stored.hash, "extension": stored.extension}
+    }))?;
+    Ok(engine
+        .apply(&[op], &format!("Add {title}"), false)?
+        .text(false))
+}
+
+fn erase(engine: &mut Engine, id: Id) -> Result<String> {
+    let erased = engine.erase(id)?;
+    let media = Media::of_project(engine.dir());
+    for (hash, extension) in &erased.files {
+        media.remove(hash, extension)?;
+    }
+    let list = |ids: &mut dyn Iterator<Item = &Id>| {
+        ids.map(ToString::to_string).collect::<Vec<_>>().join(" ")
+    };
+    let gone = list(&mut erased.ids.iter());
+    let left = match list(&mut erased.mentioned_in.iter()) {
+        ids if ids.is_empty() => String::new(),
+        ids => format!("the name still appears in the text of {ids}\n"),
+    };
+    Ok(format!(
+        "erased {gone} from the project, its history and its backups; copies elsewhere are untouched\n{left}"
+    ))
+}
+
+fn runtime() -> Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?)
+}
+
+/// The text of a file, or of standard input for `-`.
+fn read(file: &Path) -> Result<String> {
+    if file.as_os_str() == "-" {
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text)?;
+        return Ok(text);
+    }
+    std::fs::read_to_string(file).with_context(|| file.display().to_string())
+}
+
+fn read_ops(file: &Path) -> Result<Vec<Op>> {
+    serde_json::from_str(&read(file)?)
+        .context("the operations are not valid; `pramen guide` shows the format")
+}
