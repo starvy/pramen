@@ -89,16 +89,17 @@ pub struct Store {
 impl Store {
     /// Creates a project in `dir`, which may exist but must not contain one yet.
     pub fn create(dir: &Path, title: &str) -> Result<Self> {
-        let mut folder = std::fs::DirBuilder::new();
-        folder.recursive(true);
-        // What a family knows about its living members is not for other users of the computer.
+        private_folder(dir)?;
+        let path = dir.join(FILE_NAME);
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
-        folder.create(dir).map_err(|source| StoreError::Io {
-            path: dir.to_owned(),
-            source,
-        })?;
-        let mut db = connect(&dir.join(FILE_NAME), true)?;
+        let is_new = !path.exists();
+        let mut db = connect(&path, true)?;
+        // The folder may have been there and be open to others. SQLite gives its other files the same rights.
+        #[cfg(unix)]
+        if is_new {
+            let ours = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+            std::fs::set_permissions(&path, ours).map_err(backup::io(&path))?;
+        }
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if user_version(&tx)? != 0 {
             return Err(StoreError::Exists(dir.to_owned()));
@@ -419,6 +420,15 @@ impl Writer<'_> {
         }
         Ok(number)
     }
+}
+
+/// What a family knows about its living members is not for other users of the computer.
+fn private_folder(dir: &Path) -> Result<()> {
+    let mut folder = std::fs::DirBuilder::new();
+    folder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
+    folder.create(dir).map_err(backup::io(dir))
 }
 
 fn connect(path: &Path, create: bool) -> Result<Connection> {

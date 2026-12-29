@@ -94,7 +94,7 @@ pub fn start_over(db: &Connection, dir: &Path) -> Result<()> {
 /// Held while copies are made or removed, so that none appears behind the back of an erasure.
 pub fn lock(dir: &Path) -> Result<File> {
     let folder = folder(dir);
-    fs::create_dir_all(&folder).map_err(io(&folder))?;
+    crate::private_folder(&folder)?;
     let path = folder.join(".lock");
     let file = File::create(&path).map_err(io(&path))?;
     file.lock().map_err(io(&path))?;
