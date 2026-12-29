@@ -50,6 +50,8 @@ export interface Claim {
   name_type?: 'birth' | 'married' | 'farm' | 'religious' | 'changed' | 'nickname' | 'script';
   certainty: Certainty;
   records?: string[];
+  /** It rests on something the family keeps for itself. */
+  kept?: boolean;
   note?: string;
 }
 

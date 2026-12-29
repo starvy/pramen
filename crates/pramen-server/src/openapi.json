@@ -337,7 +337,8 @@
         "description": "Its pictures are served from `/media/files/{id}`, `/media/faces/{id}/{person}` for the part that shows one person, `/media/records/{id}/{part}` and `/media/scans/{source}/{scan}`, smaller with `?side=` pixels, with the same token.",
         "parameters": [
           { "name": "title", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "person", "in": "query", "description": "Somebody it shows.", "schema": { "$ref": "#/components/schemas/Id" } }
+          { "name": "person", "in": "query", "description": "Somebody it shows.", "schema": { "$ref": "#/components/schemas/Id" } },
+          { "name": "visible_to", "in": "query", "description": "The group a new file is limited to. With `family`, neither it nor what is read from it gets onto a website.", "schema": { "type": "string" } }
         ],
         "requestBody": { "required": true, "description": "The content, at most 64 MiB. Its type is found out from the content.", "content": { "application/octet-stream": {} } },
         "responses": {

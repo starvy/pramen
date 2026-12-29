@@ -1,10 +1,12 @@
 ---
-/** The records a statement rests on. */
+/** The records a statement rests on, or that the family keeps them for itself. */
 import { label, link, records } from '../data.ts';
-interface Props { ids?: string[] }
-const { ids = [] } = Astro.props;
+import { t } from '../i18n/index.ts';
+interface Props { ids?: string[]; kept?: boolean }
+const { ids = [], kept } = Astro.props;
 const known = ids.filter((id) => records.has(id));
 ---
 {known.length > 0 && (
   <ul class="rests">{known.map((id) => <li><a href={link(id)}>{label(id)}</a></li>)}</ul>
 )}
+{kept && <p class="kept">{t.kept}</p>}

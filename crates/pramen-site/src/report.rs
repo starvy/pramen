@@ -117,6 +117,7 @@ pub fn report(engine: &mut Engine, year: i32) -> Result<String> {
         "to change this, `pramen apply` one of these, as a person and not through an agent:
   {\"op\":\"update\",\"id\":\"P1\",\"set\":{\"living\":false}}            they have died
   {\"op\":\"update\",\"id\":\"P1\",\"set\":{\"visible_to\":[\"public\"]}}   they agree to be shown; on a file or record: its image may be shown
+  {\"op\":\"update\",\"id\":\"F1\",\"set\":{\"visible_to\":[\"family\"]}}   it stays in the family, with everything read from it
   {\"op\":\"update\",\"id\":\"T1\",\"set\":{\"visible_to\":[]}}           nobody but you sees it\n",
     );
     Ok(out)

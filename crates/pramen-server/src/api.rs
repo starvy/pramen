@@ -371,13 +371,15 @@ struct Upload {
     title: String,
     /// Somebody it shows.
     person: Option<Id>,
+    /// The one group it is limited to, such as `family`.
+    visible_to: Option<String>,
 }
 
 /// Takes the content of one file as it is.
 async fn upload(
     State(app): State<App>,
     By(by): By,
-    Query(Upload { title, person }): Query<Upload>,
+    Query(upload): Query<Upload>,
     content: Bytes,
 ) -> Answer<Done> {
     let (id, number) = app
@@ -385,7 +387,15 @@ async fn upload(
             engine.can_write()?;
             Ok(Media::of_project(engine.dir())
                 .add_content(&content)
-                .map(|stored| engine.add_file(&title, &stored.hash, &stored.extension, person)))
+                .map(|stored| {
+                    let Upload {
+                        title,
+                        person,
+                        visible_to,
+                    } = &upload;
+                    let (hash, extension) = (&stored.hash, &stored.extension);
+                    engine.add_file(title, hash, extension, *person, visible_to.as_deref())
+                }))
         })
         .await???;
     Ok(Json(Done {

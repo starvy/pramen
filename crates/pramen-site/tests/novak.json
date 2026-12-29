@@ -15,6 +15,8 @@
   {"op": "create", "kind": "record", "ref": "$letter", "data": {"source": "$papers", "kind": "birth", "title": "secret", "people": [{"name": "Tomáš", "person": "$tomas"}]}},
   {"op": "create", "kind": "claim", "data": {"person": "$tomas", "kind": "birth", "date": "1960", "place": "$kunov", "certainty": "certain", "records": ["$letter"], "value": "secret"}},
   {"op": "create", "kind": "claim", "data": {"person": "$tomas", "kind": "parent", "other": "$jan", "certainty": "certain", "records": ["$letter"], "note": "secret"}},
+  {"op": "create", "kind": "record", "ref": "$kept", "data": {"source": "$memory", "kind": "letter", "title": "secret letter", "date": "1872", "transcription": "secret", "visible_to": ["family"]}},
+  {"op": "create", "kind": "claim", "data": {"person": "$jan", "kind": "military", "value": "dragoon", "date": "1872", "certainty": "certain", "records": ["$kept"]}},
   {"op": "create", "kind": "claim", "data": {"person": "$jan", "kind": "birth", "date": "1851-03-19", "place": "$lhota", "house": "7", "certainty": "certain", "records": ["$baptism"]}},
   {"op": "create", "kind": "claim", "data": {"person": "$jan", "kind": "birth", "date": "1849", "certainty": "refuted", "records": ["$baptism"], "note": "Another Jan Novák."}},
   {"op": "create", "kind": "claim", "data": {"person": "$jan", "kind": "death", "date": "1919", "place": "$kunov", "certainty": "probable", "records": ["$census"]}},

@@ -27,5 +27,5 @@ const value = c.kind === 'name' && c.name_type ? `${c.value} (${t.nameType[c.nam
     <Badge certainty={c.certainty} />
   </p>
   {c.note && <Text text={c.note} class="reasoning" />}
-  <Records ids={c.records} />
+  <Records ids={c.records} kept={c.kept} />
 </div>

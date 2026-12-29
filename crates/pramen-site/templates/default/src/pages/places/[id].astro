@@ -26,7 +26,7 @@ const inside = [...places.values()].filter((p) => p.within === place.id);
       <section>
         <h2>{t.happened}</h2>
         <dl class="claims">
-          {events.map((claim) => <div><dt>{t.claim[claim.kind]}</dt><dd><Statement claim={{ ...claim, place: undefined, records: undefined, note: undefined }} /></dd></div>)}
+          {events.map((claim) => <div><dt>{t.claim[claim.kind]}</dt><dd><Statement claim={{ ...claim, place: undefined, records: undefined, kept: undefined, note: undefined }} /></dd></div>)}
         </dl>
       </section>
     )}

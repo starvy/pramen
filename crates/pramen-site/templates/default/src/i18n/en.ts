@@ -99,6 +99,8 @@ export const en = {
     refuted: 'Contradicted by better evidence. It is kept, so that nobody believes it again.',
   } as Record<Certainty, string>,
 
+  kept: 'The family keeps the record of this.',
+
   // stories
   chapters: 'Chapters',
   noStories: 'No stories yet.',

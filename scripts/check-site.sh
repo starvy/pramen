@@ -27,8 +27,9 @@ for page in index tree/index people/p2/index records/r1/index stories/t1/index g
     test -s "dist/$page.html" || { echo "dist/$page.html was not built" >&2; exit 1; }
 done
 test -s dist/media/f1.jpg || { echo 'the picture was not exported' >&2; exit 1; }
-# Everything about the one who is alive says `secret`.
+grep -q 'The family keeps the record of this' dist/people/p2/index.html || { echo 'proof that the family keeps is not mentioned' >&2; exit 1; }
+# Everything about the one who is alive, and what the family keeps, says `secret`.
 if grep -rliE 'secret|Tomáš|1960' dist data; then
-    echo 'the files above tell about somebody who is alive' >&2
+    echo 'the files above tell what is private' >&2
     exit 1
 fi

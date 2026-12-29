@@ -480,13 +480,14 @@ impl Engine {
     }
 
     /// Makes a file that lies in the library part of the project, once, with `person` on it if given.
-    /// Returns its id and the change set, if there was anything to change.
+    /// A new one is limited to `visible_to`. Returns its id and the change set, if there was anything to change.
     pub fn add_file(
         &mut self,
         title: &str,
         hash: &str,
         extension: &str,
         person: Option<Id>,
+        visible_to: Option<&str>,
     ) -> Result<(Id, Option<u32>)> {
         self.can_write()?;
         let there = self
@@ -499,7 +500,8 @@ impl Engine {
             Some((id, shown)) if shown || person.is_none() => return Ok((id, None)),
             Some((id, _)) => json!({"op": "update", "id": id, "add": {"people": people}}),
             None => json!({"op": "create", "kind": "file", "data": {
-                "title": title, "hash": hash, "extension": extension, "people": people
+                "title": title, "hash": hash, "extension": extension, "people": people,
+                "visible_to": visible_to.map(|group| [group]),
             }}),
         };
         let op = serde_json::from_value(op).expect("written above");

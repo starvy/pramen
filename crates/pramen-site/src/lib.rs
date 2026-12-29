@@ -152,13 +152,17 @@ struct Public {
     cuttings: BTreeMap<Id, File>,
     /// Images of the records whose cut-outs are shown without a decision about each.
     old: BTreeMap<Id, Vec<Part>>,
+    /// Claims whose proof the family keeps.
+    kept: BTreeSet<Id>,
 }
 
 fn public(mut engine: Engine, entries: Entries) -> Result<Public> {
     let whole = engine.project()?.into_owned();
     let root = whole.root;
     let year = this_year();
-    engine.set_viewer(Viewer::Public { year });
+    let viewer = Viewer::Public { year };
+    let kept = whole.kept_by_family(&viewer);
+    engine.set_viewer(viewer);
     let project = engine.project()?.into_owned();
     let mut old = BTreeMap::new();
     let mut cuttings = BTreeMap::new();
@@ -187,6 +191,7 @@ fn public(mut engine: Engine, entries: Entries) -> Result<Public> {
         project,
         cuttings,
         old,
+        kept,
     })
 }
 
@@ -205,7 +210,7 @@ fn write(public: &Public, dir: &Path) -> Result<Written> {
     let mut missing = Vec::new();
     let images = pictures(public, &media, &mut missing)?;
     let today = ZonedDateTime::now().date().to_string();
-    let data = data::data(&public.project, public.root, &images, today);
+    let data = data::data(&public.project, public.root, &images, &public.kept, today);
     save(&folder, "site", &json(&data.site))?;
     list(&folder, "people", &data.people)?;
     list(&folder, "claims", &data.claims)?;

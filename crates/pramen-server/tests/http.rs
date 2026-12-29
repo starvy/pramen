@@ -359,6 +359,14 @@ async fn takes_pictures_by_their_content_and_once() {
     assert_eq!(body, r#"{"number":2,"id":"F1"}"#);
     let (_, body) = upload("/api/v1/files?title=Again&person=P1", photo).await;
     assert_eq!(body, r#"{"number":null,"id":"F1"}"#);
+    let mut letter = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(10, 20)
+        .write_to(&mut letter, image::ImageFormat::Jpeg)
+        .unwrap();
+    let kept = "/api/v1/files?title=Letter&visible_to=family";
+    assert_eq!(upload(kept, letter.into_inner()).await.0, StatusCode::OK);
+    let (_, file) = send(&site, "GET", "/api/v1/entities/F2", &[]).await;
+    assert!(file.contains(r#""visible_to":["family"]"#), "{file}");
     for (uri, status) in [
         ("/media/files/F1", StatusCode::OK),
         ("/media/faces/F1/P1?side=100", StatusCode::OK),

@@ -89,7 +89,7 @@ const first = namedIn.find((r) => r.images?.length);
                     {p.parentage && <span class="soft">{t.parentage[p.parentage]}</span>}
                     {p.certainty && <Badge certainty={p.certainty} />}
                     {claim?.note && <Text text={claim.note} class="reasoning" />}
-                    {p.certainty !== 'certain' && <Records ids={claim?.records} />}
+                    {p.certainty !== 'certain' && <Records ids={claim?.records} kept={claim?.kept} />}
                   </li>
                 );
               })}

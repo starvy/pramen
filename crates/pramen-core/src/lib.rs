@@ -20,7 +20,7 @@ pub mod project;
 pub mod reading;
 pub mod region;
 
-pub use access::{PUBLIC, Viewer};
+pub use access::{FAMILY, PUBLIC, Viewer};
 pub use change::{Actor, ActorKind, Change, ChangeError, ChangeSet, Op};
 pub use check::{Finding, Severity};
 pub use date::HistoricalDate;

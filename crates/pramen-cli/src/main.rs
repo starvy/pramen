@@ -436,7 +436,7 @@ fn serve(engine: Engine, port: u16, locked: bool, agent: bool) -> Result<()> {
 
 fn add(engine: &mut Engine, file: &Path, title: &str) -> Result<String> {
     let stored = Media::of_project(engine.dir()).add(file)?;
-    let (id, change) = engine.add_file(title, &stored.hash, &stored.extension, None)?;
+    let (id, change) = engine.add_file(title, &stored.hash, &stored.extension, None, None)?;
     Ok(match change {
         Some(number) => format!("applied as #{number}\ncreated: {id}\n"),
         None => format!("already there as {id}\n"),

@@ -8,7 +8,7 @@ use pramen_core::{
     Change, ChangeError, HistoricalDate, Id, Kind, Op, Project, Severity, Viewer,
     change::{apply, split},
     check::check,
-    model::{Certainty, ClaimKind},
+    model::{Certainty, Claim, ClaimKind},
 };
 use serde_json::{Value, json};
 
@@ -485,6 +485,73 @@ fn modern_family() -> Fixture {
     f.project.title = "Ancestors of Karel Novák".into();
     f.project.root = Some(id("P1"));
     f
+}
+
+/// What a family keeps for itself, and what only waits for a decision. The secret things say `tajné`.
+fn with_documents() -> Fixture {
+    let mut f = Fixture::family();
+    let file = |handle: &str, letter: &str, title: &str, groups: Value| {
+        json!({"op": "create", "kind": "file", "ref": handle, "data": {
+            "title": title, "hash": letter.repeat(64), "extension": "jpg", "visible_to": groups,
+        }})
+    };
+    let read = |handle: &str, file: &str, title: &str| {
+        json!({"op": "create", "kind": "record", "ref": handle, "data": {
+            "source": "$chest", "kind": "letter", "title": title, "date": "1770", "transcription": title,
+            "summary": title, "translations": {"en": title}, "parts": [{"file": file}],
+        }})
+    };
+    f.apply(json!([
+        {"op": "create", "kind": "source", "ref": "$chest", "data": {"title": "Family papers"}},
+        file("$kept", "a", "tajné letter", json!(["family"])),
+        file("$waiting", "b", "Undecided", json!(null)),
+        read("$letter", "$kept", "tajné words"),
+        read("$page", "$waiting", "Read from a page"),
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "occupation", "value": "miller", "certainty": "certain", "records": ["$letter"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "residence", "house": "12", "certainty": "certain", "records": ["$letter", "$page"]}},
+        {"op": "create", "kind": "story", "data": {"title": "tajné", "text": "He wrote home [$letter]."}},
+        {"op": "create", "kind": "story", "data": {"title": "The page", "text": "It is written [$page]."}},
+    ]))
+    .unwrap();
+    f
+}
+
+#[test]
+fn a_document_the_family_keeps_takes_its_words_along() {
+    let f = with_documents();
+    let text = |project: &Project| serde_json::to_string(&project.export()).unwrap();
+    let public = f.project.seen_by(&PUBLIC_2026);
+    let shown = text(&public);
+    assert!(!shown.contains("ajn"), "{shown}");
+    // Whoever has not decided about a picture still shows what was read from it.
+    assert!(shown.contains("Read from a page") && !shown.contains("Undecided"));
+
+    // What rests on the letter stands, and the family may say that it has the proof.
+    let work = |c: &Claim| c.value == "miller";
+    let (miller, claim) = public.claims().find(|(_, c)| work(c)).unwrap();
+    assert!(claim.records.is_empty());
+    assert_eq!(f.project.kept_by_family(&PUBLIC_2026), [miller].into());
+
+    let member = |group: &str| Viewer::Member {
+        groups: [group.to_owned()].into(),
+    };
+    assert!(text(&f.project.seen_by(&member("family"))).contains("tajné words"));
+    assert!(!text(&f.project.seen_by(&member("guests"))).contains("ajn"));
+}
+
+#[test]
+fn nothing_is_said_about_proof_that_is_hidden_for_somebody() {
+    let mut f = with_documents();
+    let mut records = f.project.records();
+    let (letter, _) = records.find(|(_, r)| r.title.contains("ajn")).unwrap();
+    drop(records);
+    // Only the owner knows about it, so nobody else is told that there is something.
+    f.apply(json!([{"op": "update", "id": letter, "set": {"visible_to": []}}]))
+        .unwrap();
+    assert!(f.project.kept_by_family(&PUBLIC_2026).is_empty());
+    // Nor is anybody told about a record that is left out because of who is in it.
+    let modern = modern_family().project;
+    assert!(modern.kept_by_family(&PUBLIC_2026).is_empty());
 }
 
 const PUBLIC_2026: Viewer = Viewer::Public { year: 2026 };

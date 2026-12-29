@@ -13,11 +13,15 @@ use crate::{
     Entity, Id, Kind, Project, cite,
     living::LIFETIME,
     mention::{Names, words},
-    model::{Certainty, Claim, ClaimKind, Parentage, Person},
+    model::{Certainty, Claim, ClaimKind, Parentage, Person, Record},
 };
 
 /// The group everybody belongs to, also people who open a published website.
 pub const PUBLIC: &str = "public";
+
+/// The group of whoever belongs to the family. What is limited to it is not published, though a website may
+/// say that the family has it.
+pub const FAMILY: &str = "family";
 
 /// On whose behalf something is read. An agent has the rights of the person it works for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -53,6 +57,13 @@ impl Viewer {
 }
 
 impl Entity {
+    /// Whether it stays in the family.
+    fn is_kept(&self) -> bool {
+        self.visible_to()
+            .is_some_and(|groups| groups.iter().any(|g| g == FAMILY))
+            && !self.is_published()
+    }
+
     /// Whether the owner decided that everybody may see it, rather than nobody having limited it.
     pub fn is_published(&self) -> bool {
         self.visible_to()
@@ -64,7 +75,8 @@ impl Project {
     /// The part of the project a viewer may know about.
     ///
     /// What depends on something hidden is hidden too: a birth of a hidden person, a photo they are on, a
-    /// story that cites them. Only supporting evidence is dropped quietly, because the claim still stands.
+    /// story that cites them, and what was read from a document that is limited to others. Only supporting
+    /// evidence is dropped quietly, because the claim still stands.
     ///
     /// For the public, a person who may be alive stays as a [`Person`] without a name if the tree would fall
     /// apart without them, with nothing but bare links to parents.
@@ -113,6 +125,49 @@ impl Project {
         self.hidden(viewer, &Secrets::new(self, viewer))
     }
 
+    /// Claims the viewer sees without any record, although the family has one that it keeps for itself.
+    /// Nothing is said about the record, and nothing about what is limited to somebody else.
+    pub fn kept_by_family(&self, viewer: &Viewer) -> BTreeSet<Id> {
+        let hidden = self.hidden_from(viewer);
+        let private = self.private(viewer);
+        let kept = |id: &Id| {
+            let (Some(entity), Some(record)) = (self.get(*id), self.record(*id)) else {
+                return false;
+            };
+            // Its own limit comes before that of the document it was read from.
+            if entity.visible_to().is_some() {
+                return entity.is_kept();
+            }
+            let mut papers = self.limiting(record, viewer);
+            papers.any(|file| self.get(file).is_some_and(Entity::is_kept))
+        };
+        self.claims()
+            .filter(|(id, _)| !hidden.contains_key(id))
+            .filter(|(_, c)| {
+                let nameless = private.contains(&c.person)
+                    || c.other.is_some_and(|other| private.contains(&other));
+                !nameless
+                    && c.records.iter().all(|id| hidden.contains_key(id))
+                    && c.records.iter().any(kept)
+            })
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// The documents a record was read from that are expressly limited to others than the viewer. One that
+    /// nobody has decided about is not among them: its picture is left out, its words are not.
+    fn limiting<'a>(
+        &'a self,
+        record: &'a Record,
+        viewer: &'a Viewer,
+    ) -> impl Iterator<Item = Id> + 'a {
+        let files = record.parts.iter().filter_map(|part| part.file);
+        files.filter(|id| {
+            self.get(*id)
+                .is_some_and(|file| file.visible_to().is_some() && !viewer.sees(file))
+        })
+    }
+
     /// People who are hidden only because they may be alive.
     pub fn private(&self, viewer: &Viewer) -> BTreeSet<Id> {
         let Viewer::Public { year } = viewer else {
@@ -145,6 +200,11 @@ impl Project {
             .filter(|(id, entity)| secrets.people.contains(id) || !viewer.sees(entity))
             .map(|(id, _)| (id, id))
             .collect();
+        for (id, record) in self.records() {
+            if let Some(file) = self.limiting(record, viewer).next() {
+                hidden.entry(id).or_insert(file);
+            }
+        }
         for (id, entity) in self.iter() {
             // A person is not hidden for being called like another, and a note can be left out.
             if id.kind == Kind::Person || hidden.contains_key(&id) {

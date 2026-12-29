@@ -101,6 +101,8 @@ export const cs: Strings = {
     refuted: 'Odporuje tomu lepší doklad. Zůstává zapsáno, aby tomu nikdo znovu neuvěřil.',
   },
 
+  kept: 'Doklad má rodina u sebe.',
+
   chapters: 'Kapitoly',
   noStories: 'Zatím žádné příběhy.',
   restsOn: 'Z čeho text vychází',

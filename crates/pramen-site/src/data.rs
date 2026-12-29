@@ -4,7 +4,7 @@
 //! Removing one or changing its meaning needs a new number in [`FORMAT`], which the templates of existing
 //! websites then have to learn.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pramen_core::{
     HistoricalDate, Id, Kind, Project, Region,
@@ -165,6 +165,9 @@ pub struct Claim {
     pub certainty: Certainty,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<String>,
+    /// It rests on something the family keeps for itself, about which nothing more is said.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
 }
@@ -333,7 +336,15 @@ pub struct Lookup {
 pub type Images = BTreeMap<Id, Vec<Image>>;
 
 /// Plain data from a project that contains nothing but what may be published.
-pub fn data(project: &Project, root: Id, images: &Images, updated: String) -> Data {
+///
+/// `kept` are the claims whose proof the family keeps for itself.
+pub fn data(
+    project: &Project,
+    root: Id,
+    images: &Images,
+    kept: &BTreeSet<Id>,
+    updated: String,
+) -> Data {
     let ids = Ids::new(project, root);
     let site = Site {
         format: FORMAT,
@@ -346,6 +357,7 @@ pub fn data(project: &Project, root: Id, images: &Images, updated: String) -> Da
         project,
         ids,
         images,
+        kept,
     };
     Data {
         site,
@@ -383,6 +395,7 @@ struct Export<'a> {
     project: &'a Project,
     ids: Ids,
     images: &'a Images,
+    kept: &'a BTreeSet<Id>,
 }
 
 impl Export<'_> {
@@ -480,6 +493,7 @@ impl Export<'_> {
             name_type: c.name_type,
             certainty: c.certainty,
             records: self.all(c.records.iter().copied()),
+            kept: self.kept.contains(&id),
             note: c.note.clone(),
         }
     }

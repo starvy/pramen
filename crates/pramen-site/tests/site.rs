@@ -169,6 +169,43 @@ fn nothing_about_the_living_or_the_hidden_is_written() {
 }
 
 #[test]
+fn proof_that_the_family_keeps_is_only_said_to_be_there() {
+    let project = family();
+    let letter = photo(&project, 200, "tajné letter", "P2", &json!(["family"]));
+    let undecided = photo(&project, 220, "tajné: not decided", "P2", &json!(null));
+    apply(&project, json!([letter, undecided]));
+    apply(
+        &project,
+        json!([
+            {"op": "create", "kind": "source", "ref": "$chest", "data": {"title": "tajné papers", "repository": "tajné attic"}},
+            {"op": "create", "kind": "record", "ref": "$letter", "data": {"source": "$chest", "kind": "letter", "title": "tajné", "date": "1850", "transcription": "tajné", "parts": [{"file": "F4", "region": "0,0,1,0.5"}]}},
+            {"op": "create", "kind": "record", "ref": "$page", "data": {"source": "S1", "kind": "death", "title": "Another page", "date": "1970", "parts": [{"file": "F5"}]}},
+            {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "occupation", "value": "smith", "certainty": "certain", "records": ["$letter"], "note": "He says so [$letter]."}},
+            {"op": "create", "kind": "claim", "data": {"person": "P2", "kind": "residence", "house": "7", "certainty": "certain", "records": ["$letter", "$page"]}},
+            {"op": "create", "kind": "claim", "data": {"person": "P1", "kind": "occupation", "value": "tajné", "certainty": "certain", "records": ["$letter"]}}
+        ]),
+    );
+    // Also when the images of all old records are shown.
+    let site = tempfile::tempdir().unwrap();
+    let template = Template::find("default").unwrap();
+    create(open(&project), site.path(), &template, Entries::AllOld).unwrap();
+    let text = data(&site);
+    for hidden in ["ajn", "R3", "F4", "F5", "S2", "1850"] {
+        assert!(!text.contains(hidden), "`{hidden}` got out: {text}");
+    }
+    assert_eq!(media(&site), ["f1-small.jpg", "f1.jpg"]);
+    let claims = fs::read_to_string(site.path().join("data/claims.json")).unwrap();
+    let claims: Vec<Value> = serde_json::from_str(&claims).unwrap();
+    let kept = |claim: &&Value| claim["kept"] == json!(true);
+    let kept: Vec<&Value> = claims.iter().filter(kept).collect();
+    assert_eq!(kept.len(), 1, "{claims:?}");
+    assert_eq!(
+        (&kept[0]["value"], kept[0].get("records")),
+        (&json!("smith"), None)
+    );
+}
+
+#[test]
 fn the_map_does_not_tell_where_the_living_were() {
     let project = family();
     apply(
