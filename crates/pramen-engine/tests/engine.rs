@@ -425,6 +425,17 @@ fn whoever_was_deleted_or_merged_can_be_erased_too() {
 }
 
 #[test]
+fn erasing_a_file_leaves_the_content_another_one_shows() {
+    let (_dir, mut engine) = example();
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    let file = json!({"op": "create", "kind": "file", "data":
+        {"title": "x", "hash": "a".repeat(64), "extension": "jpg"}});
+    engine.apply(&ops(json!([file, file])), "x", false).unwrap();
+    assert_eq!(engine.erase(id("F1"), false).unwrap().files, [].into());
+    assert_eq!(engine.erase(id("F2"), false).unwrap().files.len(), 1);
+}
+
+#[test]
 fn a_name_in_other_texts_is_kept_only_on_purpose() {
     let (_dir, mut engine) = example();
     engine.set_actor(actor(ActorKind::Human, "me"));

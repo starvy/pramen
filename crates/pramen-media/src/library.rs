@@ -184,12 +184,18 @@ impl Media {
             hex
         });
         let target = self.path(&hash, &extension);
-        if !target.exists() {
-            if let Some(shelf) = target.parent() {
-                fs::create_dir_all(shelf).map_err(write)?;
+        let folder = target.parent().unwrap_or(&files);
+        fs::create_dir_all(folder).map_err(write)?;
+        // The same content may be there under another ending.
+        for entry in fs::read_dir(folder).map_err(write)? {
+            let name = entry.map_err(write)?.file_name();
+            let known = name.to_str().and_then(|name| name.split_once('.'));
+            if let Some((_, extension)) = known.filter(|(known, _)| *known == hash) {
+                let extension = extension.to_owned();
+                return Ok(Stored { hash, extension });
             }
-            copy.persist(&target).map_err(|e| write(e.error))?;
         }
+        copy.persist(&target).map_err(|e| write(e.error))?;
         Ok(Stored { hash, extension })
     }
 
@@ -253,7 +259,7 @@ mod tests {
     fn a_file_is_kept_once_under_its_hash() {
         let dir = TempDir::new().unwrap();
         let media = Media::of_project(dir.path());
-        for name in ["a.JPG", "b.jpg"] {
+        for name in ["a.JPG", "b.jpg", "c.png"] {
             fs::write(dir.path().join(name), "abc").unwrap();
         }
         let stored = media.add(&dir.path().join("a.JPG")).unwrap();
@@ -261,7 +267,9 @@ mod tests {
             stored.hash,
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert_eq!(media.add(&dir.path().join("b.jpg")).unwrap(), stored);
+        for same in ["b.jpg", "c.png"] {
+            assert_eq!(media.add(&dir.path().join(same)).unwrap(), stored);
+        }
         let path = media.path(&stored.hash, &stored.extension);
         assert_eq!(fs::read(&path).unwrap(), b"abc");
         media.remove(&stored.hash, &stored.extension).unwrap();
