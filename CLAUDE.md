@@ -10,6 +10,7 @@ cargo test -p pramen-core        # one crate
 cargo run -- --project DIR brief # the CLI from source
 cd crates/pramen-web && trunk serve   # web UI with reload
 scripts/build.sh                 # release binary with the UI embedded
+scripts/package.sh               # .deb and archive in target/package, see docs/releasing.md
 ```
 
 `default-members` leaves out `pramen-web`, because it targets wasm32. Plain `cargo` commands do not check it; `scripts/check.sh` does.
@@ -38,6 +39,7 @@ core <- web          media, archive, gedcom: used by the interfaces, never the o
 - Changing an entity field: bodies are stored as JSON, so old ones must still load. Give new fields a default; anything else needs a step in `pramen-store/src/upgrade.rs`, see ADR 8.
 - Clippy pedantic is on and warnings fail CI. `unwrap` only in tests; `expect` with the reason it cannot fail.
 - Test behaviour through public functions. Every fixed bug gets a test.
+- What users notice goes into `CHANGELOG.md` under `Unreleased`.
 - Comments explain why. Documents stay short; update them in the commit that makes them wrong.
 
 ## Private data

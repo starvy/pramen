@@ -10,14 +10,31 @@ An evidence-first genealogy engine for people who research together with AI agen
 - **People have the last word.** Agents write freely, but only suggest changes to what a person wrote or corrected.
 - **Local first.** A project is a folder with one SQLite file, its images and automatic backups.
 
-## Quick start
+## Install
 
-Needs Rust (the version in `rust-toolchain.toml` installs itself) and, for the web UI, [trunk](https://trunkrs.dev) 0.22.
+On Debian 12, Ubuntu 22.04 and newer, download the `.deb` from the [releases](https://github.com/starvy/pramen/releases):
+
+```sh
+sudo apt install ./pramen_*_amd64.deb
+```
+
+On other Linuxes with glibc 2.35 or newer, unpack the archive, for example into your home:
+
+```sh
+tar -xzf pramen-*-x86_64-linux.tar.gz -C ~/.local --strip-components=1
+```
+
+pramen never contacts a server by itself, so it does not tell you about new versions. `pramen --version` says which one you have; watch the releases on GitHub to hear of the next. Installing it over the old one is enough: project files are upgraded when they are opened, after a backup.
+
+From source, it needs Rust (the version in `rust-toolchain.toml` installs itself) and, for the web UI, [trunk](https://trunkrs.dev) 0.22:
 
 ```sh
 scripts/build.sh                      # one binary with the web UI inside: target/release/pramen
-cp target/release/pramen ~/.cargo/bin/
+```
 
+## Quick start
+
+```sh
 mkdir novak && cd novak
 pramen init --title "Novák family"
 pramen serve                          # prints a link that opens the project in your browser
@@ -84,7 +101,7 @@ pramen site update ../novak-web       # new data and pictures, your changes to t
 
 ## Status
 
-Early development. The data format may still change; keep a `pramen export` of anything you care about. See the [design](docs/design.md), the [roadmap](docs/roadmap.md) and the [decisions](docs/adr).
+Early development, no release yet. The data format may still change; keep a `pramen export` of anything you care about. See the [design](docs/design.md), the [roadmap](docs/roadmap.md), the [decisions](docs/adr) and the [changes](CHANGELOG.md). To help, read [CONTRIBUTING.md](CONTRIBUTING.md); for security problems, [SECURITY.md](SECURITY.md).
 
 ## Licence
 
