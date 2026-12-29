@@ -648,6 +648,24 @@ impl Entity {
         serde_json::to_value(self).expect("entities have string keys and no failing serializers")
     }
 
+    /// Everything written in it, folded for a plain search; one field on each line.
+    pub fn searchable(&self) -> String {
+        fn collect(value: &Value, out: &mut String) {
+            match value {
+                Value::String(s) => {
+                    out.push_str(&fold(s));
+                    out.push('\n');
+                }
+                Value::Array(items) => items.iter().for_each(|v| collect(v, out)),
+                Value::Object(fields) => fields.values().for_each(|v| collect(v, out)),
+                _ => {}
+            }
+        }
+        let mut out = String::new();
+        collect(&self.to_json(), &mut out);
+        out
+    }
+
     pub const fn kind(&self) -> Kind {
         match self {
             Self::Person(_) => Kind::Person,

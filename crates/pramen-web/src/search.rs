@@ -1,17 +1,58 @@
-//! Finding a person by any spelling of their name.
+//! Finding a person by any spelling of their name, and everything else by what is written in it.
 
 use leptos::{ev, html, prelude::*};
+use pramen_core::Id;
 use web_sys::KeyboardEvent;
 
 use crate::{
     app::{State, go},
-    model::{self, Relative},
+    model::{self, Entry, Findable, Link, Relative},
     record::PersonLink,
     route::href,
     text,
 };
 
-const SHOWN: usize = 12;
+/// How many people, and how many other entries.
+const SHOWN: (usize, usize) = (8, 8);
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Hits {
+    people: Vec<Relative>,
+    all_people: usize,
+    entries: Vec<Link>,
+    all_entries: usize,
+}
+
+impl Hits {
+    fn of(state: State, index: Memo<Vec<Findable>>, entries: Memo<Vec<Entry>>, q: &str) -> Self {
+        if q.trim().is_empty() {
+            return Self::default();
+        }
+        state.with(|p| {
+            let (people, all_people) = state
+                .lines
+                .with(|lines| index.with(|index| model::search(p, lines, index, q, SHOWN.0)));
+            let (entries, all_entries) =
+                entries.with(|entries| model::search_entries(p, entries, q, SHOWN.1));
+            Self {
+                people,
+                all_people,
+                entries,
+                all_entries,
+            }
+        })
+    }
+
+    fn len(&self) -> usize {
+        self.people.len() + self.entries.len()
+    }
+
+    /// Where the `n`th leads, counted from the top of the list.
+    fn get(&self, n: usize) -> Option<Id> {
+        let entry = || Some(self.entries.get(n - self.people.len())?.to);
+        self.people.get(n).map(|p| p.id).or_else(entry)
+    }
+}
 
 #[component]
 pub fn Search() -> impl IntoView {
@@ -22,20 +63,14 @@ pub fn Search() -> impl IntoView {
     let input = NodeRef::<html::Input>::new();
     let index =
         Memo::new(move |_| state.with(|p| state.lines.with(|lines| model::index(p, lines))));
-    let hits = Memo::new(move |_| {
-        let search = |p: &_| {
-            state.lines.with(|lines| {
-                index.with(|index| query.with(|q| model::search(p, lines, index, q, SHOWN)))
-            })
-        };
-        state.with(search)
-    });
+    let entries = Memo::new(move |_| state.with(model::entries));
+    let hits = Memo::new(move |_| query.with(|q| Hits::of(state, index, entries, q)));
 
     // `/` jumps to the search from anywhere outside a text field.
     let _ = window_event_listener(ev::keydown, move |e| {
         let typing = document()
             .active_element()
-            .is_some_and(|el| el.tag_name() == "INPUT");
+            .is_some_and(|el| matches!(&*el.tag_name(), "INPUT" | "TEXTAREA" | "SELECT"));
         if e.key() == "/" && !typing {
             e.prevent_default();
             if let Some(input) = input.get_untracked() {
@@ -44,18 +79,21 @@ pub fn Search() -> impl IntoView {
         }
     });
 
-    let choose = move |person: &Relative| {
-        go(&href(person.id));
+    let close = move || {
         open.set(false);
         query.set(String::new());
     };
+    let choose = move |id| {
+        go(&href(id));
+        close();
+    };
     let on_key = move |e: KeyboardEvent| {
-        let shown = hits.with_untracked(|h| h.0.len());
+        let shown = hits.with_untracked(Hits::len);
         match e.key().as_str() {
             "ArrowDown" if shown > 0 => picked.update(|n| *n = (*n + 1) % shown),
             "ArrowUp" if shown > 0 => picked.update(|n| *n = (*n + shown - 1) % shown),
             "Enter" => hits
-                .with_untracked(|h| h.0.get(picked.get_untracked()).map(choose))
+                .with_untracked(|h| h.get(picked.get_untracked()).map(choose))
                 .unwrap_or_default(),
             "Escape" if open.get_untracked() => open.set(false),
             _ => return,
@@ -101,18 +139,19 @@ pub fn Search() -> impl IntoView {
                 <div class="found" id="found">
                     <ul>
                         {move || hits.with(|h| {
-                            h.0.iter().cloned().enumerate().map(|(i, person)| view! {
-                                <li class:picked=move || picked.get() == i on:click=move |_| { open.set(false); query.set(String::new()); }>
-                                    <PersonLink person />
-                                </li>
+                            let people = h.people.iter().cloned().map(|person| view! { <PersonLink person /> }.into_any());
+                            let entries = h.entries.iter().cloned().map(|Link { to, label }| view! {
+                                <a class="entry" href=href(to)>
+                                    <span class="kind">{text::kind(to.kind)}</span>
+                                    {label}
+                                </a>
+                            }.into_any());
+                            people.chain(entries).enumerate().map(|(i, hit)| view! {
+                                <li class:picked=move || picked.get() == i on:click=move |_| close()>{hit}</li>
                             }).collect_view()
                         })}
                     </ul>
-                    <p role="status">{move || match hits.with(|h| h.1) {
-                        0 => text::NO_MATCH.to_owned(),
-                        n if n > SHOWN => text::more(n - SHOWN),
-                        n => text::people_found(n),
-                    }}</p>
+                    <p role="status">{move || hits.with(|h| text::found(h.len(), h.all_people + h.all_entries))}</p>
                 </div>
             </Show>
         </div>

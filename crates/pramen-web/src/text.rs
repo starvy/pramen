@@ -23,9 +23,10 @@ pub const QUESTIONS: &str = "Questions";
 pub const ACTIVITY: &str = "Activity";
 pub const SECTIONS: &str = "Sections";
 
-pub const SEARCH: &str = "Find a person";
-pub const SEARCH_HINT: &str = "Name in any spelling, or a year";
-pub const NO_MATCH: &str = "Nobody by that name or year.";
+pub const SEARCH: &str = "Find";
+pub const SEARCH_HINT: &str =
+    "A name in any spelling, a year, or words from a record, source, place or story";
+pub const NO_MATCH: &str = "Nothing with these words.";
 
 pub const TREE_LABEL: &str = "Ancestors. Drag to move, scroll to zoom.";
 pub const NO_ROOT: &str = "No starting person yet";
@@ -776,11 +777,12 @@ pub fn scans(ranges: &[[u32; 2]]) -> String {
     format!("{word} {}", list.join(", "))
 }
 
-pub fn people_found(n: usize) -> String {
-    if n == 1 {
-        "1 person".into()
-    } else {
-        format!("{n} people")
+/// Under the list of a search that shows only some of what it found.
+pub fn found(shown: usize, all: usize) -> String {
+    match all {
+        0 => NO_MATCH.into(),
+        _ if shown < all => format!("{shown} of {all}"),
+        _ => format!("{all} found"),
     }
 }
 
@@ -788,8 +790,8 @@ pub fn more(n: usize) -> String {
     format!("and {n} more")
 }
 
-pub fn removed(id: Id) -> String {
-    let kind = match id.kind {
+pub const fn kind(kind: Kind) -> &'static str {
+    match kind {
         Kind::Person => "person",
         Kind::Source => "source",
         Kind::Record => "record",
@@ -800,8 +802,11 @@ pub fn removed(id: Id) -> String {
         Kind::File => "file",
         Kind::Story => "story",
         Kind::Request => "letter",
-    };
-    format!("removed {kind}")
+    }
+}
+
+pub fn removed(id: Id) -> String {
+    format!("removed {}", kind(id.kind))
 }
 
 pub fn searched_for(what: &str) -> String {

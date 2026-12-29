@@ -951,7 +951,7 @@ pub fn index(project: &Project, lines: &Lines) -> Vec<Findable> {
 }
 
 /// People matching every word of the query, by a part of a name, another spelling or a year: the first
-/// `limit`, and how many there are.
+/// `limit`, and how many there are. Those spelled like the query come first.
 pub fn search(
     project: &Project,
     lines: &Lines,
@@ -966,24 +966,88 @@ pub fn search(
     if words.is_empty() {
         return (Vec::new(), 0);
     }
-    let hits: Vec<Id> = index
-        .iter()
-        .filter(|f| {
-            words.iter().all(|(plain, key, year)| {
-                year.is_some_and(|year| f.years.contains(&year))
-                    || f.names
-                        .iter()
-                        .any(|(n, k)| n.contains(plain) || (!key.is_empty() && k == key))
-            })
+    let matches = |f: &Findable, by_sound: bool| {
+        words.iter().all(|(plain, key, year)| {
+            year.is_some_and(|year| f.years.contains(&year))
+                || f.names
+                    .iter()
+                    .any(|(n, k)| n.contains(plain) || (by_sound && !key.is_empty() && k == key))
         })
-        .map(|f| f.id)
-        .collect();
-    let shown = hits
+    };
+    let (as_typed, by_sound): (Vec<_>, Vec<_>) = index
         .iter()
+        .filter(|f| matches(f, true))
+        .partition(|f| matches(f, false));
+    let shown = as_typed
+        .iter()
+        .chain(&by_sound)
         .take(limit)
-        .map(|id| relative(project, lines, *id))
+        .map(|f| relative(project, lines, f.id))
         .collect();
-    (shown, hits.len())
+    (shown, as_typed.len() + by_sound.len())
+}
+
+/// Something other than a person that a search may find, with its text folded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    id: Id,
+    title: String,
+    text: String,
+}
+
+/// Whatever has a page of its own, except people; those that are read rather than looked up first.
+pub fn entries(project: &Project) -> Vec<Entry> {
+    let kinds = [
+        Kind::Story,
+        Kind::Place,
+        Kind::Source,
+        Kind::Record,
+        Kind::Question,
+        Kind::Request,
+        Kind::File,
+    ];
+    let mut all: Vec<(usize, Entry)> = project
+        .iter()
+        .filter_map(|(id, entity)| {
+            let place = kinds.iter().position(|k| *k == id.kind)?;
+            let title = name::fold(&mention(project, id)?.label);
+            let text = entity.searchable();
+            Some((place, Entry { id, title, text }))
+        })
+        .collect();
+    all.sort_by_key(|(place, entry)| (*place, entry.id));
+    all.into_iter().map(|(_, entry)| entry).collect()
+}
+
+/// Entries with every word of the query in them, those with all of them in the title first: the first
+/// `limit`, and how many there are. An id finds what it stands for.
+pub fn search_entries(
+    project: &Project,
+    entries: &[Entry],
+    query: &str,
+    limit: usize,
+) -> (Vec<Link>, usize) {
+    let query = query.trim();
+    if let Some(link) = query.parse().ok().and_then(|id| mention(project, id)) {
+        return (vec![link], 1);
+    }
+    let words: Vec<String> = query.split_whitespace().map(name::fold).collect();
+    // A single letter is in everything.
+    if words.iter().all(|w| w.chars().count() < 2) {
+        return (Vec::new(), 0);
+    }
+    let all_in = |text: &str| words.iter().all(|w| text.contains(w.as_str()));
+    let (by_title, by_text): (Vec<_>, Vec<_>) = entries
+        .iter()
+        .filter(|e| all_in(&e.text))
+        .partition(|e| all_in(&e.title));
+    let shown = by_title
+        .iter()
+        .chain(&by_text)
+        .take(limit)
+        .filter_map(|e| mention(project, e.id))
+        .collect();
+    (shown, by_title.len() + by_text.len())
 }
 
 #[cfg(test)]
@@ -1053,5 +1117,18 @@ mod tests {
         assert_eq!(find("Nowak 1801"), [id("P1")]);
         assert_eq!(find("Anna Malá"), [id("P5")]);
         assert!(find("Kowalski").is_empty() && find("  ").is_empty());
+
+        let entries = entries(&project);
+        let find = |q: &str| {
+            let (hits, all) = search_entries(&project, &entries, q, 10);
+            assert_eq!(hits.len(), all);
+            hits.into_iter().map(|h| h.to).collect::<Vec<_>>()
+        };
+        let baptism = find("BAPTISM jan");
+        assert!(baptism.contains(&id("R1")), "{baptism:?}");
+        assert!(baptism.iter().all(|id| id.kind != Kind::Person));
+        // Claims have no page, so their id leads to the person.
+        assert_eq!((find("P2"), find("c1")), (vec![id("P2")], vec![id("P1")]));
+        assert!(find("b").is_empty() && find("Kowalski").is_empty());
     }
 }

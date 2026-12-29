@@ -62,6 +62,8 @@ button { cursor: pointer; }
 .search input::placeholder { color: var(--soft); opacity: 1; }
 .found { position: absolute; right: 0; top: calc(100% + 0.5rem); width: max(100%, 23rem); max-width: calc(100vw - 2 * var(--gutter)); max-height: 70vh; overflow: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 0.5rem; box-shadow: 0 1rem 2.5rem rgb(60 44 20 / 0.18); }
 .found li a { display: block; padding: 0.55rem 1rem 0.55rem 1.5rem; }
+.found .entry { text-decoration: none; line-height: 1.35; }
+.found .kind { display: block; font-size: var(--small); color: var(--soft); }
 .found li.picked, .found li:hover { background: var(--faint); }
 .found > p { padding: 0.6rem 1rem; font-size: var(--small); color: var(--soft); }
 .found li + li, .found ul:not(:empty) + p { border-top: 1px solid var(--faint); }

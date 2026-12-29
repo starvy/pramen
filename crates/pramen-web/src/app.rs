@@ -357,6 +357,26 @@ pub fn unreviewed(changes: &[ChangeEntry]) -> usize {
     changes.iter().filter(|c| is_unreviewed(c)).count()
 }
 
+/// The name of the tab: what is open, then the family.
+fn title(state: State) -> String {
+    let page = match state.route.get() {
+        Route::Panel(id)
+        | Route::Listed(id)
+        | Route::Page(Page::Story(id) | Page::Tree(Some(id))) => {
+            state.with(|p| model::mention(p, id)).map(|m| m.label)
+        }
+        Route::Page(Page::Stories | Page::NewStory) => Some(text::STORIES.to_owned()),
+        Route::Page(Page::Questions) => Some(text::QUESTIONS.to_owned()),
+        Route::Page(Page::Activity) => Some(text::ACTIVITY.to_owned()),
+        Route::Page(Page::Tree(None)) => None,
+    };
+    let family = match state.with(|p| p.title.clone()) {
+        empty if empty.is_empty() => "Pramen".to_owned(),
+        title => title,
+    };
+    page.map_or_else(|| family.clone(), |page| format!("{page} – {family}"))
+}
+
 #[component]
 pub fn App() -> impl IntoView {
     let state = State::new();
@@ -427,8 +447,7 @@ pub fn App() -> impl IntoView {
         }
     });
     Effect::new(move |_| {
-        let title = state.with(|p| p.title.clone());
-        document().set_title(if title.is_empty() { "Pramen" } else { &title });
+        document().set_title(&title(state));
     });
 
     // Another centre is the same chart, so it is not built again.

@@ -8,7 +8,6 @@ use pramen_core::{
     model::ClaimKind,
     name::{fold, key},
 };
-use serde_json::Value;
 
 /// Ids matching every word of the query, best first.
 ///
@@ -81,8 +80,7 @@ struct Text {
 
 impl Text {
     fn of(project: &Project, id: Id, entity: &Entity) -> Self {
-        let mut body = String::new();
-        collect_strings(&entity.to_json(), &mut body);
+        let body = entity.searchable();
         let (names, born, died) = match entity {
             Entity::Person(p) => {
                 let claims = project.claims_about(id).into_iter();
@@ -113,17 +111,5 @@ impl Text {
             possible,
             body,
         }
-    }
-}
-
-fn collect_strings(value: &Value, out: &mut String) {
-    match value {
-        Value::String(s) => {
-            out.push_str(&fold(s));
-            out.push('\n');
-        }
-        Value::Array(items) => items.iter().for_each(|v| collect_strings(v, out)),
-        Value::Object(fields) => fields.values().for_each(|v| collect_strings(v, out)),
-        _ => {}
     }
 }
