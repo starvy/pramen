@@ -115,6 +115,8 @@ pub struct Written {
     pub source: Pick,
     /// What is known of the source if it is new.
     pub about: Source,
+    /// People the tree does not have yet: which of `record.people` they are, and their names.
+    pub new_people: Vec<(usize, String)>,
 }
 
 /// Stores a record, new or as it was `before`, together with its source.
@@ -133,6 +135,11 @@ pub fn record(before: Option<(Id, &Record)>, written: &Written) -> Vec<Op> {
             json!("$source")
         }
     };
+    for (n, name) in &written.new_people {
+        let who = Pick::New(name.clone());
+        let handle = format!("$person{n}");
+        after["people"][*n]["person"] = reference(&mut ops, &who, Kind::Person, &handle);
+    }
     match before {
         None => ops.push(create(Kind::Record, Some("$record"), after)),
         Some((id, before)) => {
@@ -432,7 +439,10 @@ pub fn relative(person: &Value, role: Role, kin: &Kin) -> Vec<Op> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use pramen_core::{change::apply, model::ClaimKind};
+    use pramen_core::{
+        change::apply,
+        model::{ClaimKind, Mention},
+    };
 
     use super::*;
     use crate::fixture::{id, project};
@@ -468,6 +478,29 @@ mod tests {
             wedding: None,
             basis: memory(),
         }
+    }
+
+    #[test]
+    fn somebody_a_record_names_can_join_the_tree() {
+        let mut project = project();
+        let (at, before) = project.records().next().unwrap();
+        let mut after = before.clone();
+        after.people = vec![Mention::default(); 2];
+        after.people[0].name = "Anna".to_owned();
+        after.people[1].name = "Joannes Kreps".to_owned();
+        let written = Written {
+            source: Pick::Known(before.source),
+            record: after,
+            about: Source::default(),
+            new_people: vec![(1, "Jan Krebs".to_owned())],
+        };
+        let ops = record(Some((at, before)), &written);
+        run(&mut project, 900, &ops);
+        let people = &project.record(at).unwrap().people;
+        assert_eq!(people[0].person, None);
+        let joined = people[1].person.unwrap();
+        assert_eq!(project.person(joined).unwrap().name, "Jan Krebs");
+        assert_eq!(people[1].name, "Joannes Kreps");
     }
 
     #[test]
@@ -528,6 +561,7 @@ mod tests {
         let written = Written {
             record,
             source: Pick::New(" Births of Kunov ".to_owned()),
+            new_people: Vec::new(),
             about: Source {
                 call_number: "12-7".to_owned(),
                 ..Source::default()
@@ -557,6 +591,7 @@ mod tests {
         let moved = Written {
             record: before.clone(),
             source: Pick::Known(id("S1")),
+            new_people: Vec::new(),
             about: Source::default(),
         };
         assert_eq!(

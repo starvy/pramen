@@ -304,6 +304,11 @@ pub const KIND_OF_RECORD: &str = "Kind of record";
 pub const DATE_WRITTEN: &str = "Date as written there";
 pub const PAGE: &str = "Page";
 pub const ENTRY_PICTURE: &str = "Picture of the entry";
+pub const MARK_ENTRY: &str = "Mark the entry on the page";
+pub const MARK_ENTRY_HELP: &str =
+    "Draw a box around the entry. Only that part is then shown with the record.";
+pub const MARK_DONE: &str = "Done";
+pub const SHOW_ALL_OF_IT: &str = "Show the whole page instead";
 pub const ADD_PICTURE: &str = "Drop a picture or document here, or choose it";
 pub const WORD_FOR_WORD: &str = "Text, word for word";
 pub const WORD_FOR_WORD_HELP: &str =

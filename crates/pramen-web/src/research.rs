@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use pramen_core::{
-    Entity, Id, Kind,
+    Entity, Id, Kind, Region,
     model::{Certainty, ClaimKind, Mention, Part, Quality, Record, RecordKind, Source},
     reading::{compare, decide},
 };
@@ -14,7 +14,7 @@ use crate::{
     editor::What,
     form::{Checks, Chip, DateText, Form, Frame, Options, Picker, Select, Several, Text, date_of},
     model::{self, find_people, find_places, find_sources},
-    pictures::title_of,
+    pictures::{Drawing, place_of, title_of},
     record::Picture,
     text,
 };
@@ -79,23 +79,27 @@ impl Row {
         }
     }
 
-    /// Whoever is chosen from the tree and has no name of their own in the record gets that of the tree.
-    fn mention(self, state: State) -> Mention {
+    /// The mention, and the name of somebody who is not in the tree yet. Whoever is chosen and has no name of
+    /// their own in the record gets that of the tree.
+    fn mention(self, state: State) -> (Mention, Option<String>) {
         let trimmed = |s: RwSignal<String>| s.get_untracked().trim().to_owned();
-        let person = match self.person.get_untracked() {
-            Some(Pick::Known(id)) => Some(id),
-            _ => None,
+        let (person, new) = match self.person.get_untracked() {
+            Some(Pick::Known(id)) => (Some(id), None),
+            Some(Pick::New(name)) => (None, Some(name.trim().to_owned())),
+            None => (None, None),
         };
         let mut name = trimmed(self.name);
-        if let (true, Some(id)) = (name.is_empty(), person) {
-            name = state.with_untracked(|p| model::person_name(p, id));
+        if name.is_empty() {
+            let known = person.map(|id| state.with_untracked(|p| model::person_name(p, id)));
+            name = known.or_else(|| new.clone()).unwrap_or_default();
         }
-        Mention {
+        let mention = Mention {
             name,
             role: trimmed(self.role),
             person,
             detail: trimmed(self.detail),
-        }
+        };
+        (mention, new)
     }
 }
 
@@ -201,12 +205,14 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
         let Ok(date) = date_of(date) else {
             return form.refuse(text::DATE_UNREADABLE);
         };
-        let people: Vec<Mention> = rows
+        let (people, new): (Vec<Mention>, Vec<Option<String>>) = rows
             .get_untracked()
             .into_iter()
             .map(|row| row.mention(state))
-            .filter(|m| *m != Mention::default())
-            .collect();
+            .filter(|(m, _)| *m != Mention::default())
+            .unzip();
+        let new = new.into_iter().enumerate();
+        let new_people = new.filter_map(|(n, name)| Some((n, name?))).collect();
         if people.iter().any(|m| m.name.is_empty()) {
             return form.refuse(text::NEEDS_WRITTEN_NAME);
         }
@@ -231,6 +237,7 @@ pub fn RecordForm(record: Option<Id>, person: Option<Id>, fact: Option<Id>) -> i
                 ..known.clone()
             },
             source,
+            new_people,
             about: Source {
                 repository: trimmed(archive),
                 call_number: trimmed(shelf_mark),
@@ -342,6 +349,53 @@ fn toggle(chosen: &mut Vec<Id>, id: Id) {
     }
 }
 
+/// The whole page, on which a box is drawn around the entry.
+#[component]
+fn MarkEntry(
+    page: String,
+    alt: String,
+    /// The part of the record this is about.
+    n: usize,
+    parts: RwSignal<Vec<(usize, Part)>>,
+    marking: RwSignal<Option<usize>>,
+    drawn: RwSignal<Option<Region>>,
+) -> impl IntoView {
+    let state = expect_context::<State>();
+    let finish = move |region: Option<Region>| {
+        state.typed.set(true);
+        marking.set(None);
+        parts.update(|all| {
+            for (_, part) in all.iter_mut().filter(|(m, _)| *m == n) {
+                part.region = region;
+            }
+        });
+    };
+    let open = move || {
+        let region = drawn.get()?;
+        Some(view! { <span class="mark-box open" style=place_of(region) /> })
+    };
+    view! {
+        <p class="hint">{text::MARK_ENTRY_HELP}</p>
+        <Drawing drawn>
+            <Picture src=page alt />
+            {open}
+        </Drawing>
+        <div class="form-end">
+            <button
+                class="plain-button"
+                type="button"
+                disabled=move || drawn.with(Option::is_none)
+                on:click=move |_| finish(drawn.get_untracked())
+            >
+                {text::MARK_DONE}
+            </button>
+            <button class="quiet-button" type="button" on:click=move |_| finish(None)>
+                {text::SHOW_ALL_OF_IT}
+            </button>
+        </div>
+    }
+}
+
 #[component]
 fn QualityOptions(value: RwSignal<Quality>) -> impl IntoView {
     let options = [Quality::Original, Quality::Secondary, Quality::Oral];
@@ -369,7 +423,7 @@ fn People(rows: RwSignal<Vec<Row>>) -> impl IntoView {
                 <div class="named-row">
                     <Text label=text::NAME_WRITTEN value=row.name />
                     <Text label=text::ROLE_WRITTEN value=row.role />
-                    <Picker label=text::WHO_IN_TREE value=row.person find=find_people />
+                    <Picker label=text::WHO_IN_TREE value=row.person find=find_people new=text::new_person />
                     <Text label=text::DETAIL_WRITTEN value=row.detail />
                     <button
                         class="quiet-button"
@@ -398,6 +452,9 @@ fn Pictures(
 ) -> impl IntoView {
     let state = expect_context::<State>();
     let over = RwSignal::new(false);
+    let marking = RwSignal::new(None::<usize>);
+    let drawn = RwSignal::new(None::<Region>);
+    let stored = record.and_then(|id| state.with_untracked(|p| p.record(id).cloned()));
     let take = move |list: Option<FileList>| {
         let Some(list) = list else {
             return;
@@ -424,10 +481,40 @@ fn Pictures(
                     },
                     |scan| text::scans(&[[scan, scan]]),
                 );
-                let picture = record.map(|id| {
-                    view! { <Picture src=model::part_url(id, n) alt=label.clone() /> }
-                });
                 let take_out = move |()| parts.update(|p| p.retain(|(m, _)| *m != n));
+                let was = stored.as_ref().and_then(|r| r.parts.get(n)?.region);
+                let page = stored.as_ref().and_then(|r| {
+                    state.with_untracked(|p| model::page_url(p, r.source, &part))
+                });
+                let entry = record.map(|id| model::part_url(id, n));
+                let alt = label.clone();
+                let picture = move || {
+                    let (page, alt) = (page.clone(), alt.clone());
+                    match page {
+                        Some(page) if marking.get() == Some(n) => {
+                            view! { <MarkEntry page alt n parts marking drawn /> }.into_any()
+                        }
+                        page => {
+                            let can = page.is_some();
+                            // The server only knows the part that was stored.
+                            let shown = match (page, part.region) {
+                                (Some(page), region) if region != was => {
+                                    let open = region.map(|r| view! { <span class="mark-box" style=place_of(r) /> });
+                                    view! { <div class="marked"><Picture src=page alt />{open}</div> }.into_any()
+                                }
+                                _ => entry.clone().map(|src| view! { <Picture src alt /> }).into_any(),
+                            };
+                            let mark = move |_| {
+                                drawn.set(part.region);
+                                marking.set(Some(n));
+                            };
+                            let button = can.then(|| view! {
+                                <button class="quiet-button" type="button" on:click=mark>{text::MARK_ENTRY}</button>
+                            });
+                            view! { {shown}{button} }.into_any()
+                        }
+                    }
+                };
                 view! { <li>{picture}<Chip label drop=take_out /></li> }
             })
             .collect_view()

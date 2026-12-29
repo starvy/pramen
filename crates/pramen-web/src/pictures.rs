@@ -194,6 +194,14 @@ pub fn MarksForm(id: Id) -> impl IntoView {
             who.set(None);
         }
     });
+    // The next thing to do is to say who it is.
+    let name_it = |surface: web_sys::HtmlElement| {
+        let form = surface.closest("form").ok().flatten();
+        let field = form.and_then(|f| f.query_selector("[role=combobox]").ok().flatten());
+        if let Some(field) = field.and_then(|f| f.dyn_into::<HtmlInputElement>().ok()) {
+            let _ = field.focus();
+        }
+    };
     let reason = text::marked(&title);
     let save = move |()| {
         // A box without a name would be lost without a word.
@@ -230,7 +238,7 @@ pub fn MarksForm(id: Id) -> impl IntoView {
     view! {
         <Frame form title=text::WHO_IS_ON_IT.to_owned() save>
             <p class="hint">{text::DRAW_HELP}</p>
-            <Drawing drawn>
+            <Drawing drawn then=name_it>
                 <Picture src=model::picture_url(id) alt=title />
                 {boxes}
             </Drawing>
@@ -255,7 +263,13 @@ pub fn place_of(region: Region) -> String {
 
 /// The surface over a picture on which a box is drawn with a mouse, a pen or a finger.
 #[component]
-fn Drawing(drawn: RwSignal<Option<Region>>, children: Children) -> impl IntoView {
+pub fn Drawing(
+    drawn: RwSignal<Option<Region>>,
+    /// Called with the surface when a box is finished.
+    #[prop(optional, into)]
+    then: Option<Callback<web_sys::HtmlElement>>,
+    children: Children,
+) -> impl IntoView {
     let state = expect_context::<State>();
     let surface = NodeRef::<html::Div>::new();
     let start = RwSignal::new(None::<(f64, f64)>);
@@ -292,13 +306,8 @@ fn Drawing(drawn: RwSignal<Option<Region>>, children: Children) -> impl IntoView
             Some(r) if r.w < SMALLEST || r.h < SMALLEST => return drawn.set(None),
             Some(_) => state.typed.set(true),
         }
-        // The next thing to do is to say who it is.
-        let form = surface
-            .get_untracked()
-            .and_then(|s| s.closest("form").ok().flatten());
-        let field = form.and_then(|f| f.query_selector("[role=combobox]").ok().flatten());
-        if let Some(field) = field.and_then(|f| f.dyn_into::<HtmlInputElement>().ok()) {
-            let _ = field.focus();
+        if let (Some(then), Some(surface)) = (then, surface.get_untracked()) {
+            then.run(surface.into());
         }
     };
     view! {

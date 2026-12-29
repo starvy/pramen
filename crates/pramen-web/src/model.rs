@@ -5,7 +5,7 @@ use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Project, Region,
     check::Finding,
     model::{
-        Certainty, Claim, ClaimKind, Lookup, Outcome, Parentage, Quality, RecordKind,
+        Certainty, Claim, ClaimKind, Lookup, Outcome, Parentage, Part, Quality, RecordKind,
         RequestStatus, Status,
     },
     name,
@@ -238,6 +238,16 @@ pub fn picture_url(id: Id) -> String {
     format!("media/files/{id}?side=1200")
 }
 
+/// The page or picture an entry stands on, no larger than needed for looking at it. Nothing for a document.
+pub fn page_url(project: &Project, source: Id, part: &Part) -> Option<String> {
+    if let Some(scan) = part.scan {
+        return Some(format!("media/scans/{source}/{scan}?side=2000"));
+    }
+    let id = part.file?;
+    let is_picture = file_card(project, id)?.is_picture;
+    is_picture.then(|| format!("media/files/{id}?side=2000"))
+}
+
 /// One image of a record: the entry alone.
 pub fn part_url(record: Id, n: usize) -> String {
     format!("media/records/{record}/{n}")
@@ -245,7 +255,7 @@ pub fn part_url(record: Id, n: usize) -> String {
 
 pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
     let r = project.record(id)?;
-    let part = |(n, part): (usize, &pramen_core::model::Part)| {
+    let part = |(n, part): (usize, &Part)| {
         let file = part.file.and_then(|id| Some((id, project.file(id)?)));
         let whole = match (part.scan, file) {
             (Some(scan), _) => format!("media/scans/{}/{scan}?side=5000", r.source),
