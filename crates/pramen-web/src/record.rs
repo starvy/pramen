@@ -11,6 +11,7 @@ use pramen_core::{
 use crate::{
     app::State,
     editor::{What, or_form},
+    face::Face,
     markdown::is_web,
     model::{
         FileCard, Link, LookupView, Named, PartView, PlaceLink, Prose, RecordView, Relative, Sight,
@@ -52,6 +53,7 @@ pub fn Badge(certainty: Certainty) -> impl IntoView {
 pub fn PersonLink(person: Relative) -> impl IntoView {
     view! {
         <a class=format!("person {}", person.line.class()) href=href(person.id)>
+            <Face person=person.id line=person.line side=72 />
             <span class="name">{person.name}</span>
             {(!person.dates.is_empty()).then(|| view! { <span class="dates">{person.dates}</span> })}
         </a>

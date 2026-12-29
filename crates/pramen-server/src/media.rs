@@ -27,6 +27,7 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/map/{sheet}", get(sheet))
         .route("/files/{file}", get(file))
+        .route("/faces/{file}/{person}", get(face))
         .route("/records/{record}/{part}", get(record_image))
         .route("/scans/{source}/{scan}", get(scan_image))
 }
@@ -85,6 +86,22 @@ async fn record_image(
             .nth(part)
             .unwrap_or(Err(MediaError::NoImage(record)))
             .map(|image| (image.path, image.region))
+    })
+    .await
+}
+
+/// The part of a photograph that shows one person, or all of it if nobody marked where they are.
+async fn face(
+    State(app): State<App>,
+    By(by): By,
+    Path((file, person)): Path<(Id, Id)>,
+    Query(size): Query<Size>,
+) -> Result<Response, Problem> {
+    image(app, by, size, move |media, project| {
+        let picture = project.file(file).ok_or(MediaError::NoImage(file))?;
+        let shown = picture.people.iter().find(|d| d.person == person);
+        let shown = shown.ok_or(MediaError::NoImage(file))?;
+        Ok((media.file(picture), shown.region))
     })
     .await
 }

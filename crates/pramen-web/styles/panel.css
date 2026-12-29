@@ -41,7 +41,7 @@ button.unproven:enabled { cursor: pointer; }
 button.unproven:enabled:hover { color: var(--ink); border-style: solid; }
 /* as large as a finger, as small as a remark */
 button.unproven::after { content: ''; position: absolute; inset: -0.6rem -0.3rem; }
-.unproven { margin-left: 0.25rem; padding: 0 0.5em; font-size: 0.875rem; color: var(--soft); border: 1px dashed #a3967f; border-radius: 0.25rem; white-space: nowrap; }
+.unproven { margin-left: 0.25rem; padding: 0 0.5em; font-size: 0.875rem; color: var(--soft); border: 1px dashed var(--edge); border-radius: 0.25rem; white-space: nowrap; }
 .relatives { display: grid; gap: 0.35rem; }
 .linked { display: flex; align-items: center; gap: 0.5rem; }
 .linked .edit { margin: -0.4rem 0; }
@@ -63,7 +63,7 @@ button.unproven::after { content: ''; position: absolute; inset: -0.6rem -0.3rem
 .records summary::before { content: ''; position: absolute; left: 0.2rem; top: 0.7rem; width: 0.42rem; height: 0.42rem; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: -45deg; }
 .records details[open] > summary::before { rotate: 45deg; top: 0.6rem; }
 .records .kind { color: var(--soft); }
-.records .title { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #a3967f; text-underline-offset: 0.18em; }
+.records .title { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--edge); text-underline-offset: 0.18em; }
 .records summary:hover .title { text-decoration-color: currentColor; }
 
 .record-body { display: grid; gap: 1.1rem; padding: 0.75rem 0 1.5rem; }

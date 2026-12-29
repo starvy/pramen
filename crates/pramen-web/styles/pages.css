@@ -88,11 +88,11 @@
 .prose ul { padding-left: 1.4rem; list-style: disc; }
 .prose ol { padding-left: 1.4rem; list-style: decimal; }
 .prose blockquote { margin-inline: 0; padding-left: 1.25rem; border-left: 3px solid var(--rule); font-style: italic; }
-.prose hr { width: 6rem; margin: 2rem auto; border: 0; border-top: 1px solid #a3967f; }
+.prose hr { width: 6rem; margin: 2rem auto; border: 0; border-top: 1px solid var(--edge); }
 .prose .table { overflow-x: auto; }
 .prose table { border-collapse: collapse; font: 400 1.0625rem/1.45 var(--sans); }
 .prose th, .prose td { min-width: 5.5rem; max-width: 22rem; padding: 0.5rem 1.25rem 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--faint); }
-.prose th { font-weight: 600; border-bottom: 1px solid #a3967f; }
+.prose th { font-weight: 600; border-bottom: 1px solid var(--edge); }
 .prose .picture { display: block; text-decoration: none; }
 .prose .picture img { display: block; max-width: 100%; height: auto; max-height: 34rem; border-radius: 3px; }
 .prose .caption { display: block; margin-top: 0.4rem; font: 400 var(--small)/1.45 var(--sans); color: var(--soft); }

@@ -14,6 +14,7 @@ mod dates;
 mod diff;
 mod edit;
 mod editor;
+mod face;
 #[cfg(test)]
 mod fixture;
 mod form;
