@@ -4,6 +4,10 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
+The first release.
+
 ### Added
 
 - Projects of people, sources, records, claims with their certainty, places, questions, searches, stories and letters, in a folder with one file and its images.
@@ -15,6 +19,7 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 - An HTTP API and MCP over HTTP, for programs with a token.
 - Search in any spelling of a name and in all texts, in the browser too, and checks for contradictions.
 - Polite downloads of scans, page numbers turned into scans, views of a single entry, and many scans, or the same parts of them, on one sheet.
+- Several agents at once: each reserves its question or its scans, has a name of its own in the history even on a shared connection, and is told when it adds something that is there already.
 - Help with old handwriting: scans reserved for one reader at a time, second readings that do not know the first, and examples of similar words from the same book.
 - Import and export of GEDCOM 5.5.1, 7.0 and GEDZIP, with a list of what does not fit.
 - `pramen site`: a static website of the family that names nobody who may be alive, and says which texts to read before publishing. With `--images` it shows the cut-out entries of all old records, also together in a gallery.

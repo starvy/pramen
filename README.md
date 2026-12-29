@@ -10,6 +10,8 @@ An evidence-first genealogy engine for people who research together with AI agen
 - **People have the last word.** Agents write freely, but only suggest changes to what a person wrote or corrected.
 - **Local first.** A project is a folder with one SQLite file, its images and automatic backups.
 
+![The ancestors of an invented family in the browser, with one person open beside the tree](docs/tree.png)
+
 ## Install
 
 On Debian 12, Ubuntu 22.04 and newer, download the `.deb` from the [releases](https://github.com/starvy/pramen/releases):
@@ -45,6 +47,8 @@ Give an agent access, from inside the project folder:
 ```sh
 claude mcp add pramen -- pramen mcp
 ```
+
+Several agents can research side by side, under one that hands out the work or each on its own. They reserve a question or some scans so that nobody does the same twice, every change says which of them made it, and nobody overwrites what another changed in the meantime if they send its revision along. The instructions they get from pramen say how.
 
 Programs use the HTTP API of `pramen serve`, described by `/api/v1/openapi.json`, and agents without a shell the same server's `/mcp`. Both need a token:
 
@@ -116,7 +120,7 @@ The browser app speaks English and Czech and starts in the language of the brows
 
 ## Status
 
-Early development, no release yet. The data format may still change; keep a `pramen export` of anything you care about. See the [design](docs/design.md), the [roadmap](docs/roadmap.md), the [decisions](docs/adr) and the [changes](CHANGELOG.md). To help, read [CONTRIBUTING.md](CONTRIBUTING.md); for security problems, [SECURITY.md](SECURITY.md).
+Young, but in use. Projects of every released version stay readable, commands and the HTTP API may still change before 1.0. It runs on Linux and on one computer; hosting for a whole family comes later. See the [design](docs/design.md), the [roadmap](docs/roadmap.md), the [decisions](docs/adr) and the [changes](CHANGELOG.md). To help, read [CONTRIBUTING.md](CONTRIBUTING.md); for security problems, [SECURITY.md](SECURITY.md).
 
 ## Licence
 
