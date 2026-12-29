@@ -174,7 +174,7 @@ impl Store {
     }
 }
 
-fn parse_id(text: &str) -> Result<Id> {
+pub(crate) fn parse_id(text: &str) -> Result<Id> {
     text.parse()
         .map_err(|e: pramen_core::id::IdError| StoreError::Corrupt(text.to_owned(), e.to_string()))
 }

@@ -146,7 +146,9 @@ fn value(project: &Project, kind: Kind, field: &str, v: &Value) -> Prose {
         }
         Value::Object(fields) => {
             // A person on a picture, somebody a record names, a page of a source.
-            let parts = ["name", "person", "role", "page", "label", "scan", "file"];
+            let parts = [
+                "name", "person", "role", "page", "label", "scan", "file", "text",
+            ];
             let parts = parts.iter().filter_map(|part| fields.get(*part));
             let mut all = Prose::new();
             for part in parts {

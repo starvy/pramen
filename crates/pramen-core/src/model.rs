@@ -132,6 +132,9 @@ pub struct Record {
     /// Word for word in the original language; `(?)` marks doubt and `[…]` what cannot be read.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub transcription: String,
+    /// What others read without having seen the transcription.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<Reading>,
     /// Translations of the transcription by language.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub translations: BTreeMap<String, String>,
@@ -158,6 +161,18 @@ pub struct Part {
     pub file: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<Region>,
+}
+
+/// The same entry read once more, independently.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Reading {
+    /// Who read it.
+    pub by: String,
+    pub text: String,
+    /// Somebody looked again where it differs, and the transcription says what they decided.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
 }
 
 /// Somebody a record names.
@@ -853,6 +868,9 @@ impl Record {
             .any(|p| p.scan.is_some() == p.file.is_some())
         {
             return Some("each of `parts` needs either `scan` or `file`".to_owned());
+        }
+        if self.readings.iter().any(|r| r.text.trim().is_empty()) {
+            return Some("each of `readings` needs a `text`".to_owned());
         }
         self.people
             .iter()

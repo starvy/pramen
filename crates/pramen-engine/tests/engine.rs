@@ -669,3 +669,67 @@ fn agents_at_work_are_seen_and_people_are_not() {
     });
     assert_eq!(engine.working(), []);
 }
+
+#[test]
+fn readers_do_not_get_in_each_others_way() {
+    let (dir, mut engine) = example();
+    let mut other = Engine::open(dir.path(), actor(ActorKind::Agent, "scout")).unwrap();
+    assert_eq!(
+        engine.reserve(id("S1"), 40..=60, 3).unwrap().scans,
+        [40, 41, 42]
+    );
+    let theirs = other.reserve(id("S1"), 41..=60, 2).unwrap();
+    assert_eq!(theirs.scans, [43, 44]);
+    assert_eq!(theirs.busy[0], (41, "tester".to_owned()));
+    // The example was read for something else already, which is worth knowing but no reason to skip it.
+    let text = other.reserve_text(id("S1"), 45..=45, 1).unwrap();
+    assert!(
+        text.contains("read before: 45-52 for other children"),
+        "{text}"
+    );
+
+    let lookup = json!([{"op": "create", "kind": "lookup", "data": {
+        "sought": "x", "outcome": "not_found", "source": "S1", "scans": [[40, 41]]
+    }}]);
+    engine.apply(&ops(lookup.clone()), "x", true).unwrap();
+    assert!(
+        other
+            .reserve(id("S1"), 40..=42, 9)
+            .unwrap()
+            .scans
+            .is_empty()
+    );
+    engine.apply(&ops(lookup), "x", false).unwrap();
+    assert_eq!(other.reserve(id("S1"), 40..=42, 9).unwrap().scans, [40, 41]);
+}
+
+#[test]
+fn a_second_reading_does_not_know_the_first() {
+    let (_dir, mut engine) = example();
+    let task = engine.reserve_entries_text(3).unwrap();
+    assert!(task.contains("R1 · birth"), "{task}");
+    assert!(!task.contains("Novák") && !task.contains("Nowak"), "{task}");
+    assert_eq!(engine.reserve_entries(3).unwrap(), []);
+
+    let text = "Joannes, pater Wenceslaus Nowatny, patrinus Petrus Dworzak";
+    let told = engine.compare_text(id("R1"), text).unwrap();
+    assert!(
+        told.contains("`Nowak` / `Nowatny` after `Wenceslaus`"),
+        "{told}"
+    );
+    let findings = engine.check_text().unwrap();
+    assert!(findings.contains("two readings differ"), "{findings}");
+    let settle = json!([{"op": "update", "id": "R1", "set": {"readings": [
+        {"by": "scout", "text": text, "settled": true}
+    ]}}]);
+    engine
+        .apply(&ops(settle), "Looked again: Nowak", false)
+        .unwrap();
+    assert!(!engine.check_text().unwrap().contains("two readings"));
+
+    let names = engine.hints_text(id("S1"), None, "").unwrap();
+    assert!(names.contains("Dworzak 1×"), "{names}");
+    let similar = engine.hints_text(id("S1"), Some(50), "Dworzack").unwrap();
+    assert!(similar.contains("Dworzak 1× · R1 scan 49"), "{similar}");
+    assert!(!similar.contains("Petrus"), "{similar}");
+}

@@ -9,6 +9,7 @@ mod view;
 use std::{
     fmt::Write as _,
     io::{Read as _, Write as _},
+    ops::RangeInclusive,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -98,6 +99,32 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Get scans to read that nobody else is reading, for an hour; without a source, entries that need a
+    /// second reading.
+    Reserve {
+        #[arg(requires = "scans")]
+        source: Option<Id>,
+        /// Among which scans, such as `40-60`.
+        #[arg(value_parser = parse_scans)]
+        scans: Option<RangeInclusive<u32>>,
+        /// How many scans (default 5) or entries (default 1).
+        #[arg(long)]
+        count: Option<usize>,
+    },
+    /// Hand in a second reading of a record and see where it differs.
+    Compare {
+        record: Id,
+        /// Text file with every word as read; `-` reads standard input.
+        file: PathBuf,
+    },
+    /// Names in a source, or words similar to one that is hard to read and where to see them.
+    Hints {
+        source: Id,
+        #[arg(long)]
+        scan: Option<u32>,
+        #[arg(long, default_value = "")]
+        like: String,
+    },
     /// Contradictions and weak spots.
     Check,
     /// Who changed what and why, newest first.
@@ -150,6 +177,14 @@ enum Command {
         #[arg(long, default_value_t = 4777)]
         port: u16,
     },
+}
+
+fn parse_scans(text: &str) -> Result<RangeInclusive<u32>, String> {
+    let (first, last) = text.split_once('-').unwrap_or((text, text));
+    match (first.trim().parse(), last.trim().parse()) {
+        (Ok(first), Ok(last)) if first <= last => Ok(first..=last),
+        _ => Err("use one scan or a range, such as `40-60`".to_owned()),
+    }
 }
 
 fn parse_kind(text: &str) -> Result<Kind, String> {
@@ -255,6 +290,16 @@ fn run(cli: Cli) -> Result<()> {
             let ops = read_ops(&file)?;
             engine.apply(&ops, &reason, dry_run)?.text(dry_run)
         }
+        Command::Reserve {
+            source,
+            scans,
+            count,
+        } => match source.zip(scans) {
+            Some((source, scans)) => engine.reserve_text(source, scans, count.unwrap_or(5))?,
+            None => engine.reserve_entries_text(count.unwrap_or(1))?,
+        },
+        Command::Compare { record, file } => engine.compare_text(record, &read(&file)?)?,
+        Command::Hints { source, scan, like } => engine.hints_text(source, scan, &like)?,
         Command::Check => engine.check_text()?,
         Command::History { id, limit } => engine.history_text(id, limit)?,
         Command::Undo { number } => format!("undid #{number} as #{}\n", engine.undo(number)?),

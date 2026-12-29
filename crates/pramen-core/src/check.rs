@@ -1,6 +1,6 @@
 //! Findings: things that are allowed but probably wrong, or at least worth a look.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use serde::{Deserialize, Serialize};
 
@@ -52,6 +52,7 @@ pub fn check(project: &Project) -> Vec<Finding> {
         check_parents(project, id, &mut findings);
     }
     check_support(project, &mut findings);
+    check_readings(project, &mut findings);
     findings.sort();
     findings
 }
@@ -242,6 +243,29 @@ fn check_parents(project: &Project, child: Id, findings: &mut Vec<Finding>) {
 }
 
 /// Certainty that the cited records cannot carry.
+/// Entries that two readers read differently.
+fn check_readings(project: &Project, findings: &mut Vec<Finding>) {
+    for (id, record) in project.records() {
+        let differences = record.unsettled();
+        if differences.is_empty() {
+            continue;
+        }
+        let shown = differences.iter().take(3).map(ToString::to_string);
+        let mut message = format!(
+            "two readings differ: {}",
+            shown.collect::<Vec<_>>().join("; ")
+        );
+        if differences.len() > 3 {
+            let _ = write!(message, " and {} more", differences.len() - 3);
+        }
+        findings.push(Finding {
+            severity: Severity::Weak,
+            about: vec![id],
+            message,
+        });
+    }
+}
+
 fn check_support(project: &Project, findings: &mut Vec<Finding>) {
     for (id, claim) in project.claims() {
         if claim.certainty != Certainty::Certain {

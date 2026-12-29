@@ -238,7 +238,7 @@ pub const CHOOSE_PERSON: &str = "Choose somebody from the list.";
 pub const START_HERE: &str = "Always start the tree here";
 
 /// Fields that say something to a reader, in the order they are read.
-pub const FIELDS: [(&str, &str); 51] = [
+pub const FIELDS: [(&str, &str); 52] = [
     ("title", "Title"),
     ("name", "Name"),
     ("given", GIVEN),
@@ -279,6 +279,7 @@ pub const FIELDS: [(&str, &str); 51] = [
     ("scans", "Scans"),
     ("url", "Address"),
     ("transcription", "Transcription"),
+    ("readings", "Second reading"),
     ("translations", "Translation"),
     ("summary", "Summary"),
     ("people", "People"),

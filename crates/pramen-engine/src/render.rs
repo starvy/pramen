@@ -333,7 +333,7 @@ pub fn known_places(s: &Source, wanted: &str) -> String {
 }
 
 /// Joins overlapping and adjacent ranges.
-fn merge(ranges: impl Iterator<Item = [u32; 2]>) -> Vec<[u32; 2]> {
+pub fn merge(ranges: impl Iterator<Item = [u32; 2]>) -> Vec<[u32; 2]> {
     let mut sorted: Vec<_> = ranges.collect();
     sorted.sort_unstable();
     let mut merged: Vec<[u32; 2]> = Vec::new();
@@ -348,7 +348,7 @@ fn merge(ranges: impl Iterator<Item = [u32; 2]>) -> Vec<[u32; 2]> {
     merged
 }
 
-fn ranges(list: &[[u32; 2]]) -> String {
+pub fn ranges(list: &[[u32; 2]]) -> String {
     let show = |[a, b]: &[u32; 2]| {
         if a == b {
             a.to_string()
@@ -376,6 +376,13 @@ fn record(project: &Project, id: Id, r: &Record) -> Vec<String> {
         labelled(
             &format!("{}: ", join(" ", ["text".to_owned(), r.language.clone()])),
             &r.transcription,
+        ),
+        join(
+            "\n",
+            r.readings
+                .iter()
+                .filter(|r| !r.settled)
+                .map(|reading| format!("read by {} as: {}", reading.by, reading.text)),
         ),
         labelled("meaning: ", &r.summary),
         labelled("doubts: ", &r.doubts),
@@ -498,8 +505,8 @@ pub fn findings(project: &Project, findings: &[Finding]) -> String {
             .about
             .first()
             .and_then(|id| project.person(*id))
-            .map_or("", |p| p.name.as_str());
-        let _ = writeln!(out, "{} ({who})", finding(f));
+            .map_or_else(String::new, |p| format!(" ({})", p.name));
+        let _ = writeln!(out, "{}{who}", finding(f));
     }
     out
 }

@@ -70,3 +70,12 @@ CREATE TABLE token (
     created TEXT NOT NULL,
     expires TEXT
 ) STRICT;
+
+-- Pages somebody is reading. Seconds since 1970; no part of the history.
+CREATE TABLE reservation (
+    about  TEXT    NOT NULL,
+    scan   INTEGER NOT NULL,
+    reader TEXT    NOT NULL,
+    until  INTEGER NOT NULL,
+    PRIMARY KEY (about, scan)
+) STRICT, WITHOUT ROWID;

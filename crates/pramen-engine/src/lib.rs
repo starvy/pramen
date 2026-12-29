@@ -8,6 +8,7 @@ mod entries;
 mod find;
 pub mod guide;
 mod presence;
+mod reading;
 mod render;
 
 use std::{
@@ -35,6 +36,7 @@ pub use entries::Entry;
 pub use pramen_core::paging::Location;
 pub use pramen_store::{StoreError, Token};
 pub use presence::{Act, Presence};
+pub use reading::Reserved;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -45,6 +47,10 @@ pub enum EngineError {
     Change(ChangeError),
     #[error("a change needs a reason, such as `Read the marriage register 1784-1812`")]
     NoReason,
+    #[error(
+        "{0} has no transcription yet, so there is nothing to compare with; store yours as `transcription`"
+    )]
+    NothingToCompare(Id),
     #[error("there are no operations to apply")]
     NoOps,
     #[error("{0} does not exist")]
@@ -307,6 +313,8 @@ impl Engine {
             }
             if dry_run {
                 done.revert(writer.project);
+            } else {
+                release_what_was_read(writer, &applied)?;
             }
             Ok::<_, EngineError>(applied)
         })?;
@@ -675,6 +683,22 @@ impl Engine {
         }
         Ok(sets.iter().map(render::change_set).collect())
     }
+}
+
+/// Scans that a new or extended lookup covers are free for others.
+fn release_what_was_read(writer: &mut Writer<'_>, applied: &Applied) -> Result<()> {
+    let created = applied.created.iter().map(|(_, id)| id);
+    for id in created.chain(&applied.updated) {
+        let Some(lookup) = writer.project.lookup(*id) else {
+            continue;
+        };
+        if let Some(source) = lookup.source {
+            for scans in lookup.scans.clone() {
+                writer.release(source, scans)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 type Counters = BTreeMap<Kind, u32>;

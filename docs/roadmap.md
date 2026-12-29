@@ -23,7 +23,7 @@ Adding and linking people, photographs, stories, suggestions and undo in the bro
 ## 4. Exchange, reading help, packages
 
 - GEDCOM 5.5.1 and 7, import and export, with a list of what the format cannot hold.
-- A reading queue, so that several agents can work without reading the same page. A second reading that does not see the first. Samples of confirmed words from the same hand.
+- Reading help: scans are reserved, so that several agents can work without reading the same page; a second reading that does not see the first; clear examples of similar words from the same book.
 - Packages, `.deb` first.
 
 **Done when** a tree survives a round trip through another program with its losses listed.

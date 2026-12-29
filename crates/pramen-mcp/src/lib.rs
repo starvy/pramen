@@ -123,6 +123,42 @@ pub struct ViewArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct ReserveArgs {
+    /// Source id, such as S3. Leave it out for entries that need a second reading.
+    #[serde(default)]
+    source: Option<String>,
+    /// First scan that is of interest.
+    #[serde(default)]
+    from: Option<u32>,
+    /// Last scan that is of interest.
+    #[serde(default)]
+    to: Option<u32>,
+    /// How many scans (default 5) or entries (default 1).
+    #[serde(default)]
+    count: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CompareArgs {
+    /// Record id, such as R12.
+    record: String,
+    /// Every word of the entry as you read it from the picture.
+    transcription: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct HintsArgs {
+    /// Source id, such as S3.
+    source: String,
+    /// Scan you are reading; examples near it come first, because the hand is the same.
+    #[serde(default)]
+    scan: Option<u32>,
+    /// A hard word as far as you can read it. Without it: the names in the book.
+    #[serde(default)]
+    like: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct ApplyArgs {
     /// Why, in one sentence; shown in the history.
     reason: String,
@@ -365,6 +401,58 @@ impl PramenServer {
         self.run(&context, move |engine| {
             let applied = engine.apply(&ops, &args.reason, args.dry_run)?;
             Ok(applied.text(args.dry_run))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Get scans to read that no other agent is reading, for an hour. Without `source`: entries for a second reading by somebody who has not seen the first."
+    )]
+    async fn reserve(
+        &self,
+        Parameters(args): Parameters<ReserveArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
+        let Some(source) = args.source else {
+            let count = args.count.unwrap_or(1);
+            return self
+                .run(&context, move |e| e.reserve_entries_text(count))
+                .await;
+        };
+        let source = parse(&source)?;
+        let (Some(from), Some(to)) = (args.from, args.to) else {
+            return Err("say which scans, with `from` and `to`".to_owned());
+        };
+        let count = args.count.unwrap_or(5);
+        self.run(&context, move |e| e.reserve_text(source, from..=to, count))
+            .await
+    }
+
+    #[tool(description = "Hand in a second reading of a record. Returns the words that differ.")]
+    async fn compare(
+        &self,
+        Parameters(args): Parameters<CompareArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
+        let record = parse(&args.record)?;
+        self.run(&context, move |e| {
+            e.compare_text(record, &args.transcription)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "For a word that is hard to read: names in the same book, or similar words and where to see them written clearly.",
+        annotations(read_only_hint = true)
+    )]
+    async fn hints(
+        &self,
+        Parameters(args): Parameters<HintsArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
+        let source = parse(&args.source)?;
+        self.run(&context, move |e| {
+            e.hints_text(source, args.scan, &args.like)
         })
         .await
     }

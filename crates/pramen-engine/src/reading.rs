@@ -1,0 +1,352 @@
+//! Help for reading old handwriting: who reads what, a second look that does not know the first, and what is
+//! known about the names in a book.
+
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    ops::RangeInclusive,
+};
+
+use pramen_core::{
+    Id, Kind, Op, Project,
+    model::{Certainty, Record},
+    name::fold,
+    reading::{Difference, compare},
+};
+use pramen_store::Reservation;
+use serde_json::json;
+
+use crate::{Act, Engine, EngineError, Result, Scope, render};
+
+/// Scans handed out at once. More would only keep others waiting.
+const MOST_SCANS: usize = 20;
+const MOST_ENTRIES: usize = 5;
+const NAMES_SHOWN: usize = 24;
+const SIMILAR_SHOWN: usize = 12;
+
+/// Scans of a source that are the caller's to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reserved {
+    pub scans: Vec<u32>,
+    /// What others are reading in that part, and who.
+    pub busy: Vec<(u32, String)>,
+}
+
+impl Engine {
+    /// Gives the caller up to `count` scans that nobody else is reading. They come back when a lookup says
+    /// that they were read, or after an hour.
+    pub fn reserve(
+        &mut self,
+        source: Id,
+        among: RangeInclusive<u32>,
+        count: usize,
+    ) -> Result<Reserved> {
+        self.may(Scope::Suggest)?;
+        match self.project()?.source(source) {
+            Some(_) => {}
+            None if source.kind == Kind::Source => return Err(EngineError::Missing(source)),
+            None => return Err(EngineError::NotSource(source)),
+        }
+        let by = self.session.actor.name.clone();
+        let reserved = self.store.write(|writer| {
+            let busy: Vec<(u32, String)> = writer
+                .reservations()?
+                .into_iter()
+                .filter(|r| r.about == source && among.contains(&r.scan))
+                .map(|r| (r.scan, r.by))
+                .collect();
+            let taken: BTreeSet<u32> = busy.iter().map(|(scan, _)| *scan).collect();
+            let scans: Vec<u32> = among
+                .filter(|scan| *scan > 0 && !taken.contains(scan))
+                .take(count.clamp(1, MOST_SCANS))
+                .collect();
+            for scan in &scans {
+                writer.reserve(&Reservation {
+                    about: source,
+                    scan: *scan,
+                    by: by.clone(),
+                })?;
+            }
+            Ok::<_, EngineError>(Reserved { scans, busy })
+        })?;
+        self.note(Act::Reading, &[source], reserved.scans.first().copied());
+        Ok(reserved)
+    }
+
+    pub fn reserve_text(
+        &mut self,
+        source: Id,
+        among: RangeInclusive<u32>,
+        count: usize,
+    ) -> Result<String> {
+        let (first, last) = (*among.start(), *among.end());
+        let reserved = self.reserve(source, among, count)?;
+        let shown = |scans: &mut dyn Iterator<Item = u32>| {
+            render::ranges(&render::merge(scans.map(|scan| [scan, scan])))
+        };
+        let mut out = if reserved.scans.is_empty() {
+            format!("all scans {first}-{last} of {source} are being read\n")
+        } else {
+            let scans = shown(&mut reserved.scans.iter().copied());
+            format!(
+                "yours for an hour: {source} scans {scans}. Store a lookup when you have read them\n"
+            )
+        };
+        let mut readers: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+        for (scan, by) in &reserved.busy {
+            readers.entry(by).or_default().push(*scan);
+        }
+        for (by, scans) in readers {
+            let _ = writeln!(out, "{by} reads {}", shown(&mut scans.into_iter()));
+        }
+        // Reading for one name is not reading for another, so these are not left out.
+        let mine: BTreeSet<u32> = reserved.scans.into_iter().collect();
+        for (id, lookup) in self.project()?.lookups() {
+            let read = |[a, b]: &[u32; 2]| mine.range(*a..=(*b).max(*a)).next().is_some();
+            if lookup.source == Some(source) && lookup.scans.iter().any(read) {
+                let scans = render::ranges(&lookup.scans);
+                let outcome = lookup.outcome.as_str();
+                let _ = writeln!(
+                    out,
+                    "read before: {scans} for {} · {outcome} ({id})",
+                    lookup.sought
+                );
+            }
+        }
+        Ok(out)
+    }
+
+    /// Entries that deserve a second reading, those first on which most depends. They are the caller's for
+    /// an hour.
+    pub fn reserve_entries(&mut self, count: usize) -> Result<Vec<Id>> {
+        self.may(Scope::Suggest)?;
+        let mut waiting: Vec<(Reverse<usize>, Id)> = {
+            let project = self.project()?;
+            let waits = |(id, record): (Id, &Record)| {
+                let open = !record.transcription.trim().is_empty()
+                    && record.readings.is_empty()
+                    && !record.parts.is_empty();
+                open.then(|| (Reverse(weight(&project, id, record)), id))
+            };
+            project.records().filter_map(waits).collect()
+        };
+        waiting.sort_unstable();
+        let by = self.session.actor.name.clone();
+        let entries = self.store.write(|writer| {
+            let taken: BTreeSet<Id> = writer
+                .reservations()?
+                .into_iter()
+                .map(|r| r.about)
+                .collect();
+            let free = waiting.iter().map(|(_, id)| *id);
+            let entries: Vec<Id> = free
+                .filter(|id| !taken.contains(id))
+                .take(count.clamp(1, MOST_ENTRIES))
+                .collect();
+            for about in &entries {
+                writer.reserve(&Reservation {
+                    about: *about,
+                    scan: 0,
+                    by: by.clone(),
+                })?;
+            }
+            Ok::<_, EngineError>(entries)
+        })?;
+        self.note(Act::Reading, &entries, None);
+        Ok(entries)
+    }
+
+    /// Says nothing of what was read there, not even the title.
+    pub fn reserve_entries_text(&mut self, count: usize) -> Result<String> {
+        let entries = self.reserve_entries(count)?;
+        if entries.is_empty() {
+            return Ok("no entry waits for a second reading\n".to_owned());
+        }
+        let mut out = "Read these from the picture only: `view` the record, do not `show` or `find` it, then hand in every word with `compare`.\n".to_owned();
+        let project = self.project()?;
+        for id in entries {
+            let Some(record) = project.record(id) else {
+                continue;
+            };
+            let kind = json!(record.kind);
+            let source = render::line(&project, record.source);
+            let _ = writeln!(
+                out,
+                "{id} · {} · {source} · {}",
+                kind.as_str().unwrap_or_default(),
+                record.language
+            );
+        }
+        Ok(out)
+    }
+
+    /// Stores a second reading of an entry and tells where it differs from the first, and under which number
+    /// it waits if the caller may only suggest.
+    pub fn compare(&mut self, record: Id, text: &str) -> Result<(Vec<Difference>, Option<u32>)> {
+        let first = match self.project()?.record(record) {
+            Some(r) if r.transcription.trim().is_empty() => {
+                return Err(EngineError::NothingToCompare(record));
+            }
+            Some(r) => r.transcription.clone(),
+            None => return Err(EngineError::Missing(record)),
+        };
+        let differences = compare(&first, text);
+        let by = self.session.actor.name.clone();
+        let reading = json!({"by": by, "text": text.trim(), "settled": differences.is_empty()});
+        let op = json!({"op": "update", "id": record, "add": {"readings": [reading]}});
+        let op: Op = serde_json::from_value(op).expect("an operation");
+        let applied = self.apply(&[op], &format!("Second reading of {record}"), false)?;
+        self.store.write(|w| w.release(record, [0, 0]))?;
+        Ok((differences, applied.suggested.map(|(number, _)| number)))
+    }
+
+    pub fn compare_text(&mut self, record: Id, text: &str) -> Result<String> {
+        let (differences, waiting) = self.compare(record, text)?;
+        let mut out = String::new();
+        if let Some(number) = waiting {
+            let _ = writeln!(
+                out,
+                "your reading waits for a person as suggestion {number}"
+            );
+        }
+        if differences.is_empty() {
+            let _ = writeln!(out, "both readings of {record} agree");
+            return Ok(out);
+        }
+        let _ = writeln!(out, "the readings of {record} differ (first / yours):");
+        for difference in &differences {
+            let _ = writeln!(out, "  {difference}");
+        }
+        let _ = writeln!(
+            out,
+            "Look at just these words again, enlarged, with `hints` for the hand. Then `show` {record}, correct `transcription` where yours is right, and set `readings` with \"settled\":true. If it stays open, say so in `doubts`."
+        );
+        Ok(out)
+    }
+
+    /// What is known about the names in a source, to help with a word that is hard to read. With `like`, the
+    /// word as far as it can be read, similar words and where they can be seen; nearest to `scan` first.
+    pub fn hints_text(&mut self, source: Id, scan: Option<u32>, like: &str) -> Result<String> {
+        let project = self.project()?;
+        if project.source(source).is_none() {
+            return Err(EngineError::Missing(source));
+        }
+        let words = words_of(&project, source);
+        let wanted = fold(like.trim());
+        let mut out = String::new();
+        if wanted.is_empty() {
+            let mut names: Vec<&Known> = words.values().filter(|w| w.is_name).collect();
+            names.sort_by_key(|w| (Reverse(w.seen.len()), &w.word));
+            names.truncate(NAMES_SHOWN);
+            let names: Vec<String> = names
+                .iter()
+                .map(|w| format!("{} {}×", w.word, w.seen.len()))
+                .collect();
+            let _ = writeln!(out, "names in {source}: {}", names.join(", "));
+        } else {
+            let mut similar: Vec<(usize, &Known)> = words
+                .iter()
+                .filter_map(|(folded, word)| Some((similarity(&wanted, folded)?, word)))
+                .collect();
+            similar.sort_by_key(|(distance, w)| (*distance, Reverse(w.seen.len()), &w.word));
+            similar.truncate(SIMILAR_SHOWN);
+            for (_, word) in similar {
+                let mut seen: Vec<(u32, Id, u32)> = word
+                    .seen
+                    .iter()
+                    .filter_map(|(id, at)| Some((scan.unwrap_or(0).abs_diff((*at)?), *id, (*at)?)))
+                    .collect();
+                seen.sort_unstable();
+                let places: Vec<String> = seen
+                    .iter()
+                    .take(3)
+                    .map(|(_, id, at)| format!("{id} scan {at}"))
+                    .collect();
+                let _ = writeln!(
+                    out,
+                    "{} {}× · {}",
+                    word.word,
+                    word.seen.len(),
+                    places.join(", ")
+                );
+            }
+            if out.is_empty() {
+                let _ = writeln!(out, "nothing similar was read in {source} so far");
+            }
+        }
+        out.push_str("This helps to compare letters with `view`. It is no evidence: what is written may be somebody new.\n");
+        Ok(out)
+    }
+}
+
+/// How much depends on a record: links between people count most, and what is doubted or uncertain more.
+fn weight(project: &Project, id: Id, record: &Record) -> usize {
+    let claims = project.referrers(id).filter_map(|from| project.claim(from));
+    let claims: usize = claims
+        .filter(|claim| claim.certainty != Certainty::Refuted)
+        .map(|claim| if claim.kind.is_link() { 3 } else { 1 })
+        .sum();
+    claims * if record.doubts.is_empty() { 1 } else { 2 }
+}
+
+struct Known {
+    /// The spelling met first.
+    word: String,
+    /// Belongs to the name of a person.
+    is_name: bool,
+    /// Records with it and the scan where each begins.
+    seen: BTreeMap<Id, Option<u32>>,
+}
+
+/// Words that were read in a source without doubt.
+fn words_of(project: &Project, source: Id) -> BTreeMap<String, Known> {
+    let mut words: BTreeMap<String, Known> = BTreeMap::new();
+    for (id, record) in project.records().filter(|(_, r)| r.source == source) {
+        let scan = record.parts.iter().find_map(|part| part.scan);
+        let mut add = |text: &str, is_name: bool| {
+            // `Nowak (?)` and `Now[ak]` are guesses, and a guess must not confirm the next one.
+            let mut pieces = text.split_whitespace().peekable();
+            while let Some(piece) = pieces.next() {
+                let doubted = piece.contains(['?', '[', ']'])
+                    || pieces.peek().is_some_and(|next| next.starts_with("(?"));
+                let word = piece.trim_matches(|c: char| !c.is_alphanumeric());
+                if doubted || word.chars().count() < 3 || !word.chars().all(char::is_alphabetic) {
+                    continue;
+                }
+                let known = words.entry(fold(word)).or_insert_with(|| Known {
+                    word: word.to_owned(),
+                    is_name: false,
+                    seen: BTreeMap::new(),
+                });
+                known.is_name |= is_name;
+                known.seen.insert(id, scan);
+            }
+        };
+        add(&record.transcription, false);
+        for person in &record.people {
+            add(&person.name, true);
+        }
+    }
+    words
+}
+
+/// Letters that have to be changed, added or left out, if they are few enough for a misreading.
+fn similarity(a: &str, b: &str) -> Option<usize> {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let most = (a.len() / 3).max(1);
+    if a.len().abs_diff(b.len()) > most {
+        return None;
+    }
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut corner = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let changed = corner + usize::from(x != y);
+            corner = row[j + 1];
+            row[j + 1] = changed.min(corner + 1).min(row[j] + 1);
+        }
+    }
+    Some(row[b.len()]).filter(|distance| *distance <= most)
+}

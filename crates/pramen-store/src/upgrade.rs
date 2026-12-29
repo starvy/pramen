@@ -35,7 +35,7 @@ pub fn run(db: &mut Connection, steps: &[Step]) -> Result<()> {
     Ok(())
 }
 
-/// Programs can be let in over HTTP, and history says into what an entity was merged. For merges made
+/// Programs can be let in over HTTP, readers can reserve pages, and history says into what an entity was merged. For merges made
 /// before, it is told by the name, which the other one got as a variant.
 fn format_2(tx: &Transaction<'_>) -> Result<()> {
     tx.execute_batch(
@@ -47,6 +47,13 @@ fn format_2(tx: &Transaction<'_>) -> Result<()> {
              created TEXT NOT NULL,
              expires TEXT
          ) STRICT;
+         CREATE TABLE reservation (
+             about  TEXT    NOT NULL,
+             scan   INTEGER NOT NULL,
+             reader TEXT    NOT NULL,
+             until  INTEGER NOT NULL,
+             PRIMARY KEY (about, scan)
+         ) STRICT, WITHOUT ROWID;
          ALTER TABLE change ADD COLUMN merged_into TEXT;
          UPDATE change SET merged_into = (
              SELECT other.entity FROM change other
@@ -267,7 +274,7 @@ mod tests {
         let merged = |store: &mut Store| store.write(|w| w.merged_into("P1".parse().unwrap()));
         let expected = merged(&mut store).unwrap();
         assert_eq!(expected.len(), 1);
-        let back = "ALTER TABLE change DROP COLUMN merged_into; DROP TABLE token; PRAGMA user_version = 1;";
+        let back = "ALTER TABLE change DROP COLUMN merged_into; DROP TABLE token; DROP TABLE reservation; PRAGMA user_version = 1;";
         store.db.execute_batch(back).unwrap();
         drop(store);
         let mut store = Store::open(dir.path()).unwrap();

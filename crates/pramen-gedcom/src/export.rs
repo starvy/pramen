@@ -790,6 +790,9 @@ impl Writer<'_> {
                 &format!("Translation ({language}):\n{text}"),
             );
         }
+        if !record.readings.is_empty() {
+            self.lost("second readings", "", id);
+        }
         if !record.doubts.is_empty() {
             self.text(level + 1, "NOTE", &format!("Doubts: {}", record.doubts));
         }

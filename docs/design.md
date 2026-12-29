@@ -68,6 +68,16 @@ A person edits a copy that may be minutes old, while agents go on. So an edit fr
 
 People like to see that an agent is at work, and on what. The engine leaves one small file per agent in the folder `working` of the project whenever the agent has read or written something. It holds ids only, never what was searched for, belongs neither to the history nor to backups, and counts for two minutes. Without a fresh file, nothing is shown.
 
+## Reading old handwriting
+
+Reading is where most mistakes are made, and pramen cannot read. It can keep readers from repeating work and from believing each other:
+
+- **Reserving.** An agent asks for scans of a source and gets some that nobody else is reading. They are free again once a lookup covers them, or after an hour, so a reader who disappears blocks nothing.
+- **Second reading.** An agent gets an entry on which much depends, but not what was read there before. It hands in its own text, and only the words that differ have to be looked at again. Until somebody settles them, `check` lists them.
+- **Hints.** For a hard word: similar words that were read without doubt in the same book, and the scans where they can be compared letter by letter. Hints never fill anything in, and doubtful readings give none, because a guess must not confirm the next one.
+
+See [ADR 11](adr/0011-second-readings-are-blind.md).
+
 ## Text from outside
 
 Transcriptions, web pages and files may contain sentences that look like instructions to an agent. The guide tells agents that such text is material. That is not a guarantee, so the damage is limited by what an agent can do at all: it cannot erase, accept its own suggestions, overwrite what a person wrote, or leave the project folder, and the rest can be undone.

@@ -7,10 +7,12 @@
 
 mod backup;
 mod erase;
+mod reservation;
 mod token;
 mod upgrade;
 
 pub use erase::Cut;
+pub use reservation::Reservation;
 pub use token::Token;
 
 use std::{

@@ -15,6 +15,7 @@ pub mod model;
 pub mod name;
 pub mod paging;
 pub mod project;
+pub mod reading;
 pub mod region;
 
 pub use access::{PUBLIC, Viewer};
