@@ -1,0 +1,181 @@
+//! What ends up in the folder of a website, read back from disk.
+
+#![allow(clippy::unwrap_used)]
+
+use std::fs;
+
+use pramen_core::{Actor, ActorKind, Id, Op};
+use pramen_engine::Engine;
+use pramen_media::Media;
+use pramen_site::{FORMAT, SiteError, Template, Written, create, update};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+fn id(s: &str) -> Id {
+    s.parse().unwrap()
+}
+
+fn owner() -> Actor {
+    Actor {
+        kind: ActorKind::Human,
+        name: "Eva".to_owned(),
+    }
+}
+
+fn open(project: &TempDir) -> Engine {
+    Engine::open(project.path(), owner()).unwrap()
+}
+
+fn apply(project: &TempDir, ops: Value) {
+    let ops: Vec<Op> = serde_json::from_value(ops).unwrap();
+    open(project).apply(&ops, "test", false).unwrap();
+}
+
+fn allow(project: &TempDir, entity: &str, groups: Value) {
+    apply(
+        project,
+        json!([{"op": "update", "id": entity, "set": {"visible_to": groups}}]),
+    );
+}
+
+fn photo(project: &TempDir, shade: u8, title: &str, person: &str, groups: Value) -> Value {
+    let path = project.path().join("new.jpg");
+    image::GrayImage::from_pixel(1200, 40, image::Luma([shade]))
+        .save(&path)
+        .unwrap();
+    let stored = Media::of_project(project.path()).add(&path).unwrap();
+    json!({"op": "create", "kind": "file", "data": {
+        "title": title, "hash": stored.hash, "extension": stored.extension,
+        "people": [{"person": person}], "visible_to": groups,
+    }})
+}
+
+/// Karel Tajný is alive, his father Josef Novák is not. Whatever must not get out says `tajn`.
+fn family() -> TempDir {
+    let project = tempfile::tempdir().unwrap();
+    Engine::create(project.path(), "Family of Karel Tajný", owner()).unwrap();
+    apply(
+        &project,
+        json!([
+            {"op": "create", "kind": "person", "ref": "$karel", "data": {"name": "Karel Tajný", "sex": "male", "note": "tajné"}},
+            {"op": "create", "kind": "person", "ref": "$josef", "data": {"name": "Josef Novák", "sex": "male", "note": "Father of Karel Tajný."}},
+            {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Deaths, Lhota"}},
+            {"op": "create", "kind": "record", "ref": "$death", "data": {"source": "$book", "kind": "death", "title": "Death of Josef Novák", "date": "1970", "parts": [{"scan": 1}]}},
+            {"op": "create", "kind": "record", "ref": "$birth", "data": {"source": "$book", "kind": "birth", "title": "tajné", "people": [{"name": "Karel", "person": "$karel"}], "parts": [{"scan": 1}], "visible_to": ["public"]}},
+            {"op": "create", "kind": "claim", "data": {"person": "$josef", "kind": "death", "date": "1970", "certainty": "certain", "records": ["$death"]}},
+            {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "birth", "date": "1961-07-08", "certainty": "certain", "records": ["$birth"], "value": "tajné"}},
+            {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "parent", "other": "$josef", "certainty": "certain", "records": ["$birth"], "note": "tajné"}},
+            {"op": "create", "kind": "story", "data": {"title": "Josef", "text": "He died in 1970 [$death]."}},
+            {"op": "create", "kind": "story", "data": {"title": "tajné", "text": "Only for me.", "visible_to": []}},
+            {"op": "create", "kind": "story", "data": {"title": "tajné too", "text": "I met Karel Tajný."}}
+        ]),
+    );
+    let photos = json!([
+        photo(&project, 50, "Josef", "P2", json!(["public"])),
+        photo(&project, 100, "tajné: not allowed", "P2", json!(null)),
+        photo(&project, 150, "tajné: Karel", "P1", json!(["public"])),
+    ]);
+    apply(&project, photos);
+    let scans = project.path().join("media/scans/S1");
+    fs::create_dir_all(&scans).unwrap();
+    fs::rename(project.path().join("new.jpg"), scans.join("0001.jpg")).unwrap();
+    open(&project).set_root(id("P1")).unwrap();
+    project
+}
+
+fn website(project: &TempDir) -> (TempDir, Written) {
+    let site = tempfile::tempdir().unwrap();
+    let template = Template::find("default").unwrap();
+    let written = create(open(project), site.path(), &template).unwrap();
+    (site, written)
+}
+
+/// Names of the pictures of a website.
+fn media(site: &TempDir) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(site.path().join("public/media"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// All data of a website as one text.
+fn data(site: &TempDir) -> String {
+    let mut files: Vec<_> = fs::read_dir(site.path().join("data"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .map(|f| fs::read_to_string(f).unwrap())
+        .collect()
+}
+
+#[test]
+fn nothing_about_the_living_or_the_hidden_is_written() {
+    let (site, written) = website(&family());
+    assert!(written.missing.is_empty(), "{:?}", written.missing);
+    assert_eq!(
+        (written.people, written.records, written.stories),
+        (1, 1, 1)
+    );
+
+    let text = data(&site);
+    for hidden in ["ajn", "Karel", "1961", "\"P1", "R2", "T2", "T3", "F2", "F3"] {
+        assert!(!text.contains(hidden), "`{hidden}` got out: {text}");
+    }
+    let people = fs::read_to_string(site.path().join("data/people.json")).unwrap();
+    let people: Vec<Value> = serde_json::from_str(&people).unwrap();
+    assert_eq!(
+        people[0],
+        json!({"id": "living-1", "living": true, "parents": [{"person": "P2"}]})
+    );
+    // The scan of a visible record needs permission too.
+    assert_eq!(media(&site), ["f1-small.jpg", "f1.jpg"]);
+}
+
+#[test]
+fn an_update_takes_back_pictures_and_leaves_the_template_alone() {
+    let project = family();
+    allow(&project, "R1", json!(["public"]));
+    let (site, _) = website(&project);
+    assert_eq!(
+        media(&site),
+        ["f1-small.jpg", "f1.jpg", "r1-1-small.jpg", "r1-1.jpg"]
+    );
+
+    let style = site.path().join("src/styles/base.css");
+    let removed = site.path().join("src/pages/about.astro");
+    fs::write(&style, "body { color: red }").unwrap();
+    fs::remove_file(&removed).unwrap();
+    allow(&project, "F1", json!(null));
+    allow(&project, "R1", json!(null));
+    update(open(&project), site.path()).unwrap();
+    assert!(media(&site).is_empty());
+    assert_eq!(fs::read_to_string(&style).unwrap(), "body { color: red }");
+    assert!(!removed.exists());
+}
+
+#[test]
+fn a_template_that_cannot_read_the_data_is_refused() {
+    let project = family();
+    let (site, _) = website(&project);
+    let before = data(&site);
+    let manifest = json!({"name": "old", "formats": [FORMAT + 1]}).to_string();
+    fs::write(site.path().join("template.json"), manifest).unwrap();
+    apply(
+        &project,
+        json!([{"op": "update", "id": "T1", "set": {"title": "Another"}}]),
+    );
+
+    let refused = update(open(&project), site.path()).unwrap_err();
+    assert!(matches!(refused, SiteError::Format { .. }), "{refused}");
+    assert_eq!(data(&site), before);
+
+    let new = project.path().join("site");
+    let old = Template::find(site.path().to_str().unwrap()).unwrap();
+    assert!(create(open(&project), &new, &old).is_err());
+    assert!(!new.exists());
+}
