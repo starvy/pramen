@@ -1,1 +1,4 @@
 allow-unwrap-in-tests = true
+
+# The state of the browser app is a handful of handles, which Leptos means to be copied.
+pass-by-value-size-limit = 512

@@ -1,7 +1,8 @@
 //! Parts that several views share: links to people, certainty, and a record with its images.
 
-use leptos::prelude::*;
+use std::sync::Arc;
 
+use leptos::prelude::*;
 use pramen_core::{
     Id,
     model::{Certainty, Quality},
@@ -12,12 +13,13 @@ use crate::{
     editor::{What, or_form},
     markdown::is_web,
     model::{
-        FileCard, Link, LookupView, Named, PartView, PlaceLink, Prose, RecordView, Relative,
-        SourceLine, Span, Unsettled, picture_url,
+        FileCard, Link, LookupView, Named, PartView, PlaceLink, Prose, RecordView, Relative, Sight,
+        SourceLine, Span, Unsettled, picture_url, sized,
     },
     research::SettleForm,
     route::href,
     text,
+    viewer::Close,
 };
 
 /// Small mark that says how sure a claim is: filled, half, empty or crossed.
@@ -182,19 +184,28 @@ pub fn Citation(
     }
 }
 
-fn part(part: PartView, title: &str) -> impl IntoView + use<> {
-    let PartView { label, image, page } = part;
-    view! {
-        <figure class="scan">
-            <a href=format!("{image}?side=5000") target="_blank" title=text::OPEN_IMAGE>
-                <Picture src=format!("{image}?side=1600") alt=format!("{title}, {label}") />
-            </a>
-            <figcaption>
-                {label}
-                {page.map(|url| view! { " · " <a href=url target="_blank">{text::WHOLE_PAGE}</a> })}
-            </figcaption>
-        </figure>
-    }
+/// The images of a record, each opening in the viewer.
+fn parts(parts: Vec<PartView>, title: &str) -> impl IntoView + use<> {
+    let sights = Arc::new(sights(&parts));
+    let mut at = 0;
+    let mut figure = |part: PartView| {
+        let PartView { label, image, page } = part;
+        let picture = if page.is_some() {
+            at += 1;
+            let all = Arc::clone(&sights);
+            view! { <Close all at=at - 1 side=1600 /> }.into_any()
+        } else {
+            let alt = format!("{title}, {label}");
+            view! { <Picture src=sized(&image, 1600) alt /> }.into_any()
+        };
+        view! { <figure class="scan">{picture}<figcaption>{label}</figcaption></figure> }
+    };
+    parts.into_iter().map(&mut figure).collect_view()
+}
+
+/// Those that can be looked at closely.
+fn sights(parts: &[PartView]) -> Vec<Sight> {
+    parts.iter().filter_map(|p| p.page.clone()).collect()
 }
 
 fn named(people: Vec<Named>) -> Option<impl IntoView> {
@@ -234,7 +245,7 @@ fn differently(record: Id, unsettled: Unsettled, whole: bool) -> impl IntoView {
                 {places.iter().map(|place| view! { <p>{text::difference(place)}</p> }).collect_view()}
                 <button
                     class="plain-button"
-                    hidden=move || state.open.with(Option::is_some)
+                    hidden=move || state.is_closed()
                     on:click=move |_| state.open_form(record, what)
                 >
                     {text::DECIDE}
@@ -251,6 +262,24 @@ fn differently(record: Id, unsettled: Unsettled, whole: bool) -> impl IntoView {
     }
 }
 
+/// What a record says: in plain words, word for word, and translated.
+pub fn words(r: &RecordView) -> impl IntoView + use<> {
+    let translations = r.translations.iter().map(|(code, body)| {
+        let heading = text::translation(code);
+        passage(heading, "translated", code.clone(), as_written(body))
+    });
+    view! {
+        {passage(text::SUMMARY.into(), "plain", String::new(), r.summary.clone())}
+        {passage(
+            text::in_language(text::TRANSCRIPTION, &r.language),
+            "original",
+            r.language.clone(),
+            as_written(&r.transcription),
+        )}
+        {translations.collect_view()}
+    }
+}
+
 /// Everything known about a record, without its title: the image first, then what it says.
 #[component]
 pub fn RecordBody(
@@ -261,35 +290,16 @@ pub fn RecordBody(
 ) -> impl IntoView {
     let r = record;
     let scans: Vec<String> = r.parts.iter().map(|p| p.label.clone()).collect();
-    let at = std::iter::once(r.page)
+    let at = std::iter::once(r.page.clone())
         .chain(scans)
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(", ");
-    let translations = r
-        .translations
-        .into_iter()
-        .map(|(code, body)| {
-            passage(
-                text::translation(&code),
-                "translated",
-                code,
-                as_written(&body),
-            )
-        })
-        .collect_view();
     view! {
         <div class="record-body">
-            {r.parts.into_iter().map(|p| part(p, &r.title)).collect_view()}
-            {passage(text::SUMMARY.into(), "plain", String::new(), r.summary)}
-            {passage(
-                text::in_language(text::TRANSCRIPTION, &r.language),
-                "original",
-                r.language,
-                as_written(&r.transcription),
-            )}
+            {parts(r.parts.clone(), &r.title)}
+            {words(&r)}
             {r.unsettled.into_iter().map(|u| differently(r.id, u, whole)).collect_view()}
-            {translations}
             {passage(text::DOUBTS.into(), "doubts", String::new(), r.doubts)}
             {named(r.people)}
             {r.source.map(|source| view! { <Citation source at url=r.url /> })}

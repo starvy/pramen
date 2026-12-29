@@ -1,0 +1,281 @@
+//! One page or picture over everything else, as close as one likes: it opens at the entry, the whole page is
+//! around it, and what it says stands beside it.
+
+use std::sync::Arc;
+
+use leptos::{ev, html, prelude::*};
+use pramen_core::{Id, Kind, Region};
+use web_sys::HtmlImageElement;
+
+use crate::{
+    app::State,
+    canvas::{Canvas, View},
+    icon::{Icon, icon},
+    model::{self, Sight, sized},
+    record::{Picture, words},
+    route::href,
+    text,
+};
+
+/// Width of a page in units of the canvas, whatever its picture has in pixels.
+const PAGE: f64 = 1000.0;
+/// Screens narrower than this are held in the hand.
+const PHONE: f64 = 720.0;
+/// Paper left visible around an entry.
+const MARGIN: f64 = 0.94;
+
+/// What is open, among those one can go on to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown {
+    pub all: Arc<Vec<Sight>>,
+    pub at: usize,
+}
+
+/// The entry of one of `all`, which opens in the viewer. The link stays a link for another tab.
+#[component]
+pub fn Close(all: Arc<Vec<Sight>>, at: usize, side: u32) -> impl IntoView {
+    let state = expect_context::<State>();
+    let sight = all.get(at).cloned();
+    let open = move |e: ev::MouseEvent| {
+        if e.ctrl_key() || e.meta_key() || e.shift_key() {
+            return;
+        }
+        e.prevent_default();
+        let all = Arc::clone(&all);
+        state.shown.set(Some(Shown { all, at }));
+    };
+    sight.map(|sight| {
+        view! {
+            <a class="close-look" href=sized(&sight.page, 5000) title=text::LOOK_CLOSER on:click=open>
+                <Picture src=sized(&sight.entry, side) alt=format!("{} {}", sight.title, sight.label) />
+            </a>
+        }
+    })
+}
+
+/// How the region, or the page if there is none, fills the frame.
+fn fit(region: Region, ratio: f64, (width, height): (f64, f64)) -> View {
+    let (w, h) = (region.w * PAGE, region.h * PAGE * ratio);
+    let whole = (width / w).min(height / h) * MARGIN;
+    // A line of writing would be too small to read across a phone.
+    let scale = if region == Region::FULL || width >= PHONE {
+        whole.min(4.0)
+    } else {
+        whole.max(height * 0.3 / h).min(4.0)
+    };
+    let place = |start: f64, length: f64, room: f64| {
+        let spare = (room - length * scale) / 2.0;
+        spare.max(room * (1.0 - MARGIN) / 2.0) - start * scale
+    };
+    View {
+        x: place(region.x * PAGE, w, width),
+        y: place(region.y * PAGE * ratio, h, height),
+        scale,
+    }
+}
+
+#[component]
+pub fn Viewer() -> impl IntoView {
+    let state = expect_context::<State>();
+    let dialog = NodeRef::<html::Dialog>::new();
+    let is_open = Memo::new(move |_| state.shown.with(Option::is_some));
+    Effect::new(move |_| {
+        let Some(dialog) = dialog.get() else { return };
+        if is_open.get() {
+            // Fails only for a dialog that is open already.
+            let _ = dialog.show_modal();
+        } else {
+            dialog.close();
+        }
+    });
+    let sight = Memo::new(move |_| {
+        state
+            .shown
+            .with(|s| s.as_ref().and_then(|s| s.all.get(s.at).cloned()))
+    });
+    let count = Memo::new(move |_| {
+        state
+            .shown
+            .with(|s| s.as_ref().map_or((0, 0), |s| (s.at, s.all.len())))
+    });
+    let step = move |by: isize| {
+        state.shown.update(|shown| {
+            if let Some(s) = shown
+                && let Some(next) = s.at.checked_add_signed(by).filter(|n| *n < s.all.len())
+            {
+                s.at = next;
+            }
+        });
+    };
+    let on_key = move |e: ev::KeyboardEvent| {
+        match e.key().as_str() {
+            "PageUp" => step(-1),
+            "PageDown" => step(1),
+            _ => return,
+        }
+        e.prevent_default();
+    };
+    let arrow = move |by: isize,
+                      label: &'static str,
+                      class: &'static str,
+                      there: fn((usize, usize)) -> bool| {
+        view! {
+            <button class=class title=label aria-label=label hidden=move || !there(count.get()) on:click=move |_| step(by)>
+                {icon(Icon::Down)}
+            </button>
+        }
+    };
+    view! {
+        <dialog
+            class="viewer"
+            node_ref=dialog
+            on:close=move |_| state.shown.set(None)
+            on:keydown=on_key
+        >
+            {move || sight.get().map(|sight| view! { <Page sight dialog /> })}
+            {arrow(-1, text::PREVIOUS, "step before", |(at, _)| at > 0)}
+            {arrow(1, text::NEXT_ONE, "step after", |(at, all)| at + 1 < all)}
+        </dialog>
+    }
+}
+
+#[component]
+fn Page(sight: Sight, dialog: NodeRef<html::Dialog>) -> impl IntoView {
+    let state = expect_context::<State>();
+    let canvas = Canvas::new((0.1, 8.0));
+    let Canvas { frame, view, .. } = canvas;
+    // Height by width, known once the picture is there.
+    let ratio = RwSignal::new(None::<f64>);
+    let sharp = RwSignal::new(false);
+    let entry = sight.region.unwrap_or(Region::FULL);
+    let show = move |region: Region| {
+        if let Some(ratio) = ratio.get_untracked() {
+            view.set(fit(region, ratio, canvas.size()));
+        }
+    };
+    let on_load = move |e: ev::Event| {
+        let img: HtmlImageElement = event_target(&e);
+        ratio.set(Some(
+            f64::from(img.natural_height()) / f64::from(img.natural_width().max(1)),
+        ));
+        show(entry);
+    };
+    let on_key = move |e: ev::KeyboardEvent| {
+        match e.key().as_str() {
+            "0" | "Home" => show(entry),
+            key if canvas.on_key(key) => {}
+            _ => return,
+        }
+        e.prevent_default();
+    };
+    let failed = RwSignal::new(false);
+    let beside = beside(state, sight.about);
+    let has_words = beside.is_some();
+    let reading = RwSignal::new(true);
+    let place = move || {
+        let Region { x, y, w, h } = entry;
+        let tall = PAGE * ratio.get().unwrap_or_default();
+        format!(
+            "left:{:.1}px;top:{:.1}px;width:{:.1}px;height:{:.1}px",
+            x * PAGE,
+            y * tall,
+            w * PAGE,
+            h * tall
+        )
+    };
+    let tool = |class: &'static str, label: &'static str, what: Icon, act: Box<dyn Fn()>| {
+        view! { <button class=class title=label aria-label=label on:click=move |_| act()>{icon(what)}</button> }
+    };
+    let close = move || {
+        if let Some(dialog) = dialog.get_untracked() {
+            dialog.close();
+        }
+    };
+    view! {
+        <header>
+            <p>
+                <a href=href(sight.about) on:click=move |_| close()>{sight.title.clone()}</a>
+                <span>{sight.label}</span>
+            </p>
+            <div class="looks">
+                {sight.region.is_some().then(|| view! {
+                    <button class="words" on:click=move |_| show(entry)>{text::THE_ENTRY}</button>
+                    <button class="words" on:click=move |_| show(Region::FULL)>{text::WHOLE_PAGE}</button>
+                })}
+                {tool("zoom", text::ZOOM_OUT, Icon::Minus, Box::new(move || canvas.zoom(0.8)))}
+                {tool("zoom", text::ZOOM_IN, Icon::Plus, Box::new(move || canvas.zoom(1.25)))}
+                {has_words.then(|| view! {
+                    <button
+                        title=text::WORDS_BESIDE
+                        aria-label=text::WORDS_BESIDE
+                        aria-pressed=move || reading.get().to_string()
+                        on:click=move |_| reading.update(|r| *r = !*r)
+                    >
+                        {icon(Icon::Text)}
+                    </button>
+                })}
+                {tool("close", text::CLOSE, Icon::Cross, Box::new(close))}
+            </div>
+        </header>
+        <div
+            class="stage"
+            node_ref=frame
+            tabindex="0"
+            autofocus
+            role="group"
+            aria-label=text::PAGE_LABEL
+            on:pointerdown=move |e| canvas.on_down(&e)
+            on:pointermove=move |e| canvas.on_move(&e)
+            on:pointerup=move |e| canvas.on_up(&e)
+            on:pointercancel=move |e| canvas.on_up(&e)
+            on:wheel=move |e| canvas.on_wheel(&e)
+            on:keydown=on_key
+            on:dblclick=move |_| canvas.zoom(1.6)
+            on:dragstart=|e| e.prevent_default()
+        >
+            <div class="paper" class:ready=move || ratio.get().is_some() style=move || view.get().transform()>
+                <img src=sized(&sight.page, 2000) alt=sight.title on:load=on_load on:error=move |_| failed.set(true) />
+                // The same once more with all its pixels, for a close look.
+                {move || ratio.get().map(|_| view! {
+                    <img class="sharp" class:there=sharp src=sized(&sight.page, 5000) alt="" on:load=move |_| sharp.set(true) />
+                })}
+                {sight.region.is_some().then(|| view! { <div class="entry-frame" style=place></div> })}
+            </div>
+            {move || failed.get().then(|| view! { <p class="missing">{text::NO_IMAGE}</p> })}
+        </div>
+        {beside.map(|beside| view! { <div class="beside" hidden=move || !reading.get()>{beside}</div> })}
+    }
+}
+
+/// What a record says, if anything of it was read.
+fn beside(state: State, about: Id) -> Option<AnyView> {
+    if about.kind != Kind::Record {
+        return None;
+    }
+    let record = state.with_untracked(|p| {
+        state
+            .lines
+            .with_untracked(|lines| model::record(p, lines, about))
+    })?;
+    let silent = record.transcription.is_empty() && record.summary.is_empty();
+    (!silent).then(|| words(&record).into_any())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_fills_the_frame_and_stays_readable_on_a_phone() {
+        let line = Region::new(0.1, 0.5, 0.8, 0.05).unwrap();
+        let wide = fit(line, 1.5, (1600.0, 900.0));
+        let (left, right) = (100.0 * wide.scale + wide.x, 900.0 * wide.scale + wide.x);
+        assert!(left > 0.0 && right < 1600.0 && right - left > 1450.0);
+        let phone = fit(line, 1.5, (390.0, 800.0));
+        assert!(75.0 * phone.scale >= 239.0);
+        // It starts at the beginning of the line.
+        assert!((0.0..20.0).contains(&(100.0 * phone.scale + phone.x)));
+        let page = fit(Region::FULL, 1.5, (390.0, 800.0));
+        assert!(PAGE * page.scale < 390.0);
+    }
+}

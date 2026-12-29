@@ -24,8 +24,6 @@ pub struct ChangeEntry {
     #[serde(default)]
     pub undoes: Option<u32>,
     #[serde(default)]
-    pub reviewed_at: Option<String>,
-    #[serde(default)]
     pub ids: Vec<Id>,
 }
 
@@ -183,10 +181,6 @@ pub async fn accept(number: u32, seen: &Seen) -> Answer<Option<u32>> {
 pub async fn decline(number: u32) -> Answer<()> {
     let url = format!("api/v1/suggestions/{number}/decline");
     answer(post(&url).send().await).await.map(drop)
-}
-
-pub async fn review(numbers: &[u32]) -> Answer<()> {
-    send("api/v1/changes/review", &numbers).await.map(drop)
 }
 
 /// Revisions of entities as they were on the screen when somebody decided to change them.

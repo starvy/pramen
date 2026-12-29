@@ -51,6 +51,7 @@ pub fn Welcome(asked: RwSignal<Option<Id>>) -> impl IntoView {
                 return;
             };
             asked.set(Some(me));
+            state.editing.set(true);
             spawn_local(async move {
                 if let Err(failure) = api::set_root(me).await {
                     state.tell(failure.to_string());

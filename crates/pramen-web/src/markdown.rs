@@ -154,7 +154,7 @@ fn opening(tag: &Tag, head: bool) -> Open {
         Tag::Link { dest_url, .. } => return link(dest_url),
         Tag::Image { dest_url, .. } => {
             return match ids(dest_url).first() {
-                Some(id) if id.kind == Kind::File => Open::Picture(*id),
+                Some(id) if matches!(id.kind, Kind::File | Kind::Record) => Open::Picture(*id),
                 _ => Open::Plain,
             };
         }

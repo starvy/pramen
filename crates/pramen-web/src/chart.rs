@@ -78,7 +78,7 @@ pub struct Row {
     pub name: String,
     pub dates: String,
     pub line: Line,
-    pub certain: bool,
+    pub certainty: Certainty,
     pub depth: usize,
     /// Row they belong to; the card itself if there is none.
     pub parent: Option<usize>,
@@ -109,9 +109,6 @@ pub struct Chart {
     pub cards: Vec<Card>,
     /// In the order of `layout.links`.
     pub links: Vec<Branch>,
-    /// The grandparents that are known: ink, id and name.
-    pub legend: Vec<(Line, Id, String)>,
-    pub any_uncertain: bool,
     /// Places of parents nobody has entered yet.
     pub gaps: Vec<Gap>,
 }
@@ -284,11 +281,6 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool)
             proven: proven(&l.parent[..l.parent.len() - 1]),
         })
         .collect();
-    let legend = ["ff", "fm", "mf", "mm"]
-        .into_iter()
-        .filter_map(|key| cards.get(key))
-        .map(|card| (card.line, card.id, card.name.clone()))
-        .collect();
     let cards: Vec<Card> = layout
         .nodes
         .iter()
@@ -296,12 +288,9 @@ pub fn chart(project: &Project, centre: Id, unfolded: &BTreeSet<Id>, gaps: bool)
         .collect();
     Some(Chart {
         centre,
-        any_uncertain: links.iter().any(|b| b.certainty != Certainty::Certain)
-            || cards.iter().flat_map(|c| &c.rows).any(|r| !r.certain),
+        layout,
         cards,
         links,
-        legend,
-        layout,
         gaps,
     })
 }
@@ -361,7 +350,7 @@ pub enum Relation {
 struct Kin {
     id: Id,
     relation: Relation,
-    certain: bool,
+    certainty: Certainty,
     /// Of a partner: the children they have together.
     children: Vec<Kin>,
 }
@@ -403,7 +392,7 @@ fn beside_card(project: &Project, pedigree: &Pedigree, key: &str) -> Vec<Kin> {
         .map(|(id, certainty)| Kin {
             id,
             relation: Relation::Sibling,
-            certain: certainty == Certainty::Certain,
+            certainty,
             children: Vec::new(),
         })
         .collect();
@@ -430,7 +419,7 @@ fn family(project: &Project, id: Id, shown: Option<Id>, on_chart: bool) -> Vec<K
         .map(|partner| Kin {
             id: partner,
             relation: Relation::Partner,
-            certain: true,
+            certainty: Certainty::Certain,
             children: Vec::new(),
         })
         .collect();
@@ -442,7 +431,7 @@ fn family(project: &Project, id: Id, shown: Option<Id>, on_chart: bool) -> Vec<K
         let kin = Kin {
             id: child,
             relation: Relation::Child(parentage),
-            certain: certainty == Certainty::Certain,
+            certainty,
             children: Vec::new(),
         };
         if !parentage.is_birth() {
@@ -496,7 +485,7 @@ impl Listing<'_> {
                 name: person_name(self.project, k.id),
                 dates: self.project.lifespan(k.id),
                 line: if partner { Line::Outside } else { self.line },
-                certain: k.certain,
+                certainty: k.certainty,
                 depth,
                 parent,
                 fold: Fold { inside, open },
@@ -603,8 +592,12 @@ mod tests {
         assert_eq!(card("P2").line, Line::Grandparent(0));
         assert_eq!(card("P4").line, Line::Grandparent(2));
         assert!(card("P3").proven && !card("P4").proven);
-        assert!(chart.any_uncertain);
-        assert_eq!(chart.legend.len(), 1);
+        assert!(
+            chart
+                .links
+                .iter()
+                .any(|l| l.certainty != Certainty::Certain)
+        );
     }
 
     #[test]

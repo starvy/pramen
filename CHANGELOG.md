@@ -9,7 +9,7 @@ What changes for people who use pramen. The format follows [Keep a Changelog](ht
 - Projects of people, sources, records, claims with their certainty, places, questions, searches, stories and letters, in a folder with one file and its images.
 - Every change with author and reason, undo, daily backups with `restore`, and `erase` for what has to disappear for good.
 - An MCP server and a command line with the same operations. Agents only suggest changes to what a person wrote.
-- A browser app: tree, people, records with their scans, stories, questions, editing, photographs, and the review of what agents did.
+- A browser app: tree, people, records with their scans, stories, questions, editing, photographs, and a history in which anything can be taken back.
 - An HTTP API and MCP over HTTP, for programs with a token.
 - Search in any spelling of a name and in all texts, in the browser too, and checks for contradictions.
 - Polite downloads of scans, page numbers turned into scans, views of a single entry, and many scans, or the same parts of them, on one sheet.

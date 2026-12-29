@@ -16,6 +16,7 @@ use crate::{
     model::{self, LetterView, QuestionView, RecordView},
     record::{Files, Lookups, PersonLink, RecordList, prose},
     route::{Route, href},
+    suggest::Suggested,
     text,
 };
 
@@ -181,7 +182,7 @@ fn steps(state: State, id: Id, status: Status) -> impl IntoView {
     };
     let shown = move || {
         view! {
-            <div class="form-end steps" hidden=move || state.open.with(Option::is_some)>{buttons()}</div>
+            <div class="form-end steps" hidden=move || state.is_closed()>{buttons()}</div>
         }
         .into_any()
     };
@@ -298,6 +299,7 @@ fn told(state: State, q: QuestionView) -> impl IntoView {
     let evidence = !(q.supporting.is_empty() && q.opposing.is_empty());
     view! {
             <EditButton on=q.id what=What::Entry label />
+            <Suggested on=q.id />
             {(!q.title.is_empty()).then(|| view! { <h2>{q.title}</h2> })}
             {(!q.persons.is_empty()).then(|| view! {
                 <ul class="about">
@@ -357,6 +359,7 @@ fn letter(l: LetterView) -> impl IntoView {
     };
     view! {
         <article class="letter" id=l.id.to_string()>
+            <Suggested on=l.id />
             {(!l.title.is_empty()).then(|| view! { <h3>{l.title}</h3><p class="to">{l.to}</p> })}
             <p class="stands" class:waiting=l.status == RequestStatus::Waiting>
                 {text::letter(l.status, l.sent, l.answered)}

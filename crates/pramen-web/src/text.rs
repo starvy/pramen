@@ -10,7 +10,7 @@ use pramen_core::{
     reading::Difference,
 };
 
-use crate::{api::Act, chart::Relation, edit::Role};
+use crate::{api::Act, chart::Relation, edit::Role, gallery::Part};
 
 pub const LOADING: &str = "Opening the project…";
 pub const LOAD_FAILED: &str = "The project could not be loaded. Is `pramen serve` running?";
@@ -19,8 +19,10 @@ pub const OFFLINE: &str = "Not connected. Changes will appear once the server is
 
 pub const TREE: &str = "Tree";
 pub const STORIES: &str = "Stories";
+pub const GALLERY: &str = "Gallery";
 pub const QUESTIONS: &str = "Questions";
-pub const ACTIVITY: &str = "Activity";
+pub const RESEARCH: &str = "Research";
+pub const HISTORY: &str = "History";
 pub const SECTIONS: &str = "Sections";
 
 pub const SEARCH: &str = "Find";
@@ -37,7 +39,6 @@ pub const ZOOM_OUT: &str = "Zoom out";
 pub const SHOW_GAPS: &str = "Show where parents are missing";
 pub const RESET: &str = "Back to the start";
 pub const CENTRE: &str = "Put in the centre of the tree";
-pub const LEGEND_UNCERTAIN: &str = "link not certain";
 
 pub const CLOSE: &str = "Close";
 pub const GONE: &str = "This entry no longer exists.";
@@ -53,6 +54,17 @@ pub const NO_RECORD: &str = "no record yet";
 pub const NO_RECORD_HELP: &str = "Nothing proves this so far";
 pub const TO_CHECK: &str = "Worth checking";
 
+pub const NO_PICTURES: &str = "No photographs, documents or images of records yet. A photograph is added on the page of a person.";
+pub const SHOW: &str = "Show";
+pub const EVERYTHING: &str = "Everything";
+pub const NARROW: &str = "Words in the title";
+pub const CHAPTERS: &str = "Chapters";
+pub const LOOK_CLOSER: &str = "Look closer";
+pub const PAGE_LABEL: &str = "The page. Drag to move, scroll to zoom.";
+pub const THE_ENTRY: &str = "The entry";
+pub const WORDS_BESIDE: &str = "What it says";
+pub const PREVIOUS: &str = "Previous";
+pub const NEXT_ONE: &str = "Next";
 pub const TRANSCRIPTION: &str = "As written";
 pub const SUMMARY: &str = "In plain words";
 pub const DOUBTS: &str = "Doubts";
@@ -107,7 +119,6 @@ pub fn difference(d: &Difference) -> String {
     format!("{} or {}{place}", shown(&d.first), shown(&d.second))
 }
 pub const OPEN_SOURCE: &str = "Open in the archive";
-pub const OPEN_IMAGE: &str = "Open the image at full size";
 pub const WHOLE_PAGE: &str = "See the whole page";
 pub const NO_IMAGE: &str = "image not stored here";
 pub const NAMED: &str = "People named in it";
@@ -158,29 +169,26 @@ pub const LETTER: &str = "The letter";
 pub const REPLY: &str = "The answer";
 pub const ABOUT: &str = "About";
 
-pub const NO_ACTIVITY: &str = "Nothing has been changed yet.";
+pub const NO_HISTORY: &str = "Nothing has been changed yet.";
 pub const AT_WORK: &str = "Agents at work";
-pub const SUGGESTIONS: &str = "To decide";
-pub const SUGGESTIONS_HELP: &str =
-    "This would change what a person wrote, so nothing has happened yet.";
-pub const TO_REVIEW: &str = "To look at";
-pub const REVIEW_KEYS: &str = "On a keyboard: J and K walk through, Enter shows more, R says it looks right, U takes it back.";
-pub const LOOKS_RIGHT: &str = "Looks right";
+pub const HISTORY_HELP: &str =
+    "Everything that was changed, by whom and why. All of it can be taken back.";
+pub const SUGGESTIONS: &str = "Suggested by agents";
+pub const SUGGESTIONS_HELP: &str = "These would change what a person wrote, so nothing has happened yet. Each stands beside the words it is about.";
 pub const SHOW_MORE: &str = "What exactly?";
 pub const SHOW_LESS: &str = "Less";
 pub const TAKEN_BACK: &str = "taken back";
-pub const ACCEPT: &str = "Accept";
-pub const DECLINE: &str = "Decline";
-pub const ACCEPTED: &str = "Accepted.";
-pub const DECLINED: &str = "Declined. Nothing was changed.";
+pub const ACCEPT: &str = "Use this";
+pub const DECLINE: &str = "Keep mine";
+pub const ACCEPTED: &str = "Changed as suggested.";
+pub const DECLINED: &str = "Kept as it was.";
 pub const DOES_NOT_FIT: &str =
-    "What this wanted to change is different or gone now, so it can only be declined.";
+    "What this wanted to change is different or gone now, so it can only be put away.";
 pub const SUGGESTION_MOVED: &str =
     "This has just been changed by somebody else. Look at the suggestion again.";
 pub const NEW: &str = "new";
 pub const REMOVED: &str = "removed";
 pub const NOTHING: &str = "nothing";
-pub const REVIEW_FAILED: &str = "Could not be saved. Try again.";
 
 pub const EDIT: &str = "Edit";
 pub const SAVE: &str = "Save";
@@ -592,6 +600,10 @@ pub const fn certainty(c: Certainty) -> &'static str {
     }
 }
 
+pub fn uncertain_link(c: Certainty) -> String {
+    format!("Link not certain: {}", certainty(c))
+}
+
 pub const fn certainty_help(c: Certainty) -> &'static str {
     match c {
         Certainty::Certain => "Read in a record that leaves no reasonable doubt",
@@ -813,33 +825,31 @@ pub fn searched_for(what: &str) -> String {
     format!("Search for {what}")
 }
 
-pub fn waiting(changes: usize, suggestions: usize) -> String {
-    let changes = match changes {
-        0 => None,
-        1 => Some("one change to look at".to_owned()),
-        n => Some(format!("{n} changes to look at")),
-    };
-    let suggestions = match suggestions {
-        0 => None,
-        1 => Some("one suggestion to decide".to_owned()),
-        n => Some(format!("{n} suggestions to decide")),
-    };
-    match (suggestions, changes) {
-        (None, None) => "You have seen everything the agents and imports changed.".to_owned(),
-        (Some(one), None) | (None, Some(one)) => format!("Waiting for you: {one}."),
-        (Some(suggestions), Some(changes)) => {
-            format!("Waiting for you: {suggestions} and {changes}.")
-        }
+pub const fn gallery_part(part: Part) -> &'static str {
+    match part {
+        Part::Photos => "Pictures",
+        Part::Births => "Births and baptisms",
+        Part::Marriages => "Marriages",
+        Part::Deaths => "Deaths",
+        Part::OtherRecords => "Other records",
+        Part::Documents => "Documents",
     }
 }
 
-pub fn review_all(n: usize) -> String {
-    format!("All {n} look right")
+pub fn open_questions(n: usize) -> String {
+    format!("{n} open")
 }
 
-/// Heading of what somebody did on one day.
-pub fn group(who: &str, day: &str) -> String {
-    format!("{who}, {day}")
+pub fn suggestions(n: usize) -> String {
+    match n {
+        1 => "one suggestion".to_owned(),
+        n => format!("{n} suggestions"),
+    }
+}
+
+/// Said before the reason.
+pub fn suggests(who: &Actor) -> String {
+    format!("{} suggests:", actor(who))
 }
 
 /// Said after the name of an agent; the thing it works on follows if it is known.

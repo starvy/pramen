@@ -1,6 +1,7 @@
 //! What a change did, in words: one entry per entity, with every field before and after. The same for what
 //! an agent did and for what it would like to do.
 
+use leptos::prelude::*;
 use pramen_core::{
     Change, HistoricalDate, Id, Kind, Op, Project,
     change::{Suggestion, apply},
@@ -10,7 +11,9 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::{
-    model::{Prose, Span, mention, prose},
+    model::{self, Prose, Span, mention},
+    record::prose,
+    route::href,
     text,
 };
 
@@ -165,7 +168,7 @@ fn value(project: &Project, kind: Kind, field: &str, v: &Value) -> Prose {
         }
         Value::String(s) => match s.parse::<Id>() {
             Ok(id) if mention(project, id).is_none() => plain(text::removed(id)),
-            _ => prose(project, s),
+            _ => model::prose(project, s),
         },
         other => plain(other.to_string()),
     }
@@ -220,6 +223,48 @@ pub fn suggested(project: &Project, suggestion: &Suggestion) -> Option<Vec<Told>
         last
     });
     Some(tell(project, &applied.ok()?.changes))
+}
+
+/// One entity before and after.
+pub fn entity(told: Told) -> impl IntoView {
+    let mark = match told.what {
+        Happened::New => text::NEW,
+        Happened::Changed => "",
+        Happened::Removed => text::REMOVED,
+    };
+    let title = match told.link {
+        Some(id) => view! { <a href=href(id)>{told.title}</a> }.into_any(),
+        None => told.title.into_any(),
+    };
+    let changed = told.what == Happened::Changed;
+    let side = move |field: Field| {
+        let Field {
+            label,
+            before,
+            after,
+        } = field;
+        let (was, is) = (!before.is_empty(), !after.is_empty());
+        view! {
+            <dt>{label}</dt>
+            <dd>
+                {was.then(|| view! { <del>{prose(before)}</del> })}
+                {(was && is).then_some(" ")}
+                {if is {
+                    view! { <ins>{prose(after)}</ins> }.into_any()
+                } else if changed {
+                    view! { <span class="soft">{text::NOTHING}</span> }.into_any()
+                } else {
+                    ().into_any()
+                }}
+            </dd>
+        }
+    };
+    view! {
+        <div class="entity" class:compared=changed>
+            <p>{(!mark.is_empty()).then(|| view! { <span class="mark">{mark}</span>" " })}{title}</p>
+            <dl>{told.fields.into_iter().map(side).collect_view()}</dl>
+        </div>
+    }
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ use crate::{
         Basis, BasisFields, Checks, DateText, Form, Frame, Options, ParentageOptions, Picker,
         Select, SexOptions, Text, date_of,
     },
+    icon::{Icon, icon},
     model::{self, find_people, find_places},
     text,
 };
@@ -67,12 +68,12 @@ pub fn EditButton(on: Id, what: What, label: String) -> impl IntoView {
     view! {
         <button
             class="edit"
-            hidden=move || state.open.with(Option::is_some)
+            hidden=move || state.is_closed()
             title=label.clone()
             aria-label=label
             on:click=move |_| state.open_form(on, what)
         >
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4 8.5-8.5 3 3L8 15z" /></svg>
+            {icon(Icon::Pencil)}
         </button>
     }
 }
@@ -84,10 +85,10 @@ pub fn AddButton(on: Id, what: What, label: &'static str) -> impl IntoView {
     view! {
         <button
             class="quiet-button"
-            hidden=move || state.open.with(Option::is_some)
+            hidden=move || state.is_closed()
             on:click=move |_| state.open_form(on, what)
         >
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+            {icon(Icon::Plus)}
             {label}
         </button>
     }

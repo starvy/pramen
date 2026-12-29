@@ -1,19 +1,22 @@
 //! Stories: the list, and one story with numbered citations and what they lead to.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-use leptos::{prelude::*, task::spawn_local};
-use pramen_core::{Id, Op, Project};
+use leptos::{ev, prelude::*, task::spawn_local};
+use pramen_core::{Id, Kind, Op, Project, model::RecordKind};
 
 use crate::{
     api,
     app::State,
+    chapters::{Chapter, chapters},
     editor::{EditButton, What},
     markdown::{Piece, Shape, cited, parse, plain},
-    model::{self, Link, Relative, picture_url},
+    model::{self, Link, Relative, Sight, picture_url},
     record::{Links, PersonLink, Picture},
     route::{Page, href},
+    suggest::Suggested,
     text,
+    viewer::Close,
     writing::StoryForm,
 };
 
@@ -36,7 +39,7 @@ pub fn Stories() -> impl IntoView {
     view! {
         <div class="page">
             <h1>{text::STORIES}</h1>
-            <p class="act"><a href=Page::NewStory.href()>{text::WRITE_STORY}</a></p>
+            <p class="act" hidden=move || state.is_closed()><a href=Page::NewStory.href()>{text::WRITE_STORY}</a></p>
             {move || {
                 let all = all.get();
                 if all.is_empty() {
@@ -45,7 +48,7 @@ pub fn Stories() -> impl IntoView {
                 all.into_iter().map(|s| view! {
                     <article class="teaser" lang=(!s.language.is_empty()).then_some(s.language)>
                         <h2><a href=href(s.id)>{s.title}</a></h2>
-                        {s.outdated.then(|| view! { <p class="flag" lang="en">{text::CHECK_AGAIN}</p> })}
+                        {s.outdated.then(|| view! { <p class="flag" lang="en" hidden=move || !state.editing.get()>{text::CHECK_AGAIN}</p> })}
                         <p>{s.excerpt}</p>
                     </article>
                 }).collect_view().into_any()
@@ -96,9 +99,28 @@ struct StoryView {
 /// The text of a story, ready to be read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Told {
-    text: Vec<Piece>,
+    chapters: Vec<Chapter>,
     /// What the numbers in the text stand for, in order.
     notes: Vec<(Id, Link)>,
+    /// The images of records in the text.
+    sights: Arc<Vec<Sight>>,
+}
+
+/// How much the image of a record tells about the people of a story; nothing if it has none.
+fn rank(project: &Project, id: Id) -> Option<u8> {
+    let record = project.record(id)?;
+    let sight = model::sights(project, id).into_iter().next()?;
+    let is_scan = record.parts.iter().any(|part| part.scan.is_some());
+    match record.kind {
+        RecordKind::Photo => Some(0),
+        // A whole page of a register says nothing at a glance. A file of its own is what somebody cut out.
+        _ if sight.region.is_none() && is_scan => None,
+        RecordKind::Marriage => Some(1),
+        RecordKind::Birth => Some(2),
+        RecordKind::Death => Some(3),
+        RecordKind::Index | RecordKind::Report => None,
+        _ => Some(4),
+    }
 }
 
 impl Told {
@@ -108,18 +130,29 @@ impl Told {
             .into_iter()
             .filter_map(|id| Some((id, model::mention(project, id)?)))
             .collect();
-        Self { text, notes }
+        let chapters = chapters(text, |id| rank(project, id));
+        let images = chapters.iter().flat_map(Chapter::images);
+        let sights = images.flat_map(|id| model::sights(project, id).into_iter().take(1));
+        let sights = Arc::new(sights.collect());
+        Self {
+            chapters,
+            notes,
+            sights,
+        }
     }
 
     pub fn show(self) -> impl IntoView {
-        let numbers: Notes = self
-            .notes
-            .iter()
-            .enumerate()
-            .map(|(n, (id, link))| (*id, (n + 1, link.clone())))
-            .collect();
+        let numbers = self.notes.iter().enumerate();
+        let within = Within {
+            notes: numbers
+                .map(|(n, (id, link))| (*id, (n + 1, link.clone())))
+                .collect(),
+            sights: self.sights,
+        };
         view! {
-            <div class="prose">{pieces(self.text, &numbers)}</div>
+            <div class="prose">
+                {self.chapters.into_iter().enumerate().map(|(n, c)| chapter(n, c, &within)).collect_view()}
+            </div>
             {(!self.notes.is_empty()).then(|| view! {
                 <section class="notes" lang="en">
                     <h2>{text::RESTS_ON}</h2>
@@ -131,6 +164,104 @@ impl Told {
                 </section>
             })}
         }
+    }
+
+    /// Titles of the chapters that have one, with their number.
+    fn contents(&self) -> Vec<(usize, String)> {
+        let chapters = self.chapters.iter().enumerate();
+        chapters
+            .filter(|(_, c)| !c.title.is_empty())
+            .map(|(n, c)| (n, c.title.clone()))
+            .collect()
+    }
+}
+
+/// What the pieces of a text refer to.
+struct Within {
+    /// Number and target of everything cited.
+    notes: BTreeMap<Id, (usize, Link)>,
+    sights: Arc<Vec<Sight>>,
+}
+
+impl Within {
+    /// The image of a record that is among those of the story.
+    fn image(&self, id: Id) -> Option<impl IntoView + use<>> {
+        let at = self.sights.iter().position(|s| s.about == id)?;
+        let title = self.sights[at].title.clone();
+        let all = Arc::clone(&self.sights);
+        Some(view! {
+            <figure class="cutting">
+                <Close all at side=2000 />
+                <figcaption><a href=href(id)>{title}</a></figcaption>
+            </figure>
+        })
+    }
+}
+
+fn chapter(n: usize, chapter: Chapter, within: &Within) -> impl IntoView + use<> {
+    let blocks = chapter.blocks.into_iter().map(|block| {
+        let image = block.image.and_then(|id| within.image(id));
+        view! { {piece(block.piece, within)}{image} }
+    });
+    view! {
+        <section class="chapter" id=anchor(n)>
+            {(!chapter.title.is_empty()).then(|| view! { <h2>{chapter.title}</h2> })}
+            {blocks.collect_view()}
+        </section>
+    }
+}
+
+fn anchor(chapter: usize) -> String {
+    format!("chapter-{chapter}")
+}
+
+/// The chapters, with the one marked that is being read.
+#[component]
+fn Contents(titles: Vec<(usize, String)>) -> impl IntoView {
+    let numbers: Vec<usize> = titles.iter().map(|(n, _)| *n).collect();
+    let here = RwSignal::new(None::<usize>);
+    let look = move || {
+        let top = |n: usize| {
+            let chapter = document().get_element_by_id(&anchor(n))?;
+            Some(chapter.get_bounding_client_rect().top())
+        };
+        let line = window().inner_height().ok().and_then(|h| h.as_f64());
+        let line = line.unwrap_or(800.0) * 0.35;
+        let begun = |n: &&usize| top(**n).is_some_and(|top| top < line);
+        let reading = numbers.iter().take_while(begun).last().copied();
+        if here.get_untracked() != reading {
+            here.set(reading);
+        }
+    };
+    let scrolled = window_event_listener(ev::scroll, move |_| look());
+    on_cleanup(move || scrolled.remove());
+    let jump = |e: &ev::MouseEvent, n: usize| {
+        // The address says which story it is, so there is no room in it for a chapter.
+        e.prevent_default();
+        if let Some(chapter) = document().get_element_by_id(&anchor(n)) {
+            chapter.scroll_into_view();
+        }
+    };
+    let list = titles
+        .into_iter()
+        .map(|(n, title)| {
+            view! {
+                <li>
+                    <a
+                        href=format!("#{}", anchor(n))
+                        aria-current=move || (here.get() == Some(n)).then_some("location")
+                        on:click=move |e| jump(&e, n)
+                    >
+                        {title}
+                    </a>
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <nav class="contents" aria-label=text::CHAPTERS>
+            <ol>{list}</ol>
+        </nav>
     }
 }
 
@@ -162,6 +293,7 @@ pub fn Story(id: Id) -> impl IntoView {
     let found = Memo::new(move |_| state.with(|p| story(state, p, id)));
     let open = Memo::new(move |_| state.open.with(|open| open.is_some_and(|o| o.on == id)));
     let show = move |s: StoryView| {
+        let titles = s.told.contents();
         view! {
             <article>
                 <EditButton on=id what=What::Entry label=text::edit(&s.title) />
@@ -173,7 +305,7 @@ pub fn Story(id: Id) -> impl IntoView {
                     </ul>
                 })}
                 {(!s.outdated.is_empty()).then(|| view! {
-                    <section class="to-check">
+                    <section class="to-check" hidden=move || !state.editing.get()>
                         <h2>{text::CHECK_AGAIN}</h2>
                         <p>{text::CHECK_AGAIN_HELP}</p>
                         <Links links=s.outdated />
@@ -182,12 +314,14 @@ pub fn Story(id: Id) -> impl IntoView {
                 })}
                 <div lang=(!s.language.is_empty()).then_some(s.language)>{s.told.show()}</div>
             </article>
+            {(titles.len() > 1).then(|| view! { <Contents titles /> })}
         }
         .into_any()
     };
     view! {
         <div class="page story" class:editing=open>
             <p class="back"><a href=Page::Stories.href()>{text::ALL_STORIES}</a></p>
+            <Suggested on=id />
             {move || if open.get() {
                 view! { <StoryForm id /> }.into_any()
             } else {
@@ -225,22 +359,22 @@ fn still_right(state: State, id: Id) {
     });
 }
 
-/// Number and target of everything cited.
-type Notes = BTreeMap<Id, (usize, Link)>;
-
-fn pieces(all: Vec<Piece>, notes: &Notes) -> AnyView {
+fn pieces(all: Vec<Piece>, within: &Within) -> AnyView {
     all.into_iter()
-        .map(|p| piece(p, notes))
+        .map(|p| piece(p, within))
         .collect_view()
         .into_any()
 }
 
-fn piece(piece: Piece, notes: &Notes) -> AnyView {
+fn piece(piece: Piece, within: &Within) -> AnyView {
     let (shape, inside) = match piece {
         Piece::Text(t) => return t.into_any(),
         Piece::Break => return view! { <br /> }.into_any(),
         Piece::Rule => return view! { <hr /> }.into_any(),
-        Piece::Cite(ids) => return citation(&ids, notes),
+        Piece::Cite(ids) => return citation(&ids, within),
+        Piece::Picture(id, _) if id.kind == Kind::Record => {
+            return within.image(id).into_any();
+        }
         Piece::Picture(id, caption) => {
             return view! {
                 <a class="picture" href=href(id)>
@@ -250,7 +384,7 @@ fn piece(piece: Piece, notes: &Notes) -> AnyView {
             }
             .into_any();
         }
-        Piece::Part(shape, inside) => (shape, pieces(inside, notes)),
+        Piece::Part(shape, inside) => (shape, pieces(inside, within)),
     };
     match shape {
         Shape::Paragraph => view! { <p>{inside}</p> }.into_any(),
@@ -277,10 +411,10 @@ fn piece(piece: Piece, notes: &Notes) -> AnyView {
     }
 }
 
-fn citation(ids: &[Id], notes: &Notes) -> AnyView {
+fn citation(ids: &[Id], within: &Within) -> AnyView {
     let links = ids
         .iter()
-        .filter_map(|id| notes.get(id))
+        .filter_map(|id| within.notes.get(id))
         .map(|(n, link)| view! { <a href=href(link.to) title=link.label.clone()>{*n}</a> })
         .collect_view();
     view! { <sup class="cite">{links}</sup> }.into_any()

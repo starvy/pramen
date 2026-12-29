@@ -484,9 +484,13 @@ fn Pictures(
                 let take_out = move |()| parts.update(|p| p.retain(|(m, _)| *m != n));
                 let was = stored.as_ref().and_then(|r| r.parts.get(n)?.region);
                 let page = stored.as_ref().and_then(|r| {
-                    state.with_untracked(|p| model::page_url(p, r.source, &part))
+                    let page = state.with_untracked(|p| model::page_url(p, r.source, &part));
+                    page.map(|url| model::sized(&url, 2000))
                 });
-                let entry = record.map(|id| model::part_url(id, n));
+                let entry = record.map(|id| {
+                    let url = model::part_url(id, n, state.with_untracked(|p| p.revision(id)));
+                    model::sized(&url, 1600)
+                });
                 let alt = label.clone();
                 let picture = move || {
                     let (page, alt) = (page.clone(), alt.clone());

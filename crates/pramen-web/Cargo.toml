@@ -24,6 +24,8 @@ web-sys = { version = "0.3", features = [
     "DomRect",
     "DragEvent",
     "Element",
+    "HtmlDialogElement",
+    "HtmlImageElement",
     "EventSource",
     "File",
     "FileList",
@@ -39,6 +41,7 @@ web-sys = { version = "0.3", features = [
     "PointerEvent",
     "ScrollBehavior",
     "ScrollIntoViewOptions",
+    "Storage",
     "WheelEvent",
     "Window",
 ] }

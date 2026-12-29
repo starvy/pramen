@@ -3,15 +3,19 @@
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use leptos::{ev, prelude::*, task::spawn_local};
-use pramen_core::{ActorKind, Finding, Id, Kind, Op, Project, change::Suggestion, check::check};
+use pramen_core::{
+    ActorKind, Finding, Id, Kind, Op, Project, change::Suggestion, check::check, model::Status,
+};
 use wasm_bindgen::JsCast;
 
 use crate::{
-    activity::Activity,
     api::{self, ChangeEntry, Failure, Presence},
     chart::{Chart, Lines, chart},
     edit,
     editor::{Open, What},
+    gallery::Gallery,
+    history::History,
+    icon::{Icon, icon},
     model,
     panel::Panel,
     presence::concerned,
@@ -21,8 +25,12 @@ use crate::{
     stories::{Stories, Story},
     text,
     tree::Tree,
+    viewer::{Shown, Viewer},
     writing::{Draft, NEW_STORY, NewStory},
 };
+
+/// Where the browser remembers that somebody was editing.
+const EDITING: &str = "pramen.editing";
 
 /// Ancestors in a tree that is still being entered.
 const SMALL: usize = 15;
@@ -51,7 +59,11 @@ pub struct State {
     pub concerned: Memo<BTreeSet<Id>>,
     /// People who have just come into the tree, for as long as it takes to see it.
     pub arrived: RwSignal<BTreeSet<Id>>,
+    /// Whether the ways to change something are in sight. Without them the app only shows the family.
+    pub editing: RwSignal<bool>,
     pub open: RwSignal<Option<Open>>,
+    /// The page or picture that is looked at closely.
+    pub shown: RwSignal<Option<Shown>>,
     /// Whether something was typed into the open form.
     pub typed: RwSignal<bool>,
     /// A story that is not saved yet.
@@ -92,6 +104,7 @@ impl State {
         });
         let unfolded = RwSignal::new(BTreeSet::new());
         let gaps = RwSignal::new(None);
+        let editing = RwSignal::new(remembered().is_some());
         let agents = RwSignal::new(Vec::new());
         let concerned = Memo::new(move |_| {
             project.with(|p| {
@@ -106,7 +119,7 @@ impl State {
                 let chosen = centre.get().filter(|id| p.person(*id).is_some());
                 let centre = chosen.or(p.root)?;
                 let small = || p.ancestors(centre).len() < SMALL;
-                let gaps = gaps.get().unwrap_or_else(small);
+                let gaps = editing.get() && gaps.get().unwrap_or_else(small);
                 unfolded.with(|unfolded| chart(p, centre, unfolded, gaps))
             })
         });
@@ -127,7 +140,9 @@ impl State {
             agents,
             concerned,
             arrived: RwSignal::new(BTreeSet::new()),
+            editing,
             open: RwSignal::new(None),
+            shown: RwSignal::new(None),
             typed: RwSignal::new(false),
             draft: RwSignal::new(None),
             failed: RwSignal::new(None),
@@ -147,8 +162,27 @@ impl State {
             .with_untracked(|p| p.as_deref().map(f).unwrap_or_default())
     }
 
+    /// Whether buttons that open a form are out of sight: nobody edits, or a form is open already.
+    pub fn is_closed(self) -> bool {
+        !self.editing.get() || self.open.with(Option::is_some)
+    }
+
+    /// Shows or hides the ways to change something. Asks before anything typed is lost.
+    fn switch_editing(self) {
+        let on = !self.editing.get_untracked();
+        if !on && self.open.get_untracked().is_some() {
+            let lost = self.typed.get_untracked();
+            if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+                return;
+            }
+            self.close_form();
+        }
+        self.editing.set(on);
+    }
+
     /// Opens a form on the panel of `on`.
     pub fn open_form(self, on: Id, what: What) {
+        self.editing.set(true);
         self.typed.set(false);
         self.open.set(Some(Open { on, what }));
         if !shows(self.route.get_untracked(), on) {
@@ -348,13 +382,23 @@ pub fn current_route() -> Route {
     Route::parse(&window().location().hash().unwrap_or_default())
 }
 
-/// Whether a change was made without a person judging it, and nobody has looked at it since.
-pub fn is_unreviewed(change: &ChangeEntry) -> bool {
-    change.actor.kind != ActorKind::Human && change.reviewed_at.is_none()
+fn storage() -> Option<web_sys::Storage> {
+    window().local_storage().ok().flatten()
 }
 
-pub fn unreviewed(changes: &[ChangeEntry]) -> usize {
-    changes.iter().filter(|c| is_unreviewed(c)).count()
+fn remembered() -> Option<String> {
+    storage()?.get_item(EDITING).ok().flatten()
+}
+
+/// A browser that keeps nothing starts with the plain view each time.
+fn remember(editing: bool) {
+    let _ = storage().map(|s| {
+        if editing {
+            s.set_item(EDITING, "yes")
+        } else {
+            s.remove_item(EDITING)
+        }
+    });
 }
 
 /// The name of the tab: what is open, then the family.
@@ -366,8 +410,9 @@ fn title(state: State) -> String {
             state.with(|p| model::mention(p, id)).map(|m| m.label)
         }
         Route::Page(Page::Stories | Page::NewStory) => Some(text::STORIES.to_owned()),
+        Route::Page(Page::Gallery) => Some(text::GALLERY.to_owned()),
         Route::Page(Page::Questions) => Some(text::QUESTIONS.to_owned()),
-        Route::Page(Page::Activity) => Some(text::ACTIVITY.to_owned()),
+        Route::Page(Page::History) => Some(text::HISTORY.to_owned()),
         Route::Page(Page::Tree(None)) => None,
     };
     let family = match state.with(|p| p.title.clone()) {
@@ -375,6 +420,44 @@ fn title(state: State) -> String {
         title => title,
     };
     page.map_or_else(|| family.clone(), |page| format!("{page} – {family}"))
+}
+
+/// Goes where the address says, unless somebody wants to keep what they typed.
+fn follow(state: State) {
+    let route = current_route();
+    // A form belongs to the entry it was opened on.
+    if let Some(open) = state.open.get_untracked()
+        && !shows(route, open.on)
+        // Somebody who writes a story may look things up in the panel beside it.
+        && !(open.on.kind == Kind::Story && matches!(route, Route::Panel(_)))
+    {
+        // A story is kept as a draft; anything else would be lost.
+        let lost = state.typed.get_untracked() && open.on.kind != Kind::Story;
+        if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+            return go(&address(open.on));
+        }
+        state.open.set(None);
+        state.typed.set(false);
+    }
+    // The form of an empty project belongs to the page and is never open in the sense above.
+    let page = state.page.get_untracked();
+    let leaves = route.page().is_some_and(|next| next != page);
+    if leaves && state.open.get_untracked().is_none() && state.typed.get_untracked() {
+        if !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
+            return go(&page.href());
+        }
+        state.typed.set(false);
+    }
+    if let Some(page) = route.page() {
+        if let Page::Tree(centre) = page {
+            state.centre.set(centre);
+        }
+        // The same page underneath stays as it is, with its place and what is open on it.
+        if state.page.get_untracked() != page {
+            state.page.set(page);
+        }
+    }
+    state.route.set(route);
 }
 
 #[component]
@@ -398,42 +481,7 @@ pub fn App() -> impl IntoView {
             }
         },
     );
-    let _ = window_event_listener(ev::hashchange, move |_| {
-        let route = current_route();
-        // A form belongs to the entry it was opened on.
-        if let Some(open) = state.open.get_untracked()
-            && !shows(route, open.on)
-            // Somebody who writes a story may look things up in the panel beside it.
-            && !(open.on.kind == Kind::Story && matches!(route, Route::Panel(_)))
-        {
-            // A story is kept as a draft; anything else would be lost.
-            let lost = state.typed.get_untracked() && open.on.kind != Kind::Story;
-            if lost && !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
-                return go(&address(open.on));
-            }
-            state.open.set(None);
-            state.typed.set(false);
-        }
-        // The form of an empty project belongs to the page and is never open in the sense above.
-        let page = state.page.get_untracked();
-        let leaves = route.page().is_some_and(|next| next != page);
-        if leaves && state.open.get_untracked().is_none() && state.typed.get_untracked() {
-            if !window().confirm_with_message(text::LEAVE).unwrap_or(true) {
-                return go(&page.href());
-            }
-            state.typed.set(false);
-        }
-        if let Some(page) = route.page() {
-            if let Page::Tree(centre) = page {
-                state.centre.set(centre);
-            }
-            // The same page underneath stays as it is, with its place and what is open on it.
-            if state.page.get_untracked() != page {
-                state.page.set(page);
-            }
-        }
-        state.route.set(route);
-    });
+    let _ = window_event_listener(ev::hashchange, move |_| follow(state));
     let _ = window_event_listener(ev::beforeunload, move |e| {
         if state.typed.get_untracked() {
             e.prevent_default();
@@ -449,6 +497,7 @@ pub fn App() -> impl IntoView {
     Effect::new(move |_| {
         document().set_title(&title(state));
     });
+    Effect::new(move |_| remember(state.editing.get()));
 
     // Another centre is the same chart, so it is not built again.
     let is_tree = Memo::new(move |_| matches!(state.page.get(), Page::Tree(_)));
@@ -471,12 +520,14 @@ pub fn App() -> impl IntoView {
                         Page::Story(id) => view! { <Story id /> }.into_any(),
                         Page::Stories => view! { <Stories /> }.into_any(),
                         Page::NewStory => view! { <NewStory /> }.into_any(),
-                        Page::Activity => view! { <Activity /> }.into_any(),
+                        Page::Gallery => view! { <Gallery /> }.into_any(),
+                        Page::History => view! { <History /> }.into_any(),
                         _ => view! { <Questions /> }.into_any(),
                     }
                 }}
             </main>
             <Panel />
+            <Viewer />
         </Show>
         <div class="notice" role="status">
             {move || match (state.failed.get(), state.connected.get(), state.notice.get()) {
@@ -495,7 +546,7 @@ fn notice_view(state: State, notice: Notice) -> AnyView {
     let undo = match then {
         Then::Nothing => return view! { <p>{text}</p> }.into_any(),
         Then::Look => {
-            return view! { <p><a href=Page::Activity.href()>{text}</a></p> }.into_any();
+            return view! { <p><a href=Page::History.href()>{text}</a></p> }.into_any();
         }
         undo => undo,
     };
@@ -527,38 +578,102 @@ fn Opening(state: State) -> impl IntoView {
 
 #[component]
 fn Masthead(state: State) -> impl IntoView {
-    let open = Memo::new(move |_| {
-        state.with(|p| {
-            p.questions()
-                .filter(|(_, q)| q.status == pramen_core::model::Status::Open)
-                .count()
-        })
-    });
-    let waiting = Memo::new(move |_| {
-        state.changes.with(|c| unreviewed(c)) + state.suggestions.with(Vec::len)
-    });
-    let tab = move |to: fn(State) -> Page, label: &'static str, count: Option<Memo<usize>>| {
+    let tab = move |to: fn(State) -> Page, label: &'static str| {
         let here = move || match (state.page.get(), to(state)) {
             (Page::Tree(_), Page::Tree(_)) | (Page::Story(_), Page::Stories) => true,
             (page, to) => page == to,
         };
         view! {
-            <a href=move || to(state).href() aria-current=move || here().then_some("page")>
-                {label}
-                {move || count.map(|c| c.get()).filter(|n| *n > 0).map(|n| view! { <span class="count">{n}</span> })}
-            </a>
+            <a href=move || to(state).href() aria-current=move || here().then_some("page")>{label}</a>
         }
     };
     view! {
         <header class="masthead">
             <a class="title" href=Page::Tree(None).href()>{move || state.with(|p| p.title.clone())}</a>
             <nav aria-label=text::SECTIONS>
-                {tab(|state| Page::Tree(state.centre.get()), text::TREE, None)}
-                {tab(|_| Page::Stories, text::STORIES, None)}
-                {tab(|_| Page::Questions, text::QUESTIONS, Some(open))}
-                {tab(|_| Page::Activity, text::ACTIVITY, Some(waiting))}
+                {tab(|state| Page::Tree(state.centre.get()), text::TREE)}
+                {tab(|_| Page::Stories, text::STORIES)}
+                {tab(|_| Page::Gallery, text::GALLERY)}
             </nav>
             <Search />
+            <Research state />
+            <button
+                class="edit-switch"
+                role="switch"
+                aria-checked=move || state.editing.get().to_string()
+                on:click=move |_| state.switch_editing()
+            >
+                {icon(Icon::Pencil)}
+                <span>{text::EDIT}</span>
+            </button>
         </header>
+    }
+}
+
+/// The way to what is behind the family: open questions, and who changed what. Apart from what one shows
+/// to others.
+#[component]
+fn Research(state: State) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let questions = Memo::new(move |_| {
+        state.with(|p| {
+            let open = |q: &pramen_core::model::Question| q.status == Status::Open;
+            p.questions().filter(|(_, q)| open(q)).count()
+        })
+    });
+    let suggestions = Memo::new(move |_| state.suggestions.with(Vec::len));
+    let here = move || matches!(state.page.get(), Page::Questions | Page::History);
+    let entry = move |to: Page,
+                      label: &'static str,
+                      count: Memo<usize>,
+                      what: fn(usize) -> String| {
+        view! {
+            <li>
+                <a
+                    href=to.href()
+                    aria-current=move || (state.page.get() == to).then_some("page")
+                    on:click=move |_| open.set(false)
+                >
+                    {label}
+                    {move || Some(count.get()).filter(|n| *n > 0).map(|n| view! { <small>{what(n)}</small> })}
+                </a>
+            </li>
+        }
+    };
+    let root = NodeRef::<leptos::html::Div>::new();
+    // A click elsewhere takes the focus away, and so does the keyboard.
+    let on_blur = move |e: ev::FocusEvent| {
+        let next = e
+            .related_target()
+            .and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+        if !root
+            .get_untracked()
+            .is_some_and(|root| root.contains(next.as_ref()))
+        {
+            open.set(false);
+        }
+    };
+    let on_key = move |e: ev::KeyboardEvent| {
+        if e.key() == "Escape" && open.get_untracked() {
+            e.prevent_default();
+            open.set(false);
+        }
+    };
+    view! {
+        <div class="menu" node_ref=root on:focusout=on_blur on:keydown=on_key>
+            <button
+                class:here=here
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| open.update(|open| *open = !*open)
+            >
+                {text::RESEARCH}
+                {icon(Icon::Down)}
+                {move || (suggestions.get() > 0).then(|| view! { <span class="dot" title=text::suggestions(suggestions.get())></span> })}
+            </button>
+            <ul hidden=move || !open.get()>
+                {entry(Page::Questions, text::QUESTIONS, questions, text::open_questions)}
+                {entry(Page::History, text::HISTORY, suggestions, text::suggestions)}
+            </ul>
+        </div>
     }
 }

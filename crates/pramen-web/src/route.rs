@@ -10,8 +10,9 @@ pub enum Page {
     Stories,
     Story(Id),
     NewStory,
+    Gallery,
     Questions,
-    Activity,
+    History,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,8 +30,9 @@ impl Route {
         match path {
             "stories" => return Self::Page(Page::Stories),
             "stories/new" => return Self::Page(Page::NewStory),
+            "gallery" => return Self::Page(Page::Gallery),
             "questions" => return Self::Page(Page::Questions),
-            "activity" => return Self::Page(Page::Activity),
+            "history" => return Self::Page(Page::History),
             _ => {}
         }
         if let Some(centre) = path.strip_prefix("tree/") {
@@ -63,8 +65,9 @@ impl Page {
             Self::Stories => "#/stories".into(),
             Self::Story(id) => href(id),
             Self::NewStory => "#/stories/new".into(),
+            Self::Gallery => "#/gallery".into(),
             Self::Questions => "#/questions".into(),
-            Self::Activity => "#/activity".into(),
+            Self::History => "#/history".into(),
         }
     }
 }
@@ -85,9 +88,10 @@ mod tests {
             Page::Tree(Some(id("P7"))),
             Page::Stories,
             Page::NewStory,
+            Page::Gallery,
             Page::Story(id("T2")),
             Page::Questions,
-            Page::Activity,
+            Page::History,
         ] {
             assert_eq!(Route::parse(&page.href()), Route::Page(page));
         }

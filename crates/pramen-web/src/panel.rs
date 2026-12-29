@@ -1,5 +1,7 @@
 //! The panel over the page: a person, a record, a source, a place or a file.
 
+use std::sync::Arc;
+
 use leptos::{html, prelude::*};
 use pramen_core::{Id, Kind, model::Certainty};
 
@@ -11,18 +13,22 @@ use crate::{
         AddButton, DeleteForm, EditButton, FactForm, Open, PersonForm, RelativeForm, SameForm,
         What, or_form,
     },
+    icon::{Icon, icon},
     model::{
-        self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, SourceView,
+        self, ChildView, ClaimView, FileView, PersonView, PlaceView, Prose, Relative, Sight,
+        SourceView,
     },
     pictures::{FileForm, MarksForm, Uploader, place_of},
     questions::QuestionForm,
     record::{
-        Audience, Badge, Citation, Files, Links, Lookups, PersonLink, Picture, PlaceName,
-        RecordBody, RecordList, prose,
+        Audience, Badge, Citation, Files, Links, Lookups, PersonLink, PlaceName, RecordBody,
+        RecordList, prose,
     },
     research::{RecordForm, SourceForm},
     route::{Page, Route, href},
+    suggest::Suggested,
     text,
+    viewer::Close,
 };
 
 #[component]
@@ -53,7 +59,7 @@ pub fn Panel() -> impl IntoView {
         <Show when=move || open.get()>
             <aside class="panel" node_ref=element tabindex="-1">
                 <button class="close" title=text::CLOSE aria-label=text::CLOSE on:click=move |_| state.close_panel()>
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" /></svg>
+                    {icon(Icon::Cross)}
                 </button>
                 {move || shown.get().map(|id| entry(state, id))}
             </aside>
@@ -82,7 +88,7 @@ fn entry(state: State, id: Id) -> AnyView {
             follow(
                 state,
                 move |p, lines| model::place(p, lines, id),
-                move |p| place_view(p, at()).into_any(),
+                move |p| place_view(id, p, at()).into_any(),
             )
         }
         Kind::File => follow(
@@ -182,7 +188,7 @@ fn add_relatives(state: State, id: Id) -> impl IntoView {
     move || match role.get() {
         Some(role) => view! { <RelativeForm person=id role /> }.into_any(),
         None => view! {
-            <div class="add-relatives" hidden=move || state.open.with(Option::is_some)>
+            <div class="add-relatives" hidden=move || state.is_closed()>
                 <h3>{text::ADD_RELATIVE}</h3>
                 {Role::ALL.map(|role| view! {
                     <AddButton on=id what=What::Relative(role) label=text::add_role(role) />
@@ -198,7 +204,7 @@ fn rare(state: State, id: Id) -> impl IntoView {
     let buttons = move || {
         let is_root = move || state.with(|p| p.root == Some(id));
         view! {
-            <div class="rare" hidden=move || state.open.with(Option::is_some)>
+            <div class="rare" hidden=move || state.is_closed()>
                 <button class="quiet-button" hidden=is_root on:click=move |_| state.start_from(id)>{text::START_HERE}</button>
                 <button class="quiet-button" on:click=move |_| state.open_form(id, What::Same)>{text::SAME}</button>
                 <button class="quiet-button" on:click=move |_| state.open_form(id, What::Delete)>{text::DELETE_PERSON}</button>
@@ -215,6 +221,7 @@ fn rare(state: State, id: Id) -> impl IntoView {
 
 fn person_view(state: State, p: PersonView) -> impl IntoView {
     let nothing = p.life.is_empty() && p.work.is_empty();
+    let bare = p.photos.is_empty();
     let id = p.person.id;
     let shown = p.clone();
     let claim = move |c: ClaimView| claim(state, id, c);
@@ -227,8 +234,9 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                 move || person_heading(state, &shown),
                 move || view! { <PersonForm id /> }.into_any(),
             )}
+            <Suggested on=id />
             {(!p.findings.is_empty()).then(|| view! {
-                <section class="to-check">
+                <section class="to-check" hidden=move || !state.editing.get()>
                     <h2>{text::TO_CHECK}</h2>
                     <ul>{p.findings.into_iter().map(|f| view! { <li>{f}</li> }).collect_view()}</ul>
                 </section>
@@ -252,15 +260,15 @@ fn person_view(state: State, p: PersonView) -> impl IntoView {
                 {children(state, id, p.children)}
                 {add_relatives(state, id)}
             </section>
-            <section>
+            <section hidden=move || bare && !state.editing.get()>
                 <h2>{text::PHOTOS}</h2>
                 {(!p.photos.is_empty()).then(|| view! { <Files files=p.photos /> })}
-                <Uploader person=id />
+                <Show when=move || state.editing.get()><Uploader person=id /></Show>
             </section>
             {(!p.stories.is_empty()).then(|| view! {
                 <section><h2>{text::STORIES}</h2><Links links=p.stories /></section>
             })}
-            <section>
+            <section hidden=move || !state.editing.get()>
                 <h2>{text::QUESTIONS}</h2>
                 <ul class="links">
                     {p.questions.into_iter().map(|(id, title, status)| view! {
@@ -346,6 +354,7 @@ fn claim(state: State, on: Id, c: ClaimView) -> impl IntoView {
                 shown,
                 move || view! { <FactForm person=on claim=id /> }.into_any(),
             )}
+            <Suggested on=id />
         </li>
     }
 }
@@ -370,7 +379,7 @@ fn said(state: State, on: Id, c: ClaimView) -> impl IntoView {
                             class="unproven"
                             title=text::NO_RECORD_HELP
                             aria-label=prove
-                            disabled=move || state.open.with(Option::is_some)
+                            disabled=move || state.is_closed()
                             on:click=move |_| state.open_form(on, What::NewRecord(Some(id)))
                         >
                             {text::NO_RECORD}
@@ -410,9 +419,11 @@ fn linked(
         view! { <div class="linked">{show()}<EditButton on what=What::Fact(link) label=label.clone() /></div> }
             .into_any()
     };
-    or_form(state, on, What::Fact(link), shown, move || {
-        view! { <FactForm person=on claim=link /> }.into_any()
-    })
+    let form = move || view! { <FactForm person=on claim=link /> }.into_any();
+    view! {
+        {or_form(state, on, What::Fact(link), shown, form)}
+        <Suggested on=link />
+    }
     .into_any()
 }
 
@@ -464,6 +475,7 @@ fn record_view(state: State, record: model::RecordView, users: Vec<Relative>) ->
     let shown = move || record_entry(record.clone(), users.clone()).into_any();
     view! {
         <article class=format!("entry {}", Line::Outside.class())>
+            <Suggested on=id />
             {or_form(state, id, What::Entry, shown, form)}
         </article>
     }
@@ -499,6 +511,7 @@ fn source_view(state: State, s: SourceView) -> impl IntoView {
     view! {
         <article class=format!("entry {}", Line::Outside.class())>
             {or_form(state, id, What::Entry, move || source_heading(head.clone()).into_any(), form)}
+            <Suggested on=id />
             {(!s.records.is_empty()).then(|| view! {
                 <section><h2>{text::RECORDS}</h2><RecordList records=s.records /></section>
             })}
@@ -543,7 +556,7 @@ fn places(list: Vec<model::PlaceLink>) -> Option<impl IntoView> {
     })
 }
 
-fn place_view(p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
+fn place_view(id: Id, p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
     let kind = if p.kind.is_empty() {
         text::PLACE.to_owned()
     } else {
@@ -565,6 +578,7 @@ fn place_view(p: PlaceView, at: Option<[f64; 2]>) -> impl IntoView {
     view! {
         <article class=format!("entry {}", Line::Outside.class())>
             {heading(view! { <p class="over">{kind}</p> }, p.name, under)}
+            <Suggested on=id />
             {(!p.inside.is_empty()).then(|| view! {
                 <section>
                     <h2>{text::PLACES_INSIDE}</h2>
@@ -611,12 +625,18 @@ fn marked(f: &FileView) -> AnyView {
             <a class="mark-box" style=place_of(region) href=href(person.id)><span>{person.name}</span></a>
         })
     });
+    let sight = Sight {
+        about: id,
+        title: f.card.title.clone(),
+        label: String::new(),
+        entry: model::file_url(id),
+        page: model::file_url(id),
+        region: None,
+    };
     view! {
         <figure class="scan whole">
             <div class="marked">
-                <a href=model::file_url(id) target="_blank" title=text::OPEN_IMAGE>
-                    <Picture src=model::picture_url(id) alt=f.card.title.clone() />
-                </a>
+                <Close all=Arc::new(vec![sight]) at=0 side=1200 />
                 {boxes.collect_view()}
             </div>
         </figure>
@@ -640,6 +660,7 @@ fn file_view(state: State, f: FileView) -> impl IntoView {
     view! {
         <article class=format!("entry {}", Line::Outside.class())>
             {or_form(state, id, What::Entry, move || file_heading(&head), form)}
+            <Suggested on=id />
             <div class="record-body">
                 {content}
                 {note(f.note)}

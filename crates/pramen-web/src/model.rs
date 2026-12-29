@@ -191,10 +191,24 @@ pub struct Unsettled {
 pub struct PartView {
     /// `scan 49`, or the title of a file.
     pub label: String,
-    /// The entry alone.
+    /// The entry alone; a size has to be added.
     pub image: String,
-    /// The page it is on, if the entry is only part of it.
-    pub page: Option<String>,
+    /// The page it is on. Nothing for a document that a browser does not show.
+    pub page: Option<Sight>,
+}
+
+/// A page or picture to be looked at closely.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sight {
+    /// The record or file it belongs to.
+    pub about: Id,
+    pub title: String,
+    pub label: String,
+    /// Address of the entry alone and of the whole; a size has to be added.
+    pub entry: String,
+    pub page: String,
+    /// Where on the page the entry stands.
+    pub region: Option<Region>,
 }
 
 /// Somebody a record names.
@@ -235,42 +249,66 @@ pub fn file_url(id: Id) -> String {
 
 /// A picture small enough for a column of text.
 pub fn picture_url(id: Id) -> String {
-    format!("media/files/{id}?side=1200")
+    sized(&file_url(id), 1200)
 }
 
-/// The page or picture an entry stands on, no larger than needed for looking at it. Nothing for a document.
+/// The address of a picture whose longer side has this many pixels.
+pub fn sized(url: &str, side: u32) -> String {
+    let and = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{and}side={side}")
+}
+
+/// The page or picture an entry stands on, without its size. Nothing for a document.
 pub fn page_url(project: &Project, source: Id, part: &Part) -> Option<String> {
     if let Some(scan) = part.scan {
-        return Some(format!("media/scans/{source}/{scan}?side=2000"));
+        return Some(format!("media/scans/{source}/{scan}"));
     }
     let id = part.file?;
-    let is_picture = file_card(project, id)?.is_picture;
-    is_picture.then(|| format!("media/files/{id}?side=2000"))
+    file_card(project, id)?.is_picture.then(|| file_url(id))
 }
 
-/// One image of a record: the entry alone.
-pub fn part_url(record: Id, n: usize) -> String {
-    format!("media/records/{record}/{n}")
+/// One image of a record: the entry alone. The revision makes another address of it once it was cut anew,
+/// because browsers keep pictures.
+pub fn part_url(record: Id, n: usize, revision: u32) -> String {
+    format!("media/records/{record}/{n}?rev={revision}")
+}
+
+/// The images of a record.
+fn parts(project: &Project, id: Id) -> Vec<PartView> {
+    let Some(r) = project.record(id) else {
+        return Vec::new();
+    };
+    let part = |(n, part): (usize, &Part)| {
+        let file = part.file.and_then(|id| project.file(id));
+        let label = match (part.scan, file) {
+            (Some(scan), _) => text::scans(&[[scan, scan]]),
+            (None, Some(file)) => file.title.clone(),
+            (None, None) => return None,
+        };
+        Some(PartView {
+            image: part_url(id, n, project.revision(id)),
+            page: page_url(project, r.source, part).map(|page| Sight {
+                about: id,
+                title: r.title.clone(),
+                label: label.clone(),
+                entry: part_url(id, n, project.revision(id)),
+                page,
+                region: part.region,
+            }),
+            label,
+        })
+    };
+    r.parts.iter().enumerate().filter_map(part).collect()
+}
+
+/// Those of them that can be looked at closely.
+pub fn sights(project: &Project, id: Id) -> Vec<Sight> {
+    let parts = parts(project, id).into_iter();
+    parts.filter_map(|p| p.page).collect()
 }
 
 pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
     let r = project.record(id)?;
-    let part = |(n, part): (usize, &Part)| {
-        let file = part.file.and_then(|id| Some((id, project.file(id)?)));
-        let whole = match (part.scan, file) {
-            (Some(scan), _) => format!("media/scans/{}/{scan}?side=5000", r.source),
-            (None, Some((id, _))) => file_url(id),
-            (None, None) => return None,
-        };
-        Some(PartView {
-            label: part.scan.map_or_else(
-                || file.map(|(_, f)| f.title.clone()).unwrap_or_default(),
-                |scan| text::scans(&[[scan, scan]]),
-            ),
-            image: part_url(id, n),
-            page: part.region.is_some().then_some(whole),
-        })
-    };
     Some(RecordView {
         id,
         kind: r.kind,
@@ -278,7 +316,7 @@ pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
         date: r.date,
         date_text: r.date_text.clone(),
         page: r.page.clone(),
-        parts: r.parts.iter().enumerate().filter_map(part).collect(),
+        parts: parts(project, id),
         url: r.url.clone(),
         language: r.language.clone(),
         transcription: r.transcription.clone(),

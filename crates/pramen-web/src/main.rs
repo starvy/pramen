@@ -4,9 +4,10 @@
 //! the same code the engine uses. `layout`, `chart`, `model` and `markdown` are pure and tested natively;
 //! the rest draws them.
 
-mod activity;
 mod api;
 mod app;
+mod canvas;
+mod chapters;
 mod chart;
 mod dates;
 mod diff;
@@ -15,6 +16,9 @@ mod editor;
 #[cfg(test)]
 mod fixture;
 mod form;
+mod gallery;
+mod history;
+mod icon;
 mod layout;
 mod markdown;
 mod model;
@@ -27,8 +31,10 @@ mod research;
 mod route;
 mod search;
 mod stories;
+mod suggest;
 mod text;
 mod tree;
+mod viewer;
 mod welcome;
 mod writing;
 
