@@ -1,6 +1,7 @@
 //! The `pramen` command: everything the engine can do, for terminals, scripts and agents without MCP.
 
 mod fetch;
+mod site;
 mod view;
 
 use std::{
@@ -126,6 +127,9 @@ enum Command {
     Root { person: Id },
     /// Print the whole project as JSON.
     Export,
+    /// Make a website of the project that can be hosted anywhere.
+    #[command(subcommand)]
+    Site(site::SiteCommand),
     /// Print the rules of research and the format of operations.
     Guide,
     /// Serve the project to an AI agent over MCP on standard input and output.
@@ -261,6 +265,7 @@ fn run(cli: Cli) -> Result<()> {
             format!("research starts from {person}\n")
         }
         Command::Export => serde_json::to_string_pretty(&engine.project()?.export())? + "\n",
+        Command::Site(command) => return site::run(engine, &command),
         Command::Mcp => {
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
         }

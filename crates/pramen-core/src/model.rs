@@ -787,7 +787,7 @@ impl Entity {
     }
 
     /// Remarks beside what the entity says, which can be left out without changing it.
-    pub(crate) fn note(&self) -> Option<&str> {
+    pub fn note(&self) -> Option<&str> {
         match self {
             Self::Person(e) => Some(&e.note),
             Self::Source(e) => Some(&e.note),

@@ -10,6 +10,7 @@ default-members = [
     "crates/pramen-archive",
     "crates/pramen-mcp",
     "crates/pramen-server",
+    "crates/pramen-site",
     "crates/pramen-cli",
 ]
 
@@ -29,6 +30,7 @@ pramen-media = { path = "crates/pramen-media" }
 pramen-archive = { path = "crates/pramen-archive" }
 pramen-mcp = { path = "crates/pramen-mcp" }
 pramen-server = { path = "crates/pramen-server" }
+pramen-site = { path = "crates/pramen-site" }
 
 anyhow = "1"
 axum = "0.8.9"
