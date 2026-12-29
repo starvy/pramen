@@ -1,12 +1,9 @@
 //! From what somebody filled in to the operations that store it. Pure, so it is tested without a browser.
 
-use std::ops::Range;
-
 use pramen_core::{
     Entity, HistoricalDate, Id, Kind, Op, Project,
     model::{Certainty, Claim, File, Parentage, Question, Record, Sex, Source, Status},
-    name::fold,
-    reading::compare,
+    reading::decide,
 };
 use serde_json::{Map, Value, json};
 
@@ -166,69 +163,11 @@ pub fn prove(id: Id, claim: &Claim, certainty: Option<Certainty>) -> Op {
     }
 }
 
-/// Where the words of a text are, and how they are compared; the same words [`compare`] sees.
-fn words(text: &str) -> Vec<(Range<usize>, String)> {
-    let mut at = 0;
-    text.split_whitespace()
-        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
-        .filter(|word| !word.is_empty())
-        .filter_map(|word| {
-            let start = at + text[at..].find(word)?;
-            at = start + word.len();
-            Some((start..at, fold(word)))
-        })
-        .collect()
-}
-
-/// The first of two readings after somebody looked again. For every place where they differ, in order,
-/// `theirs` says whether the second one is right.
-pub fn decided(first: &str, second: &str, theirs: &[bool]) -> String {
-    let (a, b) = (words(first), words(second));
-    let (mut i, mut j) = (0, 0);
-    let (mut text, mut done) = (String::new(), 0);
-    for (place, theirs) in compare(first, second).iter().zip(theirs) {
-        while a.get(i).zip(b.get(j)).is_some_and(|(x, y)| x.1 == y.1) {
-            (i, j) = (i + 1, j + 1);
-        }
-        let count = |side: &str| side.split_whitespace().count();
-        let (here, there) = (count(&place.first), count(&place.second));
-        let span = |words: &[(Range<usize>, String)]| {
-            let (from, to) = (words.first()?, words.last()?);
-            Some(from.0.start..to.0.end)
-        };
-        let mine = a.get(i..i + here).and_then(span);
-        let other = b
-            .get(j..j + there)
-            .and_then(span)
-            .map_or("", |at| &second[at]);
-        if *theirs {
-            let (at, new) = match (mine, a.get(i)) {
-                // The space before a word goes with it.
-                (Some(at), _) if other.is_empty() => {
-                    (first[..at.start].trim_end().len()..at.end, String::new())
-                }
-                (Some(at), _) => (at, other.to_owned()),
-                (None, Some((next, _))) => (next.start..next.start, format!("{other} ")),
-                (None, None) => {
-                    let end = a.last().map_or(first.len(), |(last, _)| last.end);
-                    (end..end, format!(" {other}"))
-                }
-            };
-            text.push_str(&first[done..at.start]);
-            text.push_str(&new);
-            done = at.end;
-        }
-        (i, j) = (i + here, j + there);
-    }
-    text.push_str(&first[done..]);
-    text.trim().to_owned()
-}
-
 /// Settles the reading with this number in a record.
 pub fn settle(id: Id, record: &Record, reading: usize, theirs: &[bool]) -> Option<Op> {
     let mut after = record.clone();
     let settled = after.readings.get_mut(reading)?;
-    after.transcription = decided(&record.transcription, &settled.text, theirs);
+    after.transcription = decide(&record.transcription, &settled.text, theirs);
     settled.settled = true;
     update(
         id,
@@ -630,22 +569,6 @@ mod tests {
     fn a_reading_is_settled_place_by_place() {
         let first = "Joannes, filius Petri Nowak (?), molitoris de Lhota.";
         let second = "joannes filius legitimus Petri Novotny molitoris Lhota Kunov";
-        assert_eq!(compare(first, second).len(), 4);
-        let all = |theirs| decided(first, second, &[theirs; 4]);
-        assert_eq!(all(false), first);
-        assert_eq!(
-            all(true),
-            "Joannes, filius legitimus Petri Novotny (?), molitoris Lhota Kunov."
-        );
-        assert_eq!(
-            decided(first, second, &[false, true, false, false]),
-            "Joannes, filius Petri Novotny (?), molitoris de Lhota."
-        );
-        // The same word again and again, and nothing in common.
-        assert_eq!(decided("a b a c a", "a b a d a", &[true]), "a b a d a");
-        assert_eq!(decided("", "Petr", &[true]), "Petr");
-        assert_eq!(decided("Jan", "", &[true]), "");
-
         let mut project = project();
         let texts = json!({"transcription": first, "readings": [{"by": "scout", "text": second}]});
         let Value::Object(set) = texts else { panic!() };

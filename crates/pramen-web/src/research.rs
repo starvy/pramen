@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use pramen_core::{
     Entity, Id, Kind,
     model::{Certainty, ClaimKind, Mention, Part, Quality, Record, RecordKind, Source},
-    reading::compare,
+    reading::{compare, decide},
 };
 use web_sys::{DragEvent, FileList, HtmlInputElement};
 
@@ -499,7 +499,7 @@ pub fn SettleForm(record: Id, reading: usize) -> impl IntoView {
             let each = all.iter().map(|c| c.get().unwrap_or_default());
             each.collect::<Vec<_>>()
         });
-        edit::decided(&first, &second, &theirs)
+        decide(&first, &second, &theirs)
     };
     let many = places.len() > 2;
     let language = Some(before.language.clone()).filter(|l| !l.is_empty());
