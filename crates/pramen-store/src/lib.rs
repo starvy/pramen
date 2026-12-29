@@ -7,9 +7,11 @@
 
 mod backup;
 mod erase;
+mod token;
 mod upgrade;
 
 pub use erase::Cut;
+pub use token::Token;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -57,6 +59,8 @@ pub enum StoreError {
     NoSuggestion(u32),
     #[error("another program is reading the project")]
     StillRead,
+    #[error("there is no token {0}")]
+    NoToken(u32),
     #[error("database: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error("{}: {source}", path.display())]
@@ -163,15 +167,25 @@ impl Store {
             .collect()
     }
 
-    /// The newest change sets first; `about` limits them to those touching one entity.
-    pub fn history(&self, about: Option<Id>, limit: u32) -> Result<Vec<ChangeSet>> {
+    /// The newest change sets first; `about` limits them to those touching one entity, `before` to those
+    /// with a lower number.
+    pub fn history(
+        &self,
+        about: Option<Id>,
+        before: Option<u32>,
+        limit: u32,
+    ) -> Result<Vec<ChangeSet>> {
         let mut statement = self.db.prepare_cached(
             "SELECT number, at, actor_kind, actor_name, reason, undoes, reviewed_at FROM change_set
-             WHERE ?1 IS NULL OR number IN (SELECT set_number FROM change WHERE entity = ?1)
+             WHERE (?1 IS NULL OR number IN (SELECT set_number FROM change WHERE entity = ?1))
+               AND (?3 IS NULL OR number < ?3)
              ORDER BY number DESC LIMIT ?2",
         )?;
         let mut sets = statement
-            .query_map(params![about.map(|id| id.to_string()), limit], change_set)?
+            .query_map(
+                params![about.map(|id| id.to_string()), limit, before],
+                change_set,
+            )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for set in &mut sets {
             set.changes = changes(&self.db, set.number)?;

@@ -5,9 +5,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
-use pramen_engine::{Engine, EngineError, guide};
+use pramen_engine::{Engine, EngineError, Session, guide};
 use pramen_media::{Media, ViewOptions, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
@@ -15,7 +16,10 @@ use rmcp::{
     model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig},
     service::RequestContext,
     tool, tool_handler, tool_router,
-    transport::stdio,
+    transport::{
+        StreamableHttpServerConfig, StreamableHttpService, stdio,
+        streamable_http_server::session::never::NeverSessionManager,
+    },
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -29,6 +33,8 @@ pub struct PramenServer {
     engine: Arc<Mutex<Engine>>,
     /// Overrides the name the client gives itself in the history.
     name: Option<String>,
+    /// Requests come over HTTP, each with the session of whoever sent it.
+    remote: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +50,23 @@ pub async fn serve_stdio(engine: Engine, name: Option<String>) -> Result<(), Ser
         .map_err(|e| error(&e))?;
     service.waiting().await.map_err(|e| error(&e))?;
     Ok(())
+}
+
+/// Speaks MCP over HTTP. Whoever mounts it has to authenticate the request and put the [`Session`] into its
+/// extensions; without one every call is refused.
+pub fn over_http(
+    engine: Arc<Mutex<Engine>>,
+) -> StreamableHttpService<PramenServer, NeverSessionManager> {
+    // Every request stands for itself: the token says who it is, and there is nothing to remember.
+    let config = StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false)
+        .with_json_response(true);
+    let server = PramenServer {
+        engine,
+        name: None,
+        remote: true,
+    };
+    StreamableHttpService::new(move || Ok(server.clone()), Arc::default(), config)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -148,52 +171,68 @@ impl PramenServer {
         Self {
             engine: Arc::new(Mutex::new(engine)),
             name,
+            remote: false,
         }
     }
 
     async fn run<T: Send + 'static>(
         &self,
+        context: &RequestContext<RoleServer>,
         work: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
     ) -> Answer<T> {
+        let session = self.session(context)?;
         let engine = Arc::clone(&self.engine);
         // The engine holds no state that a panic could leave half-changed: SQLite rolls back.
         tokio::task::spawn_blocking(move || {
-            work(&mut engine.lock().unwrap_or_else(PoisonError::into_inner))
+            let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+            engine.act_as(session);
+            work(&mut engine)
         })
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
     }
 
-    /// The agent as it appears in the history.
-    fn actor(&self, context: &RequestContext<RoleServer>) -> Actor {
+    /// In whose name a call is carried out.
+    fn session(&self, context: &RequestContext<RoleServer>) -> Answer<Session> {
+        if self.remote {
+            let parts = context.extensions.get::<Parts>();
+            return parts
+                .and_then(|parts| parts.extensions.get::<Session>())
+                .cloned()
+                .ok_or_else(|| "nobody is signed in".to_owned());
+        }
         let name = self
             .name
             .clone()
             .or_else(|| context.client_info().map(|client| client.name))
             .unwrap_or_else(|| "agent".to_owned());
-        Actor {
+        Ok(Session::owner(Actor {
             kind: ActorKind::Agent,
             name,
-        }
+        }))
     }
 
     #[tool(
         description = "State of the research on one screen: where lines end, open questions, recent changes. Call it first.",
         annotations(read_only_hint = true)
     )]
-    async fn brief(&self) -> Answer {
-        self.run(Engine::brief_text).await
+    async fn brief(&self, context: RequestContext<RoleServer>) -> Answer {
+        self.run(&context, Engine::brief_text).await
     }
 
     #[tool(
         description = "Search the project. One line per hit.",
         annotations(read_only_hint = true)
     )]
-    async fn find(&self, Parameters(args): Parameters<FindArgs>) -> Answer {
+    async fn find(
+        &self,
+        Parameters(args): Parameters<FindArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
         let kind = args.kind.as_deref().map(parse_kind).transpose()?;
         let limit = args.limit.unwrap_or(DEFAULT_HITS);
-        self.run(move |e| e.find_text(&args.query, kind, limit))
+        self.run(&context, move |e| e.find_text(&args.query, kind, limit))
             .await
     }
 
@@ -201,30 +240,44 @@ impl PramenServer {
         description = "Everything about the given entities: a person's claims and relatives, a source's anchors, records and scans already read, a record's text.",
         annotations(read_only_hint = true)
     )]
-    async fn show(&self, Parameters(args): Parameters<ShowArgs>) -> Answer {
+    async fn show(
+        &self,
+        Parameters(args): Parameters<ShowArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
         let ids = args
             .ids
             .iter()
             .map(|id| parse(id))
             .collect::<Answer<Vec<Id>>>()?;
-        self.run(move |e| e.show_text(&ids)).await
+        self.run(&context, move |e| e.show_text(&ids)).await
     }
 
     #[tool(
         description = "Which scan of a source shows a page or mark, computed from the anchors of that source.",
         annotations(read_only_hint = true)
     )]
-    async fn locate(&self, Parameters(args): Parameters<LocateArgs>) -> Answer {
+    async fn locate(
+        &self,
+        Parameters(args): Parameters<LocateArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
         let source = parse(&args.source)?;
-        self.run(move |e| e.locate_text(source, &args.section, &args.page))
-            .await
+        self.run(&context, move |e| {
+            e.locate_text(source, &args.section, &args.page)
+        })
+        .await
     }
 
     #[tool(
         description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`.",
         annotations(read_only_hint = true)
     )]
-    async fn view(&self, Parameters(args): Parameters<ViewArgs>) -> Answer<CallToolResult> {
+    async fn view(
+        &self,
+        Parameters(args): Parameters<ViewArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer<CallToolResult> {
         let mut options = ViewOptions {
             region: args.region.as_deref().map(parse).transpose()?,
             enhance: args.enhance,
@@ -234,11 +287,13 @@ impl PramenServer {
         if let Some(side) = args.max_side {
             options.max_side = side;
         }
+        let session = self.session(&context)?;
         let engine = Arc::clone(&self.engine);
         tokio::task::spawn_blocking(move || {
             let error = |e: pramen_media::MediaError| e.to_string();
             let images = {
                 let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+                engine.act_as(session);
                 let media = Media::of_project(engine.dir());
                 match (&args.record, &args.source, args.scan) {
                     (Some(record), None, None) => {
@@ -289,9 +344,7 @@ impl PramenServer {
                 serde_json::from_value(Value::Object(op)).map_err(|e| format!("operation {i}: {e}"))
             })
             .collect::<Answer<Vec<Op>>>()?;
-        let actor = self.actor(&context);
-        self.run(move |engine| {
-            engine.set_actor(actor);
+        self.run(&context, move |engine| {
             let applied = engine.apply(&ops, &args.reason, args.dry_run)?;
             Ok(applied.text(args.dry_run))
         })
@@ -302,18 +355,22 @@ impl PramenServer {
         description = "Contradictions and weak spots: impossible ages, two birth dates, certainty without an original record.",
         annotations(read_only_hint = true)
     )]
-    async fn check(&self) -> Answer {
-        self.run(Engine::check_text).await
+    async fn check(&self, context: RequestContext<RoleServer>) -> Answer {
+        self.run(&context, Engine::check_text).await
     }
 
     #[tool(
         description = "Who changed what and why, newest first. + created, ~ updated, - deleted.",
         annotations(read_only_hint = true)
     )]
-    async fn history(&self, Parameters(args): Parameters<HistoryArgs>) -> Answer {
+    async fn history(
+        &self,
+        Parameters(args): Parameters<HistoryArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
         let id = args.id.as_deref().map(parse).transpose()?;
         let limit = args.limit.unwrap_or(DEFAULT_CHANGES);
-        self.run(move |e| e.history_text(id, limit)).await
+        self.run(&context, move |e| e.history_text(id, limit)).await
     }
 
     #[tool(
@@ -324,9 +381,7 @@ impl PramenServer {
         Parameters(UndoArgs { number }): Parameters<UndoArgs>,
         context: RequestContext<RoleServer>,
     ) -> Answer {
-        let actor = self.actor(&context);
-        self.run(move |engine| {
-            engine.set_actor(actor);
+        self.run(&context, move |engine| {
             let new = engine.undo(number)?;
             Ok(format!("undid #{number} as #{new}\n"))
         })

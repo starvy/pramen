@@ -1,6 +1,6 @@
 [package]
 name = "pramen-server"
-description = "Local web server: JSON API, live events, media and the web UI."
+description = "Local web server: HTTP API, MCP over HTTP, media and the web UI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,13 +14,14 @@ embed-web = ["dep:rust-embed"]
 [dependencies]
 pramen-core.workspace = true
 pramen-engine.workspace = true
+pramen-mcp.workspace = true
 pramen-media.workspace = true
 axum.workspace = true
 futures.workspace = true
 rust-embed = { version = "8", optional = true, features = ["mime-guess"] }
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 tower-http.workspace = true
 tracing.workspace = true

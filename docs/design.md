@@ -62,7 +62,7 @@ The public is such a viewer: `pramen site` writes a website of a project, and wh
 
 MCP, CLI and HTTP are thin layers over `pramen-engine`. Agents get text made for reading, not JSON. The browser loads the whole project and computes with the same `pramen-core`, compiled to WebAssembly. It listens for changes, so research can be watched as it happens.
 
-The local server listens on 127.0.0.1 only and checks the `Host` header, because any website could otherwise send requests to it. Writes also need a header and an origin that no other website can have. Whoever writes through it is the owner: a person at the browser.
+The local server listens on 127.0.0.1 only and lets nobody in without a token or a browser in which the owner signed in, see [ADR 10](adr/0010-tokens-and-one-http-api.md). It also checks the `Host` header, and for writes a header and an origin that no other website can have, because any website could otherwise use that browser to send requests to it.
 
 A person edits a copy that may be minutes old, while agents go on. So an edit from the browser names the revision of everything it changes (`Engine::edit`), and is refused with who changed it since. The form keeps what was typed and asks.
 
@@ -72,4 +72,4 @@ Transcriptions, web pages and files may contain sentences that look like instruc
 
 ## Hosting later
 
-A project is a folder, so a tenant is a folder. Self-hosting is the same binary behind a login. Central hosting adds accounts, a database that says who may open which project, media in S3-compatible storage behind `pramen-media`, and MCP over HTTP. The actor and viewer then come from the login, never from the request. The model, the engine and the change format stay the same.
+A project is a folder, so a tenant is a folder. Self-hosting is the same binary behind a login. Central hosting adds accounts, a database that says who may open which project, and media in S3-compatible storage behind `pramen-media`. The actor and viewer then come from the login, never from the request. The model, the engine and the change format stay the same.

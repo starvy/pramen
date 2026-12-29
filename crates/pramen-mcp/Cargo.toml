@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum.workspace = true
 base64 = "0.22"
 pramen-core.workspace = true
 pramen-engine.workspace = true

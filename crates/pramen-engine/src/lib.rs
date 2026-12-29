@@ -3,6 +3,8 @@
 //! The CLI, the MCP server and the web server only translate between their protocol and [`Engine`]. The
 //! engine never calls a language model: agents call it.
 
+mod access;
+mod entries;
 mod find;
 pub mod guide;
 mod render;
@@ -21,13 +23,15 @@ use pramen_core::{
     check,
     model::Source,
     name::FullNames,
-    paging::Location,
 };
 use pramen_store::{Store, Writer};
 use serde::Serialize;
 use serde_json::json;
 
-pub use pramen_store::StoreError;
+pub use access::{Scope, Session, secret};
+pub use entries::Entry;
+pub use pramen_core::paging::Location;
+pub use pramen_store::{StoreError, Token};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -44,6 +48,14 @@ pub enum EngineError {
     Missing(Id),
     #[error("{0} is not a source; `locate` needs one, such as S3")]
     NotSource(Id),
+    #[error("this access is limited to `{0}`")]
+    Limited(&'static str),
+    #[error("the token is unknown, expired or revoked")]
+    UnknownToken,
+    #[error("a program needs a name, which is shown in the history")]
+    NoName,
+    #[error("the system gives no random numbers: {0}")]
+    NoRandomness(String),
     #[error("{0} is not a person")]
     NotPerson(Id),
     #[error("only the owner of the project can change it")]
@@ -104,8 +116,7 @@ pub struct Applied {
 #[derive(Debug)]
 pub struct Engine {
     store: Store,
-    actor: Actor,
-    viewer: Viewer,
+    session: Session,
 }
 
 /// What an erased person or file leaves behind.
@@ -128,31 +139,29 @@ impl Engine {
     pub fn create(dir: &Path, title: &str, actor: Actor) -> Result<Self> {
         Ok(Self {
             store: Store::create(dir, title)?,
-            actor,
-            viewer: Viewer::Owner,
+            session: Session::owner(actor),
         })
     }
 
     pub fn open(dir: &Path, actor: Actor) -> Result<Self> {
         Ok(Self {
             store: Store::open(dir)?,
-            actor,
-            viewer: Viewer::Owner,
+            session: Session::owner(actor),
         })
     }
 
     /// Changes are recorded under this name from now on.
     pub fn set_actor(&mut self, actor: Actor) {
-        self.actor = actor;
+        self.session.actor = actor;
     }
 
     pub fn actor(&self) -> &Actor {
-        &self.actor
+        &self.session.actor
     }
 
     /// From now on everything is read on behalf of `viewer`.
     pub fn set_viewer(&mut self, viewer: Viewer) {
-        self.viewer = viewer;
+        self.session.viewer = viewer;
     }
 
     pub fn dir(&self) -> &Path {
@@ -162,22 +171,31 @@ impl Engine {
     /// The project as the viewer may see it. Every interface reads through this and nothing else.
     pub fn project(&mut self) -> Result<Cow<'_, Project>> {
         let project = self.store.project()?;
-        Ok(match &self.viewer {
+        Ok(match &self.session.viewer {
             Viewer::Owner => Cow::Borrowed(project),
             other => Cow::Owned(project.seen_by(other)),
         })
     }
 
     fn owner(&self) -> Result<()> {
-        match self.viewer {
+        match self.session.viewer {
             Viewer::Owner => Ok(()),
             Viewer::Member { .. } | Viewer::Public { .. } => Err(EngineError::ReadOnly),
         }
     }
 
-    fn person(&self, what: &'static str) -> Result<()> {
+    /// Whether the session allows as much as `scope`.
+    fn may(&self, scope: Scope) -> Result<()> {
         self.owner()?;
-        match self.actor.kind {
+        if self.session.scope < scope {
+            return Err(EngineError::Limited(self.session.scope.as_str()));
+        }
+        Ok(())
+    }
+
+    fn person(&self, what: &'static str) -> Result<()> {
+        self.may(Scope::Write)?;
+        match self.session.actor.kind {
             ActorKind::Human => Ok(()),
             ActorKind::Agent | ActorKind::Import => Err(EngineError::PersonOnly(what)),
         }
@@ -185,7 +203,7 @@ impl Engine {
 
     /// Sets the person the research starts from. An agent can only do so while there is none.
     pub fn set_root(&mut self, root: Id) -> Result<()> {
-        self.owner()?;
+        self.may(Scope::Write)?;
         let by_person = self.person("choosing another person to start from");
         self.store.write(|writer| {
             if writer.project.person(root).is_none() {
@@ -205,20 +223,16 @@ impl Engine {
         self.submit(ops, reason, dry_run, None)
     }
 
-    /// Like [`Self::apply`], for somebody who edited a copy of the project. Refused if anything the
-    /// operations change is no longer as in `seen`, or is missing there.
-    pub fn edit(&mut self, ops: &[Op], reason: &str, seen: &Seen) -> Result<Applied> {
-        self.submit(ops, reason, false, Some(seen))
-    }
-
-    fn submit(
+    /// [`Self::apply`] for somebody who worked on a copy of the project: with `seen` it is refused if anything
+    /// the operations change is no longer as it was there, or is missing.
+    pub fn submit(
         &mut self,
         ops: &[Op],
         reason: &str,
         dry_run: bool,
         seen: Option<&Seen>,
     ) -> Result<Applied> {
-        self.owner()?;
+        self.may(Scope::Suggest)?;
         let reason = reason.trim();
         if reason.is_empty() {
             return Err(EngineError::NoReason);
@@ -226,7 +240,7 @@ impl Engine {
         if ops.is_empty() {
             return Err(EngineError::NoOps);
         }
-        let actor = self.actor.clone();
+        let actor = self.session.actor.clone();
         let published = ops.iter().find_map(|op| match op {
             Op::Create { kind, .. } if change::publishes(op) => Some(*kind),
             _ => None,
@@ -234,6 +248,7 @@ impl Engine {
         if let Some(kind) = published.filter(|_| actor.kind != ActorKind::Human) {
             return Err(EngineError::Publishes(kind));
         }
+        let suggest_only = self.session.scope == Scope::Suggest;
         self.store.write(|writer| {
             if let Some(seen) = seen {
                 unchanged(writer.project, ops, seen)?;
@@ -241,6 +256,8 @@ impl Engine {
             let [(direct_at, direct), (suggested_at, suggested)] = if actor.kind == ActorKind::Human
             {
                 [((0..ops.len()).collect(), ops.to_vec()), Default::default()]
+            } else if suggest_only {
+                [Default::default(), ((0..ops.len()).collect(), ops.to_vec())]
             } else {
                 change::split(writer.project, ops.to_vec())
             };
@@ -280,8 +297,8 @@ impl Engine {
 
     /// Reverts one change set by a new one, unless something later built on it.
     pub fn undo(&mut self, number: u32) -> Result<u32> {
-        self.owner()?;
-        let actor = self.actor.clone();
+        self.may(Scope::Write)?;
+        let actor = self.session.actor.clone();
         self.store.write(|writer| {
             let undone = writer.change_set(number)?;
             let by_person = actor.kind == ActorKind::Human;
@@ -367,6 +384,11 @@ impl Engine {
         })
     }
 
+    /// Whether this session may change the project at all, for what has to be done before a change.
+    pub fn can_write(&self) -> Result<()> {
+        self.may(Scope::Write)
+    }
+
     /// Makes a file that lies in the library part of the project, once, with `person` on it if given.
     /// Returns its id and the change set, if there was anything to change.
     pub fn add_file(
@@ -376,6 +398,7 @@ impl Engine {
         extension: &str,
         person: Option<Id>,
     ) -> Result<(Id, Option<u32>)> {
+        self.can_write()?;
         let there = self
             .project()?
             .files()
@@ -407,7 +430,7 @@ impl Engine {
         if !matches!(id.kind, Kind::Person | Kind::File) {
             return Err(EngineError::NotErasable(id));
         }
-        let actor = self.actor.clone();
+        let actor = self.session.actor.clone();
         let (ids, mentioned_in, cut) = self.store.write(|writer| {
             let mut ids = BTreeSet::from([id]);
             if writer.project.get(id).is_some() {
@@ -459,9 +482,14 @@ impl Engine {
 
     /// The newest change sets. Somebody who does not see everything learns which visible entities changed,
     /// but not how: old versions may name what is hidden from them now.
-    pub fn history(&mut self, about: Option<Id>, limit: u32) -> Result<Vec<ChangeSet>> {
-        let mut sets = self.store.history(about, limit)?;
-        if self.viewer != Viewer::Owner {
+    pub fn history(
+        &mut self,
+        about: Option<Id>,
+        before: Option<u32>,
+        limit: u32,
+    ) -> Result<Vec<ChangeSet>> {
+        let mut sets = self.store.history(about, before, limit)?;
+        if self.session.viewer != Viewer::Owner {
             let project = self.project()?;
             // What changed together with something hidden would say something about it.
             if about.is_some_and(|id| project.get(id).is_none()) {
@@ -538,8 +566,8 @@ impl Engine {
 
     /// The state of the research on one screen: enough to resume work without any other context.
     pub fn brief_text(&mut self) -> Result<String> {
-        let recent = self.history(None, 8)?;
-        let (unreviewed, waiting) = match self.viewer {
+        let recent = self.history(None, None, 8)?;
+        let (unreviewed, waiting) = match self.session.viewer {
             Viewer::Owner => (self.store.unreviewed()?, self.suggestions()?.len()),
             Viewer::Member { .. } | Viewer::Public { .. } => (0, 0),
         };
@@ -607,7 +635,7 @@ impl Engine {
     }
 
     pub fn history_text(&mut self, about: Option<Id>, limit: u32) -> Result<String> {
-        let sets = self.history(about, limit)?;
+        let sets = self.history(about, None, limit)?;
         if sets.is_empty() {
             return Ok("no changes yet\n".to_owned());
         }
@@ -784,7 +812,7 @@ impl Applied {
             };
             let _ = writeln!(
                 out,
-                "waiting for approval{name}, because a person wrote it or has to decide it: {count} of the operations"
+                "waiting for a person to approve{name}: {count} of the operations. Go on with other work"
             );
         }
         if !self.new_findings.is_empty() {

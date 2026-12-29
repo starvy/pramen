@@ -20,13 +20,19 @@ cp target/release/pramen ~/.cargo/bin/
 
 mkdir novak && cd novak
 pramen init --title "Novák family"
-pramen serve                          # the project in a browser, updated while agents work
+pramen serve                          # prints a link that opens the project in your browser
 ```
 
 Give an agent access, from inside the project folder:
 
 ```sh
 claude mcp add pramen -- pramen mcp
+```
+
+Programs use the HTTP API of `pramen serve`, described by `/api/v1/openapi.json`, and agents without a shell the same server's `/mcp`. Both need a token:
+
+```sh
+pramen token add "My script" --scope suggest   # or read, write
 ```
 
 The same operations work in a shell. Changes are batches that succeed or fail as a whole:
@@ -71,7 +77,7 @@ pramen site update ../novak-web       # new data and pictures, your changes to t
 | `pramen-archive` | Polite downloads from online archives. |
 | `pramen-gedcom` | GEDCOM 5.5.1 and 7.0, in and out, with a list of [what does not fit](docs/gedcom.md). |
 | `pramen-mcp` | MCP server for agents. |
-| `pramen-server` | Local web server: JSON API, live events, media, UI. |
+| `pramen-server` | Local web server: HTTP API, MCP over HTTP, media, UI. |
 | `pramen-site` | Static website: data for the public, pictures, and the [template](crates/pramen-site/templates/default/README.md). |
 | `pramen-cli` | The `pramen` command. |
 | `pramen-web` | Web UI, compiled to WebAssembly. |

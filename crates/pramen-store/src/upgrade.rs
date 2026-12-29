@@ -35,11 +35,19 @@ pub fn run(db: &mut Connection, steps: &[Step]) -> Result<()> {
     Ok(())
 }
 
-/// History says into what an entity was merged. For merges made before, it is told by the name, which the
-/// other one got as a variant.
+/// Programs can be let in over HTTP, and history says into what an entity was merged. For merges made
+/// before, it is told by the name, which the other one got as a variant.
 fn format_2(tx: &Transaction<'_>) -> Result<()> {
     tx.execute_batch(
-        "ALTER TABLE change ADD COLUMN merged_into TEXT;
+        "CREATE TABLE token (
+             number  INTEGER PRIMARY KEY AUTOINCREMENT,
+             name    TEXT NOT NULL,
+             scope   TEXT NOT NULL,
+             hash    TEXT NOT NULL UNIQUE,
+             created TEXT NOT NULL,
+             expires TEXT
+         ) STRICT;
+         ALTER TABLE change ADD COLUMN merged_into TEXT;
          UPDATE change SET merged_into = (
              SELECT other.entity FROM change other
              WHERE other.set_number = change.set_number
@@ -231,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn format_1_did_not_say_into_what_an_entity_was_merged() {
+    fn format_1_had_no_tokens_and_did_not_say_into_what_an_entity_was_merged() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = Store::create(dir.path(), "Novák").unwrap();
         let actor = Actor {
@@ -259,10 +267,11 @@ mod tests {
         let merged = |store: &mut Store| store.write(|w| w.merged_into("P1".parse().unwrap()));
         let expected = merged(&mut store).unwrap();
         assert_eq!(expected.len(), 1);
-        let back = "ALTER TABLE change DROP COLUMN merged_into; PRAGMA user_version = 1;";
+        let back = "ALTER TABLE change DROP COLUMN merged_into; DROP TABLE token; PRAGMA user_version = 1;";
         store.db.execute_batch(back).unwrap();
         drop(store);
         let mut store = Store::open(dir.path()).unwrap();
         assert_eq!(merged(&mut store).unwrap(), expected);
+        store.add_token("x", "read", "hash", None).unwrap();
     }
 }

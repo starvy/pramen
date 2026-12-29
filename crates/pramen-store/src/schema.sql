@@ -60,3 +60,13 @@ CREATE TABLE suggestion (
     ops        TEXT NOT NULL CHECK (json_valid(ops)),
     state      TEXT NOT NULL
 ) STRICT;
+
+-- Programs that may use the project over HTTP. Only a hash of the secret is kept.
+CREATE TABLE token (
+    number  INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT NOT NULL,
+    scope   TEXT NOT NULL,
+    hash    TEXT NOT NULL UNIQUE,
+    created TEXT NOT NULL,
+    expires TEXT
+) STRICT;

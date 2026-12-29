@@ -9,7 +9,7 @@ use std::{
 };
 
 use pramen_core::{Actor, ActorKind, Entity, Id, Kind, Op};
-use pramen_engine::{Engine, EngineError, guide};
+use pramen_engine::{Engine, EngineError, Scope, guide};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -559,7 +559,7 @@ fn a_member_sees_no_more_than_allowed() {
     ]
     .concat();
     assert!(text.contains("P1") && !text.contains("Václav"), "{text}");
-    assert_eq!(engine.history(Some(id("P2")), 10).unwrap(), []);
+    assert_eq!(engine.history(Some(id("P2")), None, 10).unwrap(), []);
     assert!(matches!(engine.undo(1), Err(EngineError::ReadOnly)));
 }
 
@@ -573,4 +573,58 @@ fn only_a_person_publishes() {
     let update = json!([{"op": "update", "id": "P1", "set": {"visible_to": ["public"]}}]);
     let applied = engine.apply(&ops(update), "x", false).unwrap();
     assert_eq!((applied.number, applied.suggested), (None, Some((1, 1))));
+}
+
+#[test]
+fn a_program_can_do_as_much_as_its_token_says() {
+    let (_dir, mut engine) = example();
+    let rename = ops(json!([{"op": "update", "id": "P2", "set": {"name": "Václav Nowak"}}]));
+    let new = ops(json!([{"op": "create", "kind": "person", "data": {"name": "Eva"}}]));
+    assert!(matches!(
+        engine.add_token("scraper", Scope::Write, None),
+        Err(EngineError::PersonOnly(_))
+    ));
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    let mut secrets = Scope::ALL.map(|scope| engine.add_token("human", scope, Some(1)).unwrap().1);
+    let sessions = secrets.each_ref().map(|s| engine.session(s).unwrap());
+
+    let [read, suggest, write] = sessions;
+    engine.act_as(read);
+    assert!(engine.project().is_ok());
+    assert!(matches!(
+        engine.apply(&rename, "x", true),
+        Err(EngineError::Limited("read"))
+    ));
+
+    engine.act_as(suggest);
+    let applied = engine.apply(&new, "x", false).unwrap();
+    assert!(applied.number.is_none() && applied.created.is_empty());
+    assert_eq!(applied.suggested, Some((1, 1)));
+    assert!(matches!(
+        engine.undo(1),
+        Err(EngineError::Limited("suggest"))
+    ));
+
+    // Its name does not make it a person.
+    engine.act_as(write);
+    assert!(engine.apply(&rename, "x", false).unwrap().number.is_some());
+    assert_eq!(engine.actor().kind, ActorKind::Agent);
+    for refused in [
+        engine.accept(1, None).map(|_| ()),
+        engine.revoke_token(1),
+        engine.erase(id("P1"), false).map(|_| ()),
+    ] {
+        assert!(matches!(refused, Err(EngineError::PersonOnly(_))));
+    }
+
+    engine.set_actor(actor(ActorKind::Human, "me"));
+    engine.revoke_token(3).unwrap();
+    secrets[0].push('0');
+    let expired = engine.add_token("old", Scope::Read, Some(0)).unwrap().1;
+    for secret in [&secrets[0], &secrets[2], &expired] {
+        assert!(matches!(
+            engine.session(secret),
+            Err(EngineError::UnknownToken)
+        ));
+    }
 }

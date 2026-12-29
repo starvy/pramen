@@ -4,7 +4,7 @@ A step is done when its test is passed on real research, not when the code exist
 
 ## 1. Foundation
 
-Model, storage with history, suggestions, upgrades and backups; scans and downloads; MCP, CLI and a web app for reading.
+Model, storage with history, suggestions, upgrades and backups; scans and downloads; MCP, CLI, an HTTP API with tokens and a web app for reading.
 
 **Done when** a project of 50,000 people is comfortable to work with, and an agent can resume research from `brief` alone.
 
@@ -30,7 +30,7 @@ Adding and linking people, photographs, stories, suggestions and undo in the bro
 
 ## 5. Hosting
 
-Accounts, groups and MCP over HTTP; self-hosted first. Connected families after that, with a security review of their own: what comes from others arrives as a suggestion.
+Accounts and groups; self-hosted first. Connected families after that, with a security review of their own: what comes from others arrives as a suggestion.
 
 ## Not planned
 

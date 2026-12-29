@@ -3,6 +3,7 @@
 mod fetch;
 mod gedcom;
 mod site;
+mod token;
 mod view;
 
 use std::{
@@ -141,7 +142,10 @@ enum Command {
     Guide,
     /// Serve the project to an AI agent over MCP on standard input and output.
     Mcp,
-    /// Open the project in a browser.
+    /// Let programs in over HTTP, or shut them out again.
+    #[command(subcommand)]
+    Token(token::TokenCommand),
+    /// Serve the project to browsers, and to programs over HTTP and MCP.
     Serve {
         #[arg(long, default_value_t = 4777)]
         port: u16,
@@ -285,15 +289,21 @@ fn run(cli: Cli) -> Result<()> {
         Command::Mcp => {
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
         }
+        Command::Token(command) => token::run(&mut engine, command)?,
         Command::Serve { port } => return serve(engine, port),
     };
     print(&text)
 }
 
 fn serve(engine: Engine, port: u16) -> Result<()> {
-    let ready = |address| {
+    let ready = |address, key: &pramen_server::Key| {
         // Nobody may be listening on standard output, and the server runs regardless.
-        let _ = print(&format!("http://{address}  (Ctrl+C stops)\n"));
+        let _ = print(&format!(
+            "Open this link to sign in; keep it to yourself:\n  http://{address}{}\n\
+             Programs: http://{address}/api/v1 and /mcp, with a token from `pramen token add`\n\
+             Ctrl+C stops.\n",
+            key.path()
+        ));
     };
     let stop = async {
         let _ = tokio::signal::ctrl_c().await;
