@@ -79,7 +79,7 @@ pub fn History() -> impl IntoView {
             <AtWork />
             {waiting}
             {move || days.get().into_iter().map(|day| view! {
-                <section>
+                <section class="day">
                     <h2>{day.name}</h2>
                     {day.changes.into_iter().map(|c| view! { <Entry change=c /> }).collect_view()}
                 </section>
@@ -113,21 +113,14 @@ fn local(at: &str) -> (String, String) {
     (String::from(date.to_locale_date_string(locale, &day)), time)
 }
 
-/// Who did it, and when.
-#[component]
-fn Who(actor: pramen_core::Actor, at: String) -> impl IntoView {
-    let time = local(&at).1;
-    view! {
-        <p class="who">
-            {icon(match actor.kind {
-                ActorKind::Agent => Icon::Spark,
-                ActorKind::Import => Icon::Import,
-                ActorKind::Human => Icon::Person,
-            })}
-            <span class="actor">{text::actor(&actor)}</span>
-            <time datetime=at>{time}</time>
-        </p>
-    }
+/// A small sign of who did it: the name stands beside it.
+fn mark(kind: ActorKind) -> impl IntoView {
+    let (class, sign) = match kind {
+        ActorKind::Agent => ("mark agent", Icon::Spark),
+        ActorKind::Import => ("mark", Icon::Import),
+        ActorKind::Human => ("mark", Icon::Person),
+    };
+    view! { <span class=class>{icon(sign)}</span> }
 }
 
 /// People and other things a change touched, each named once: claims of one person look alike in a list.
@@ -185,9 +178,16 @@ fn Entry(change: ChangeEntry) -> impl IntoView {
     });
     view! {
         <article class="change">
-            <Who actor=c.actor at=c.at />
+            {mark(c.actor.kind)}
             <div>
                 <p class="reason">{c.reason}</p>
+                <p class="who">
+                    <span class="actor">{text::actor(&c.actor)}</span>
+                    <time datetime=c.at.clone()>{local(&c.at).1}</time>
+                    <button class="show-more" aria-expanded=move || open.get().to_string() on:click=toggle>
+                        {move || if open.get() { word::show_less() } else { word::show_more() }}
+                    </button>
+                </p>
                 {move || (!open.get()).then(|| touched(state, &change))}
                 <div class="told" hidden=move || !open.get()>
                     {move || match details.get() {
@@ -201,9 +201,6 @@ fn Entry(change: ChangeEntry) -> impl IntoView {
                             .into_any(),
                     }}
                 </div>
-                <button class="show-more" aria-expanded=move || open.get().to_string() on:click=toggle>
-                    {move || if open.get() { word::show_less() } else { word::show_more() }}
-                </button>
             </div>
             <div class="verdict">
                 {move || if undone.get() {

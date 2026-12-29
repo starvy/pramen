@@ -142,8 +142,8 @@ pub fn Search() -> impl IntoView {
                             let people = h.people.iter().cloned().map(|person| view! { <PersonLink person /> }.into_any());
                             let entries = h.entries.iter().cloned().map(|Link { to, label }| view! {
                                 <a class="entry" href=href(to)>
+                                    <span>{label}</span>
                                     <span class="kind">{text::kind(to.kind)}</span>
-                                    {label}
                                 </a>
                             }.into_any());
                             people.chain(entries).enumerate().map(|(i, hit)| view! {

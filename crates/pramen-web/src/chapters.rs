@@ -113,7 +113,7 @@ fn illustrate(chapter: &mut Chapter, rank: impl Fn(Id) -> Option<u8>, shown: &mu
 }
 
 /// What the author placed as a picture.
-fn pictures(piece: &Piece, found: &mut Vec<Id>) {
+pub fn pictures(piece: &Piece, found: &mut Vec<Id>) {
     match piece {
         Piece::Picture(id, _) => found.push(*id),
         Piece::Part(_, inside) => inside.iter().for_each(|p| pictures(p, found)),

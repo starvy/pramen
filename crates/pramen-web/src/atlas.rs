@@ -9,6 +9,7 @@ use crate::{
     api,
     app::State,
     canvas::{Canvas, View},
+    face::Face,
     icon::{Icon, icon},
     model,
     route::href,
@@ -20,7 +21,10 @@ use crate::{
 const RUN: f64 = 50.0;
 const PHONE: f64 = 720.0;
 /// The last events that are listed.
-const FEED: usize = 5;
+const FEED: usize = 4;
+/// Height of the sheet with the years, which lies on the map, and on a phone of the one with the events.
+const BELOW: f64 = 80.0;
+const ABOVE: f64 = 90.0;
 
 /// What lies under the places.
 #[derive(Clone, PartialEq)]
@@ -73,14 +77,16 @@ impl Player {
     fn look(self, points: &[(f64, f64)], at_once: bool) {
         let km = self.scene.with_value(|s| s.km);
         let size = self.canvas.size();
-        let left = if size.0 < PHONE {
-            0.0
+        let (left, above) = if size.0 < PHONE {
+            (0.0, ABOVE)
         } else {
-            (size.0 * 0.28).min(380.0)
+            ((size.0 * 0.28).min(340.0), 0.0)
         };
-        let Some(view) = fit(points, 24.0 * km, size, left) else {
+        let free = (size.0, size.1 - above - BELOW);
+        let Some(mut view) = fit(points, 24.0 * km, free, left) else {
             return;
         };
+        view.y += above;
         if at_once {
             self.canvas.view.set(view);
         } else {
@@ -472,7 +478,7 @@ fn walkers(scene: &Arc<Scene>, there: Memo<Year>) -> impl IntoView + use<> {
     dots.collect_view()
 }
 
-/// The year in large, and what happened last.
+/// The year, and what happened last.
 #[component]
 fn Now(scene: Arc<Scene>, year: Memo<i32>) -> impl IntoView {
     let state = expect_context::<State>();
@@ -486,9 +492,10 @@ fn Now(scene: Arc<Scene>, year: Memo<i32>) -> impl IntoView {
             })
         });
         let place = state.with_untracked(|p| p.place(event.place).map(|g| g.name.clone()));
-        let ink = people.first().map(|p| p.line.class());
+        let face = people.first().map(|p| (p.id, p.line));
         view! {
-            <li class=ink class:new=move || year.get() <= new + 1>
+            <li class:new=move || year.get() <= new + 1>
+                {face.map(|(person, line)| view! { <Face person line side=72 /> })}
                 <span class="when">{text::date(event.date)}", "{place}</span>
                 <span class="what">
                     {text::happened(event.kind)}" "

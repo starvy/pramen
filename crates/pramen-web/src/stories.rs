@@ -8,11 +8,13 @@ use pramen_core::{Id, Kind, Op, Project, model::RecordKind};
 use crate::{
     api,
     app::State,
-    chapters::{Chapter, chapters},
+    chapters::{Chapter, chapters, pictures},
+    chart::{Line, Lines},
     editor::{EditButton, What},
+    face::{Face, portrait},
     language::get,
     markdown::{Piece, Shape, cited, parse, plain},
-    model::{self, Link, Relative, Sight, picture_url},
+    model::{self, Link, Relative, Sight, file_url, picture_url, sized},
     record::{Links, PersonLink, Picture},
     route::{Page, href},
     suggest::Suggested,
@@ -23,7 +25,21 @@ use crate::{
 };
 
 /// Letters of a story shown in the list.
-const EXCERPT: usize = 220;
+const EXCERPT: usize = 150;
+/// Faces beside it.
+const FACES: usize = 6;
+/// Portraits on a cover.
+const PORTRAITS: usize = 3;
+
+/// What stands for a story at a glance.
+#[derive(Debug, Clone, PartialEq)]
+enum Cover {
+    /// The address of a picture.
+    Image(String),
+    /// Those of its people whose faces are known.
+    Portraits(Vec<(Id, Line)>),
+    Initial,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 struct Entry {
@@ -32,14 +48,16 @@ struct Entry {
     language: String,
     excerpt: String,
     outdated: bool,
+    cover: Cover,
+    people: Vec<Relative>,
 }
 
 #[component]
 pub fn Stories() -> impl IntoView {
     let state = expect_context::<State>();
-    let all = Memo::new(move |_| state.with(entries));
+    let all = Memo::new(move |_| state.with(|p| state.lines.with(|lines| entries(p, lines))));
     view! {
-        <div class="page">
+        <div class="page stories">
             <h1>{word::stories()}</h1>
             <p class="act" hidden=move || state.is_closed()><a href=Page::NewStory.href()>{word::write_story()}</a></p>
             {move || {
@@ -47,29 +65,99 @@ pub fn Stories() -> impl IntoView {
                 if all.is_empty() {
                     return view! { <p class="lead">{word::no_stories()}</p> }.into_any();
                 }
-                all.into_iter().map(|s| view! {
-                    <article class="teaser" lang=(!s.language.is_empty()).then_some(s.language)>
-                        <h2><a href=href(s.id)>{s.title}</a></h2>
-                        {s.outdated.then(|| view! { <p class="flag" lang=get("code") hidden=move || !state.editing.get()>{word::check_again()}</p> })}
-                        <p>{s.excerpt}</p>
-                    </article>
-                }).collect_view().into_any()
+                let cards = all.into_iter().map(|s| card(state, s)).collect_view();
+                view! { <div class="cards">{cards}</div> }.into_any()
             }}
         </div>
     }
 }
 
-fn entries(project: &Project) -> Vec<Entry> {
-    project
-        .stories()
-        .map(|(id, s)| Entry {
+/// The title is the only link to the story and covers the whole card; the faces lie above it.
+fn card(state: State, s: Entry) -> impl IntoView {
+    let initial = s.title.chars().next().map(String::from).unwrap_or_default();
+    let people = s.people.into_iter().map(|person| {
+        let Relative { id, name, line, .. } = person;
+        view! { <li><a href=href(id) title=name.clone() aria-label=name><Face person=id line /></a></li> }
+    });
+    let people = people.collect_view();
+    view! {
+        <article class="story-card" lang=(!s.language.is_empty()).then_some(s.language)>
+            {front(s.cover, initial)}
+            <h2><a href=href(s.id)>{s.title}</a></h2>
+            {s.outdated.then(|| view! { <p class="flag" lang=get("code") hidden=move || !state.editing.get()>{word::check_again()}</p> })}
+            <p class="excerpt">{s.excerpt}</p>
+            <ul class="faces">{people}</ul>
+        </article>
+    }
+}
+
+/// Decoration. Scans are not always kept on this computer, so the first letter stands in for a missing one.
+fn front(cover: Cover, initial: String) -> impl IntoView {
+    let cover = RwSignal::new(cover);
+    view! {
+        <div class="cover" aria-hidden="true">
+            {move || match cover.get() {
+                Cover::Image(src) => view! {
+                    <img src=src alt="" loading="lazy" on:error=move |_| cover.set(Cover::Initial) />
+                }.into_any(),
+                Cover::Portraits(people) => people
+                    .into_iter()
+                    .map(|(person, line)| view! { <Face person line side=360 /> })
+                    .collect_view()
+                    .into_any(),
+                Cover::Initial => view! { <span class="initial">{initial.clone()}</span> }.into_any(),
+            }}
+        </div>
+    }
+}
+
+fn entries(project: &Project, lines: &Lines) -> Vec<Entry> {
+    let entry = |(id, s): (Id, &pramen_core::model::Story)| {
+        let text = parse(&s.text);
+        let people = s.people.iter().take(FACES);
+        let people: Vec<_> = people
+            .map(|p| model::relative(project, lines, *p))
+            .collect();
+        let known = people.iter().filter(|p| portrait(project, p.id).is_some());
+        let known: Vec<_> = known.map(|p| (p.id, p.line)).take(PORTRAITS).collect();
+        let cover = match picture(project, &text) {
+            Some(image) => Cover::Image(image),
+            None if known.is_empty() => Cover::Initial,
+            None => Cover::Portraits(known),
+        };
+        Entry {
             id,
             title: s.title.clone(),
             language: s.language.clone(),
-            excerpt: excerpt(&plain(&parse(&s.text))),
+            excerpt: excerpt(&plain(&text)),
             outdated: !project.outdated(id).is_empty(),
-        })
-        .collect()
+            cover,
+            people,
+        }
+    };
+    project.stories().map(entry).collect()
+}
+
+/// What the author placed first or, failing that, the cited record whose image tells most.
+fn picture(project: &Project, text: &[Piece]) -> Option<String> {
+    let mut placed = Vec::new();
+    for piece in text {
+        pictures(piece, &mut placed);
+    }
+    let image = |id: Id| match id.kind {
+        Kind::File => model::file_card(project, id)?
+            .is_picture
+            .then(|| file_url(id)),
+        _ => Some(model::sights(project, id).into_iter().next()?.entry),
+    };
+    let told = || {
+        let ranked = cited(text)
+            .into_iter()
+            .filter_map(|id| Some((rank(project, id)?, id)));
+        image(ranked.min_by_key(|(rank, _)| *rank)?.1)
+    };
+    let found = placed.into_iter().find_map(image).or_else(told)?;
+    Some(sized(&found, 1000))
 }
 
 /// The beginning, cut between words.
@@ -420,4 +508,39 @@ fn citation(ids: &[Id], within: &Within) -> AnyView {
         .map(|(n, link)| view! { <a href=href(link.to) title=link.label.clone()>{*n}</a> })
         .collect_view();
     view! { <sup class="cite">{links}</sup> }.into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use pramen_core::change::apply;
+    use serde_json::json;
+
+    use super::*;
+    use crate::fixture::project;
+
+    #[test]
+    fn the_first_letter_stands_for_a_story_until_there_is_a_picture() {
+        let mut project = project();
+        let mut add = |ops: serde_json::Value| {
+            let ops: Vec<Op> = serde_json::from_value(ops).unwrap();
+            let mut used = BTreeMap::from([(Kind::Record, 1), (Kind::Source, 1)]);
+            let next = |kind| {
+                let n = used.entry(kind).or_insert(0);
+                *n += 1;
+                *n
+            };
+            apply(&mut project, &ops, next).unwrap();
+            let lines = Lines::default();
+            entries(&project, &lines).remove(0).cover
+        };
+        let story = json!({"op": "create", "kind": "story", "data": {"title": "Jan", "text": "Born [R1]."}});
+        assert_eq!(add(json!([story])), Cover::Initial);
+        let cut = json!([{"op": "update", "id": "R1", "set": {"parts": [{"scan": 3, "region": "0,0,0.5,0.5"}]}}]);
+        let Cover::Image(image) = add(cut) else {
+            panic!()
+        };
+        assert!(image.starts_with("media/records/R1/0"), "{image}");
+    }
 }

@@ -8,8 +8,9 @@ use pramen_core::{HistoricalDate, Id, Project, model::RecordKind, name::fold};
 use crate::{
     app::State,
     form::Options,
-    model::{self, FileCard, Sight},
-    record::Files,
+    icon::{Icon, icon},
+    model::{self, FileCard, Sight, file_url, sized},
+    record::Picture,
     route::href,
     text,
     viewer::Close,
@@ -56,6 +57,7 @@ struct Item {
     date: Option<HistoricalDate>,
     sights: Vec<Sight>,
     file: Option<FileCard>,
+    kind: RecordKind,
 }
 
 fn items(project: &Project) -> Vec<Item> {
@@ -77,6 +79,7 @@ fn items(project: &Project) -> Vec<Item> {
             date: file.date,
             sights: Vec::new(),
             file: Some(file),
+            kind: RecordKind::Other,
         })
     });
     let records = project.records().map(|(id, r)| Item {
@@ -86,6 +89,7 @@ fn items(project: &Project) -> Vec<Item> {
         date: r.date,
         sights: model::sights(project, id),
         file: None,
+        kind: r.kind,
     });
     let mut items: Vec<Item> = files
         .chain(records.filter(|r| !r.sights.is_empty()))
@@ -120,24 +124,27 @@ pub fn Gallery() -> impl IntoView {
             .chain(parts)
             .collect::<Vec<_>>()
     };
-    let section = move |part: Part| {
-        let here = found.with(|f| {
-            let here = f.iter().filter(|i| i.part == part);
+    let shown = move || {
+        let only = only.get();
+        let here = found.with(|found| {
+            let here = found.iter().filter(|i| only.is_none_or(|p| p == i.part));
             here.cloned().collect::<Vec<_>>()
         });
-        let wanted = only.get().is_none_or(|only| only == part);
-        (wanted && !here.is_empty()).then(|| {
-            let (files, records): (Vec<_>, Vec<_>) =
-                here.into_iter().partition(|i| i.file.is_some());
-            let files: Vec<_> = files.into_iter().filter_map(|i| i.file).collect();
-            view! {
-                <section>
-                    <h2>{text::gallery_part(part)}</h2>
-                    {(!files.is_empty()).then(|| view! { <Files files /> })}
-                    {(!records.is_empty()).then(|| entries(records))}
-                </section>
-            }
-        })
+        if here.is_empty() {
+            return view! { <p class="lead">{word::no_match()}</p> }.into_any();
+        }
+        let (photos, rest): (Vec<_>, Vec<_>) =
+            here.into_iter().partition(|i| i.part == Part::Photos);
+        let (documents, records): (Vec<_>, Vec<_>) =
+            rest.into_iter().partition(|i| i.part == Part::Documents);
+        // All kinds of records follow each other in time, so that no kind with two entries leaves a gap.
+        let records_are = only.map_or(word::records(), text::gallery_part);
+        view! {
+            {section(text::gallery_part(Part::Photos), photos)}
+            {section(records_are, records)}
+            {section(text::gallery_part(Part::Documents), documents)}
+        }
+        .into_any()
     };
     view! {
         <div class="page gallery">
@@ -150,12 +157,53 @@ pub fn Gallery() -> impl IntoView {
                         <Options legend=word::show() options=options() value=only />
                         <input type="search" placeholder=word::narrow() aria-label=word::narrow() bind:value=words />
                     </div>
-                    {move || found.with(Vec::is_empty).then(|| view! { <p class="lead">{word::no_match()}</p> })}
-                    {move || Part::ALL.into_iter().map(section).collect_view()}
+                    {shown}
                 })
             }}
         </div>
     }
+}
+
+fn section(heading: &'static str, items: Vec<Item>) -> impl IntoView {
+    (!items.is_empty()).then(|| {
+        let (files, records): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| i.file.is_some());
+        let files = files.into_iter().filter_map(|i| i.file);
+        let (pictures, documents): (Vec<_>, Vec<_>) = files.partition(|f| f.is_picture);
+        view! {
+            <section>
+                <h2>{heading}</h2>
+                {(!pictures.is_empty()).then(|| view! {
+                    <ul class="photos">{pictures.into_iter().map(photo).collect_view()}</ul>
+                })}
+                {(!records.is_empty()).then(|| entries(records))}
+                {(!documents.is_empty()).then(|| view! {
+                    <ul class="papers">{documents.into_iter().map(paper).collect_view()}</ul>
+                })}
+            </section>
+        }
+    })
+}
+
+fn photo(f: FileCard) -> impl IntoView {
+    let date = f
+        .date
+        .map(|d| view! { <span class="soft">{text::date(d)}</span> });
+    view! {
+        <li>
+            <a href=href(f.id)>
+                <Picture src=sized(&file_url(f.id), 900) alt=f.title.clone() />
+                <span class="title">{f.title}</span>
+                {date}
+            </a>
+        </li>
+    }
+}
+
+fn paper(f: FileCard) -> impl IntoView {
+    let date = f
+        .date
+        .map(|d| view! { <span class="soft">{text::date(d)}</span> });
+    view! { <li><a href=href(f.id)>{icon(Icon::Text)}<span class="title">{f.title}</span>{date}</a></li> }
 }
 
 /// The beginning of each entry. In the viewer one goes on from one to the next.
@@ -169,8 +217,10 @@ fn entries(items: Vec<Item>) -> impl IntoView {
         view! {
             <li>
                 <Close all=Arc::clone(&all) at=first side=1000 />
-                <a href=href(item.id)>{item.title}</a>
-                {item.date.map(|d| view! { <span class="soft">{text::date(d)}</span> })}
+                <a class="title" href=href(item.id)>{item.title}</a>
+                <span class="soft">
+                    {text::record(item.kind)}{item.date.map(|d| format!(" · {}", text::date(d)))}
+                </span>
             </li>
         }
     };

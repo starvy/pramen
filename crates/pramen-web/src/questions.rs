@@ -13,6 +13,7 @@ use crate::{
     edit,
     editor::{AddButton, EditButton, What, or_form},
     form::{Form, Frame, Records, Several, Text},
+    icon::{Icon, icon},
     model::{self, LetterView, QuestionView, RecordView},
     record::{Files, Lookups, PersonLink, RecordList, prose},
     route::{Route, href},
@@ -47,7 +48,7 @@ pub fn Questions() -> impl IntoView {
         }
     });
     view! {
-        <div class="page">
+        <div class="page questions">
             <h1>{word::questions()}</h1>
             {or_form(
                 state,
@@ -306,40 +307,53 @@ fn told(state: State, q: QuestionView) -> impl IntoView {
                     {q.persons.into_iter().map(|person| view! { <li><PersonLink person /></li> }).collect_view()}
                 </ul>
             })}
-            {(!q.answer.is_empty()).then(|| view! {
-                <div class="answer"><h3>{answer}</h3><p>{prose(q.answer)}</p></div>
-            })}
-            {(!q.text.is_empty()).then(|| view! { <p class="text">{prose(q.text)}</p> })}
-            {evidence.then(|| view! {
-                <div class="evidence">
-                    {side(word::speaks_for(), "for", q.supporting)}
-                    {side(word::speaks_against(), "against", q.opposing)}
+            <div class="asked">
+                <div>
+                    {(!q.answer.is_empty()).then(|| view! {
+                        <div class="answer"><h3>{answer}</h3><p>{prose(q.answer)}</p></div>
+                    })}
+                    {(!q.text.is_empty()).then(|| view! { <p class="text">{prose(q.text)}</p> })}
+                    {evidence.then(|| view! {
+                        <div class="evidence">
+                            {side(word::speaks_for(), "for", Icon::Check, q.supporting)}
+                            {side(word::speaks_against(), "against", Icon::Cross, q.opposing)}
+                        </div>
+                    })}
+                    <Lookups lookups=q.lookups />
                 </div>
-            })}
-            {(!q.next.is_empty()).then(|| view! {
-                <section class="next">
-                    <h3>{word::next()}</h3>
-                    <ol>{q.next.into_iter().map(|n| view! { <li>{prose(n)}</li> }).collect_view()}</ol>
-                </section>
-            })}
-            {(!q.letters.is_empty()).then(|| view! {
-                <section class="next">
-                    <h3>{word::letters()}</h3>
-                    <ul>
-                        {q.letters.into_iter().map(|l| view! { <li><a href=href(l.to)>{l.label}</a></li> }).collect_view()}
-                    </ul>
-                </section>
-            })}
-            <Lookups lookups=q.lookups />
+                {(!(q.next.is_empty() && q.letters.is_empty())).then(|| view! {
+                    <div class="to-do">
+                        {(!q.next.is_empty()).then(|| view! {
+                            <section class="next">
+                                <h3>{word::next()}</h3>
+                                <ol>{q.next.into_iter().map(|n| view! { <li>{prose(n)}</li> }).collect_view()}</ol>
+                            </section>
+                        })}
+                        {(!q.letters.is_empty()).then(|| view! {
+                            <section>
+                                <h3>{word::letters()}</h3>
+                                <ul>
+                                    {q.letters.into_iter().map(|l| view! { <li><a href=href(l.to)>{l.label}</a></li> }).collect_view()}
+                                </ul>
+                            </section>
+                        })}
+                    </div>
+                })}
+            </div>
             {steps(state, q.id, q.status)}
     }
 }
 
-fn side(heading: &'static str, class: &'static str, records: Vec<RecordView>) -> impl IntoView {
+fn side(
+    heading: &'static str,
+    class: &'static str,
+    mark: Icon,
+    records: Vec<RecordView>,
+) -> impl IntoView {
     let none = records.is_empty();
     view! {
         <section class=class>
-            <h3>{heading}</h3>
+            <h3>{icon(mark)}{heading}</h3>
             {none.then(|| view! { <p class="soft">{word::nothing_yet()}</p> })}
             <RecordList records />
         </section>
