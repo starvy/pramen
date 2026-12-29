@@ -357,3 +357,15 @@ fn a_member_sees_no_more_than_allowed() {
     assert!(text.contains("P1") && !text.contains("Václav"), "{text}");
     assert!(matches!(engine.undo(1), Err(EngineError::ReadOnly)));
 }
+
+#[test]
+fn only_a_person_publishes() {
+    let (_dir, mut engine) = example();
+    let everybody = json!({"name": "Eva", "visible_to": ["public"]});
+    let create = json!([{"op": "create", "kind": "person", "data": everybody}]);
+    let error = engine.apply(&ops(create), "x", false).unwrap_err();
+    assert!(error.to_string().contains("only a person"), "{error}");
+    let update = json!([{"op": "update", "id": "P1", "set": {"visible_to": ["public"]}}]);
+    let applied = engine.apply(&ops(update), "x", false).unwrap();
+    assert_eq!((applied.number, applied.suggested), (None, Some((1, 1))));
+}

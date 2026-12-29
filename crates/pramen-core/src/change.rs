@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Entity, Id, Kind, Project, cite, model::ClaimKind, project::Stored};
+use crate::{Entity, Id, Kind, PUBLIC, Project, cite, model::ClaimKind, project::Stored};
 
 /// Who made a change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -528,8 +528,21 @@ fn redirect(value: &mut Value, from: Id, into: Id) {
     }
 }
 
+/// Whether an operation lets everybody see something.
+pub fn publishes(op: &Op) -> bool {
+    let public = |fields: &Map<String, Value>| {
+        let groups = fields.get("visible_to").and_then(Value::as_array);
+        groups.is_some_and(|groups| groups.iter().any(|group| group == PUBLIC))
+    };
+    match op {
+        Op::Create { data, .. } => public(data),
+        Op::Update { set, add, .. } => public(set) || public(add),
+        Op::Delete { .. } | Op::Merge { .. } => false,
+    }
+}
+
 /// Splits a batch by an agent into what it may do and what it can only suggest, because a person wrote or
-/// corrected it. Adding to a list takes nothing away and is always allowed.
+/// corrected it or has to decide it. Adding to a list takes nothing away and is otherwise allowed.
 pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
     ops.into_iter().partition(|op| {
         let fixed = |id: &str| {
@@ -538,6 +551,7 @@ pub fn split(project: &Project, ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
         };
         match op {
             Op::Create { .. } => true,
+            Op::Update { .. } if publishes(op) => false,
             Op::Update { id, set, .. } => fixed(id).is_none_or(|stored| {
                 let body = stored.entity.to_json();
                 set.iter().all(|(k, v)| {

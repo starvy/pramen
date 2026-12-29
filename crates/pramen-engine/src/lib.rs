@@ -15,7 +15,7 @@ use std::{
 };
 
 use pramen_core::{
-    Actor, ActorKind, ChangeError, ChangeSet, Finding, Id, Kind, Op, Project, Viewer,
+    Actor, ActorKind, ChangeError, ChangeSet, Finding, Id, Kind, Op, PUBLIC, Project, Viewer,
     change::{self, Suggestion, SuggestionState},
     check,
     model::Source,
@@ -53,6 +53,10 @@ pub enum EngineError {
         "{0} was written by a person, so an agent cannot undo it; suggest a change with `apply` instead"
     )]
     UndoPerson(u32),
+    #[error(
+        "only a person can decide that everybody may see something; leave `{PUBLIC}` out of `visible_to` of the new {0}, then `update` it, which waits as a suggestion"
+    )]
+    Publishes(Kind),
     #[error("only people and files can be erased, not {0}")]
     NotErasable(Id),
     #[error("{story} cites {id}; edit the story first")]
@@ -149,14 +153,14 @@ impl Engine {
         let project = self.store.project()?;
         Ok(match &self.viewer {
             Viewer::Owner => Cow::Borrowed(project),
-            member @ Viewer::Member { .. } => Cow::Owned(project.seen_by(member)),
+            other => Cow::Owned(project.seen_by(other)),
         })
     }
 
     fn owner(&self) -> Result<()> {
         match self.viewer {
             Viewer::Owner => Ok(()),
-            Viewer::Member { .. } => Err(EngineError::ReadOnly),
+            Viewer::Member { .. } | Viewer::Public { .. } => Err(EngineError::ReadOnly),
         }
     }
 
@@ -205,6 +209,13 @@ impl Engine {
             return Err(EngineError::NoOps);
         }
         let actor = self.actor.clone();
+        let published = ops.iter().find_map(|op| match op {
+            Op::Create { kind, .. } if change::publishes(op) => Some(*kind),
+            _ => None,
+        });
+        if let Some(kind) = published.filter(|_| actor.kind != ActorKind::Human) {
+            return Err(EngineError::Publishes(kind));
+        }
         self.store.write(|writer| {
             if let Some(seen) = seen {
                 unchanged(writer.project, ops, seen)?;
@@ -474,7 +485,7 @@ impl Engine {
         let recent = self.history(None, 8)?;
         let (unreviewed, waiting) = match self.viewer {
             Viewer::Owner => (self.store.unreviewed()?, self.suggestions()?.len()),
-            Viewer::Member { .. } => (0, 0),
+            Viewer::Member { .. } | Viewer::Public { .. } => (0, 0),
         };
         Ok(render::brief(
             &*self.project()?,
@@ -702,7 +713,7 @@ impl Applied {
             };
             let _ = writeln!(
                 out,
-                "waiting for approval{name}, because it would change what a person wrote: {count} of the operations"
+                "waiting for approval{name}, because a person wrote it or has to decide it: {count} of the operations"
             );
         }
         if !self.new_findings.is_empty() {

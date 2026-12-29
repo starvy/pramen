@@ -7,7 +7,7 @@
 //! [`Request`] is a letter somebody has to answer. [`File`]s are pictures and documents, and a [`Story`] is
 //! text that cites all of this.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -757,13 +757,16 @@ impl Entity {
     }
 
     /// Drops the evidence that is in `hidden`.
-    pub(crate) fn forget(&mut self, hidden: &BTreeSet<Id>) {
-        let keep = |ids: &mut Vec<Id>| ids.retain(|id| !hidden.contains(id));
+    pub(crate) fn forget(&mut self, hidden: &BTreeMap<Id, Id>) {
+        let gone = |id: &Id| hidden.contains_key(id);
+        let keep = |ids: &mut Vec<Id>| ids.retain(|id| !gone(id));
+        let drop = |id: &mut Option<Id>| *id = id.filter(|id| !gone(id));
         match self {
-            Self::Record(r) => r
-                .parts
-                .retain(|p| p.file.is_none_or(|file| !hidden.contains(&file))),
-            Self::Claim(c) => keep(&mut c.records),
+            Self::Record(r) => r.parts.retain(|p| p.file.is_none_or(|file| !gone(&file))),
+            Self::Claim(c) => {
+                keep(&mut c.records);
+                drop(&mut c.place);
+            }
             Self::Lookup(l) => keep(&mut l.records),
             Self::Question(q) => {
                 keep(&mut q.supporting);
@@ -773,9 +776,38 @@ impl Entity {
                 keep(&mut r.records);
                 keep(&mut r.files);
             }
-            // Their evidence is places and sources, which are never hidden.
-            Self::Person(_) | Self::Source(_) | Self::Place(_) | Self::File(_) | Self::Story(_) => {
+            Self::Source(s) => keep(&mut s.places),
+            Self::Place(p) => drop(&mut p.within),
+            Self::File(f) => {
+                drop(&mut f.place);
+                drop(&mut f.source);
             }
+            Self::Person(_) | Self::Story(_) => {}
+        }
+    }
+
+    /// Remarks beside what the entity says, which can be left out without changing it.
+    pub(crate) fn note(&self) -> Option<&str> {
+        match self {
+            Self::Person(e) => Some(&e.note),
+            Self::Source(e) => Some(&e.note),
+            Self::Claim(e) => Some(&e.note),
+            Self::Lookup(e) => Some(&e.note),
+            Self::Place(e) => Some(&e.note),
+            Self::File(e) => Some(&e.note),
+            Self::Record(_) | Self::Question(_) | Self::Story(_) | Self::Request(_) => None,
+        }
+    }
+
+    pub(crate) fn clear_note(&mut self) {
+        match self {
+            Self::Person(e) => e.note.clear(),
+            Self::Source(e) => e.note.clear(),
+            Self::Claim(e) => e.note.clear(),
+            Self::Lookup(e) => e.note.clear(),
+            Self::Place(e) => e.note.clear(),
+            Self::File(e) => e.note.clear(),
+            Self::Record(_) | Self::Question(_) | Self::Story(_) | Self::Request(_) => {}
         }
     }
 

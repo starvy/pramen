@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use pramen_core::{
-    Change, ChangeError, Id, Kind, Op, Project, Severity, Viewer,
+    Change, ChangeError, HistoricalDate, Id, Kind, Op, Project, Severity, Viewer,
     change::{apply, split},
     check::check,
     model::{Certainty, ClaimKind},
@@ -349,4 +349,179 @@ fn stories_cite_what_the_same_batch_creates() {
         story.text,
         format!("[{anna}, R1] and [her]({anna}), not [$nobody] or [sic]")
     );
+}
+
+/// Karel is alive, as are his mother Jana and his son Tomáš; his father Petr died in 2001 and Petr's parents
+/// are only known through an old marriage. Every piece of text that names the living says `tajné`.
+fn modern_family() -> Fixture {
+    let mut f = Fixture::default();
+    let person = |handle: &str, name: &str, sex: &str| json!({"op": "create", "kind": "person", "ref": handle, "data": {"name": name, "sex": sex}});
+    let parent = |child: &str, parent: &str| json!({"op": "create", "kind": "claim", "data": {"person": child, "kind": "parent", "other": parent, "certainty": "probable", "note": "tajné: Karel Novák said so"}});
+    f.apply(json!([
+        person("$karel", "Karel Novák", "male"),
+        person("$jana", "Jana Malá", "female"),
+        person("$petr", "Petr Novák", "male"),
+        person("$tomas", "Tomáš Novák", "male"),
+        person("$josef", "Josef Novák", "male"),
+        person("$eva", "Eva Černá", "female"),
+        parent("$karel", "$petr"),
+        parent("$karel", "$jana"),
+        parent("$tomas", "$karel"),
+        parent("$petr", "$josef"),
+        parent("$petr", "$eva"),
+        {"op": "create", "kind": "place", "ref": "$lhota", "data": {"name": "Lhota", "note": "tajné: Jana Malá has a cottage"}},
+        {"op": "create", "kind": "place", "ref": "$home", "data": {"name": "Tajnéves"}},
+        {"op": "create", "kind": "source", "ref": "$book", "data": {"title": "Marriages, Lhota"}},
+        {"op": "create", "kind": "source", "ref": "$papers", "data": {"title": "tajné papers"}},
+        {"op": "create", "kind": "record", "ref": "$wedding", "data": {"source": "$book", "kind": "marriage", "title": "Wedding of Josef Novák", "date": "1890"}},
+        {"op": "create", "kind": "record", "ref": "$census", "data": {"source": "$papers", "kind": "census", "title": "tajné", "people": [{"name": "Petr", "person": "$petr"}, {"name": "Karel", "person": "$karel"}]}},
+        {"op": "create", "kind": "record", "ref": "$notice", "data": {"source": "$papers", "kind": "newspaper", "title": "tajné", "transcription": "Zarmoucení synové s Karlem Novákem v čele"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$josef", "kind": "marriage", "other": "$eva", "date": "1890", "certainty": "certain", "records": ["$wedding"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "$petr", "kind": "birth", "date": "1931", "place": "$lhota", "certainty": "certain", "records": ["$census"], "note": "See [$census] and P1."}},
+        {"op": "create", "kind": "claim", "data": {"person": "$petr", "kind": "death", "date": "2001", "certainty": "certain", "records": ["$notice", "$census"], "note": "In hospital [$notice]."}},
+        {"op": "create", "kind": "claim", "data": {"person": "$petr", "kind": "marriage", "other": "$jana", "date": "1955", "certainty": "certain", "records": ["$census"], "value": "tajné"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "birth", "date": "1960", "certainty": "certain", "records": ["$census"], "value": "tajné"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$karel", "kind": "residence", "place": "$home", "certainty": "certain", "records": ["$census"]}},
+        {"op": "create", "kind": "claim", "data": {"person": "$jana", "kind": "name", "value": "Jana Svobodová", "certainty": "certain", "records": ["$census"]}},
+        {"op": "create", "kind": "file", "data": {"title": "tajné photo", "hash": "a".repeat(64), "extension": "jpg", "visible_to": ["public"], "people": [{"person": "$petr"}, {"person": "$karel"}]}},
+        {"op": "create", "kind": "file", "data": {"title": "tajné, not allowed", "hash": "b".repeat(64), "extension": "jpg", "people": [{"person": "$petr"}]}},
+        {"op": "create", "kind": "story", "data": {"title": "tajné", "text": "Later Mrs Svobodová, Jana, moved away."}},
+        {"op": "create", "kind": "story", "data": {"title": "Josef", "text": "Married in 1890 [$wedding]."}},
+        {"op": "create", "kind": "question", "data": {"title": "tajné", "persons": ["$tomas"]}},
+        {"op": "create", "kind": "lookup", "data": {"sought": "tajné", "outcome": "found", "source": "$book"}},
+        {"op": "create", "kind": "request", "data": {"title": "tajné", "to": "Archive"}}
+    ]))
+    .unwrap();
+    f.project.title = "Ancestors of Karel Novák".into();
+    f.project.root = Some(id("P1"));
+    f
+}
+
+const PUBLIC_2026: Viewer = Viewer::Public { year: 2026 };
+
+#[test]
+fn the_public_learns_nothing_about_the_living() {
+    let mut f = modern_family();
+    let public = f.project.seen_by(&PUBLIC_2026);
+    let text = serde_json::to_string(&public.export()).unwrap();
+    for hidden in [
+        "ajné",
+        "Karel",
+        "Jana",
+        "Malá",
+        "Svobodová",
+        "Tomáš",
+        "1960",
+        "1955",
+        "P4",
+        "R2",
+        "R3",
+        "S2",
+    ] {
+        assert!(!text.contains(hidden), "{hidden} in {text}");
+    }
+    // The tree holds together: from the root through two nameless parents' places to the great-grandparents.
+    assert_eq!(public.root, Some(id("P1")));
+    assert_eq!(public.parents(id("P1")).len(), 2);
+    assert_eq!(public.parents(id("P3")).len(), 2);
+    let nobody = public.person(id("P2")).unwrap();
+    assert!(nobody.name.is_empty() && nobody.sex == pramen_core::model::Sex::Unknown);
+    assert!(
+        public
+            .claims_about(id("P1"))
+            .iter()
+            .all(|(_, c)| c.kind == ClaimKind::Parent)
+    );
+    // Nobody visible descends from the son, so not even his existence shows.
+    assert!(public.person(id("P4")).is_none());
+    // What concerns only the dead stays.
+    assert_eq!(public.died(id("P3")).map(HistoricalDate::year), Some(2001));
+    assert!(public.story(id("T2")).is_some() && public.record(id("R1")).is_some());
+
+    // Allowing one person allows nobody else.
+    f.apply(json!([{"op": "update", "id": "P1", "set": {"visible_to": ["public"]}}]))
+        .unwrap();
+    let public = f.project.seen_by(&PUBLIC_2026);
+    assert_eq!(public.born(id("P1")).map(HistoricalDate::year), Some(1960));
+    assert!(public.file(id("F1")).is_some() && public.file(id("F2")).is_none());
+    assert!(
+        !serde_json::to_string(&public.export())
+            .unwrap()
+            .contains("Jana")
+    );
+
+    // What is limited to a group is not even a gap in the tree.
+    f.apply(json!([
+        {"op": "update", "id": "P2", "set": {"visible_to": ["family"]}},
+        {"op": "update", "id": "C4", "set": {"visible_to": ["family"]}}
+    ]))
+    .unwrap();
+    let public = f.project.seen_by(&PUBLIC_2026);
+    assert!(public.person(id("P2")).is_none());
+    assert_eq!(public.parents(id("P3")).len(), 1);
+}
+
+#[test]
+fn a_namesake_among_the_dead_can_be_shown() {
+    let mut f = modern_family();
+    f.apply(json!([
+        {"op": "create", "kind": "person", "ref": "$old", "data": {"name": "Karel Novák", "living": false, "note": "Karel Novák, called the elder"}},
+        {"op": "create", "kind": "record", "data": {"source": "S1", "kind": "death", "title": "Death of Karel Novák", "date": "1998", "people": [{"name": "Karel Novák", "person": "$old"}]}},
+        {"op": "create", "kind": "record", "data": {"source": "S1", "kind": "marriage", "title": "Two of them", "date": "1985", "people": [{"name": "Karel Novák", "person": "$old"}, {"name": "Karel Novák", "role": "groom"}]}},
+        {"op": "create", "kind": "record", "data": {"source": "S1", "kind": "marriage", "title": "Witness Karel Novák", "date": "1888"}},
+        {"op": "create", "kind": "record", "data": {"source": "S1", "kind": "marriage", "title": "Witness Karel Novák", "date": "1980"}}
+    ]))
+    .unwrap();
+    let public = f.project.seen_by(&PUBLIC_2026);
+    let shown = |record: &str| public.record(id(record)).is_some();
+    assert_eq!(
+        ["R4", "R5", "R6", "R7"].map(shown),
+        [true, false, true, false]
+    );
+    assert!(!public.person(id("P7")).unwrap().note.is_empty());
+}
+
+#[test]
+fn only_those_clearly_dead_count_as_dead() {
+    let mut f = modern_family();
+    let living = |f: &Fixture| {
+        f.project
+            .living(2026)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+    // Josef and Eva have no dates but those of their wedding.
+    assert_eq!(living(&f), ["P1", "P2", "P4"]);
+    f.apply(json!([
+        {"op": "create", "kind": "person", "ref": "$a", "data": {"name": "Born 1917"}},
+        {"op": "create", "kind": "person", "ref": "$b", "data": {"name": "Born 1916"}},
+        {"op": "create", "kind": "person", "ref": "$c", "data": {"name": "Perhaps dead"}},
+        {"op": "create", "kind": "person", "ref": "$d", "data": {"name": "Known to live", "living": true}},
+        {"op": "create", "kind": "person", "ref": "$e", "data": {"name": "Known to be dead", "living": false}},
+        {"op": "create", "kind": "person", "ref": "$f", "data": {"name": "Two births"}},
+        {"op": "create", "kind": "person", "ref": "$g", "data": {"name": "Mother of Josef"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$a", "kind": "birth", "date": "1917", "certainty": "probable", "note": "x"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$b", "kind": "birth", "date": "1916", "certainty": "probable", "note": "x"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$c", "kind": "death", "certainty": "possible", "note": "x"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$d", "kind": "birth", "date": "1800", "certainty": "probable", "note": "x"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$f", "kind": "birth", "date": "1900", "certainty": "probable", "note": "x"}},
+        {"op": "create", "kind": "claim", "data": {"person": "$f", "kind": "birth", "date": "1980", "certainty": "possible", "note": "x"}},
+        {"op": "create", "kind": "claim", "data": {"person": "P5", "kind": "parent", "other": "$g", "certainty": "possible", "note": "x"}}
+    ]))
+    .unwrap();
+    assert_eq!(living(&f), ["P1", "P2", "P4", "P7", "P9", "P10", "P12"]);
+}
+
+#[test]
+fn an_agent_can_only_suggest_to_publish() {
+    let f = modern_family();
+    let ops: Vec<Op> = serde_json::from_value(json!([
+        {"op": "update", "id": "P1", "set": {"visible_to": ["public"]}},
+        {"op": "update", "id": "P1", "add": {"visible_to": ["public"]}},
+        {"op": "update", "id": "P1", "set": {"visible_to": ["family"]}}
+    ]))
+    .unwrap();
+    let (direct, suggested) = split(&f.project, ops);
+    assert_eq!((direct.len(), suggested.len()), (1, 2));
 }

@@ -36,7 +36,7 @@ place: name* kind(village, parish, county) within(place) variants[] at[latitude,
 file (add it with `pramen add`, then edit): title hash extension date place people[{person*,region}] source rights note visible_to[]
 story: title* text(Markdown with citations) language people[] checked(change number) visible_to[]
 request (letter to an archive): title* to* status(draft|waiting|answered|closed) sent answered text answer question records[] files[] visible_to[]
-date: 1812-10-19, 1706-09, 1887, "about 1768", "before 1650", "after 1700", "1567/1840". page in anchors: "393", "214r", "214v". marks are for volumes without page numbers: the letter "W" of an index, "1772-06". region: "x,y,w,h" in fractions of the image. visible_to: names of groups; leave it out unless asked, [] is the owner only.
+date: 1812-10-19, 1706-09, 1887, "about 1768", "before 1650", "after 1700", "1567/1840". page in anchors: "393", "214r", "214v". marks are for volumes without page numbers: the letter "W" of an index, "1772-06". region: "x,y,w,h" in fractions of the image. visible_to: names of groups; leave it out unless asked, [] is the owner only, ["public"] is everybody and needs a person's approval.
 
 Example:
 [{"op":"create","kind":"source","ref":"$book","data":{"title":"Baptisms, Lhota 1770-1784","call_number":"12-3","anchors":[{"page":"94","scan":49}]}},
