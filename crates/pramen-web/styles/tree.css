@@ -5,38 +5,41 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 .chart:focus-visible { outline-offset: -4px; }
 .sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .lines { position: absolute; left: 0; top: 0; overflow: visible; }
-.lines path { stroke: color-mix(in oklab, var(--c) 78%, var(--paper)); stroke-linecap: butt; }
-.lines .dashed { stroke-dasharray: 6 5; }
-.lines .doubtful { opacity: 0.55; }
+.lines path { stroke: var(--c); stroke-linecap: butt; }
+.lines .dashed { stroke-dasharray: 9 6; }
+.lines .doubtful { stroke: color-mix(in oklab, var(--c) 45%, var(--paper)); }
 .lines .hit { stroke: transparent; stroke-width: 22; pointer-events: stroke; }
 .tip { position: absolute; z-index: 3; translate: -50% calc(-100% - 1rem); width: max-content; max-width: 19rem; padding: 0.5rem 0.8rem 0.55rem; background: var(--ink); color: var(--card); border-radius: var(--r); box-shadow: var(--floats); font-size: var(--small); line-height: 1.4; pointer-events: none; }
 .tip.below { translate: -50% 1.5rem; }
 .tip b { display: block; font-weight: 600; }
 
+/* a person is a stop on their line: the face on it, the name above, the years below */
 .card { position: absolute; height: 60px; }
-.card > a { position: relative; display: flex; align-items: center; gap: 0.7rem; height: 100%; padding: 0 0.9rem 0 0.6rem; background: var(--card); border-radius: 12px; box-shadow: var(--lies); transition: box-shadow var(--quick); }
-.card > a:hover { box-shadow: var(--lifted); text-decoration: none; }
-.card > a[aria-current] { box-shadow: 0 0 0 2px var(--accent), 0 6px 16px -4px rgb(20 50 80 / 0.28); }
-.card :focus-visible { border-radius: 12px; }
-/* raised by a hair: the letters sit low in their line */
-.words { display: block; min-width: 0; translate: 0 -1.5px; }
-.words .name, .words .dates { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .name { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.003em; }
-.card .dates { font-size: var(--tiny); line-height: 1.35; color: var(--soft); }
+.card > a { position: relative; display: flex; align-items: center; gap: 0.6rem; height: 100%; }
+.card > a:hover { text-decoration: none; }
+.card > a::before { content: ''; position: absolute; inset: -7px -6px -7px -8px; z-index: -1; border-radius: var(--r-large); transition: background var(--quick), box-shadow var(--quick); }
+.card > a:hover::before { background: rgb(255 255 255 / 0.65); }
+.card > a[aria-current]::before { background: var(--card); box-shadow: var(--lifted); }
+.card :focus-visible { border-radius: var(--r-large); }
+.card .words, .row .words { display: block; min-width: 0; margin: 0; }
+.card .name, .card .dates, .row .name, .row .dates { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .words { flex: 1; align-self: stretch; margin: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 0 0.4rem 0 0; }
+.card .name { font: 600 1.125rem/1.25 var(--serif); letter-spacing: -0.01em; translate: 0 -1px; }
+.card .dates { font-size: 0.84375rem; line-height: 1.3; color: var(--soft); }
 
 /* a full ring: proven by records; a broken one says on hover what is missing */
-.ring { position: relative; flex: none; display: grid; padding: 3px; border-radius: 50%; }
-.ring::after { content: ''; position: absolute; inset: 0; border: 1.5px solid var(--c); border-radius: 50%; }
-.ring.dashed::after { border: 1.5px dashed color-mix(in oklab, var(--c) 60%, var(--card)); }
-.ring .face { width: 38px; height: 38px; font-size: 0.8125rem; box-shadow: none; }
+.ring { position: relative; flex: none; display: grid; padding: 4px; border-radius: 50%; background: var(--paper); }
+.ring::after { content: ''; position: absolute; inset: 0; border: 2.5px solid var(--c); border-radius: 50%; }
+.ring.dashed::after { border: 2px dashed color-mix(in oklab, var(--c) 65%, var(--paper)); }
+.ring .face { width: 40px; height: 40px; font-size: 0.8125rem; box-shadow: none; }
 
-/* relatives, on a tray that comes out from under the card */
-.tray { position: absolute; left: 0; right: 0; top: 30px; background: color-mix(in oklab, var(--card) 55%, var(--paper)); border-radius: 12px; box-shadow: var(--lies); }
+/* relatives, on a tray that hangs under the card */
+.tray { position: absolute; left: 0; right: 0; top: 64px; background: var(--card); border-radius: var(--r-large); box-shadow: var(--lies); }
 .row { position: absolute; display: flex; align-items: center; gap: 0.4rem; }
 .row > a { flex: 0 1 auto; display: flex; align-items: center; gap: 0.55rem; min-width: 0; padding: 3px 0.5rem 3px 4px; border-radius: 9px; transition: background var(--quick); }
-.row > a:hover { background: var(--card); text-decoration: none; }
+.row > a:hover { background: var(--faint); text-decoration: none; }
 .row > a[aria-current] { background: var(--card); box-shadow: 0 0 0 2px var(--accent); }
-.row .ring { padding: 2px; }
+.row .ring { padding: 2px; background: none; }
 .row .ring:not(.dashed)::after { border: 0; }
 .row .face { width: 28px; height: 28px; font-size: 0.6875rem; }
 .row .name { font-size: 0.875rem; font-weight: 600; line-height: 1.25; }
@@ -45,7 +48,7 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 
 .fold { position: relative; flex: none; min-width: 1.6rem; height: 1.375rem; padding: 0 0.4rem; background: var(--card); border: 0; border-radius: 0.7rem; box-shadow: var(--lies); color: var(--soft); font-size: 0.75rem; font-weight: 600; line-height: 1; transition: box-shadow var(--quick), color var(--quick); }
 .fold:hover { color: var(--ink); box-shadow: var(--lifted); }
-.card > .fold { position: absolute; left: 19px; bottom: -13px; box-shadow: var(--lifted); }
+.card > .fold { position: absolute; left: 11px; bottom: -12px; box-shadow: var(--lifted); }
 .row > .fold { margin-left: auto; }
 /* easier to hit than it looks */
 .fold::after { content: ''; position: absolute; inset: -0.4rem -0.6rem; }
@@ -53,18 +56,17 @@ main.is-tree { position: relative; flex: 1; min-height: 0; display: flex; flex-d
 
 /* where a parent is missing: a card in pencil */
 .lines .missing-link { stroke-width: 1.5; stroke-dasharray: 2 5; opacity: 0.8; }
-.gap { position: absolute; display: flex; align-items: center; gap: 0.6rem; min-width: 172px; padding: 0 1rem 0 0.5rem; background: none; border: 1.5px dashed var(--edge); border-radius: 12px; font-size: var(--small); font-weight: 500; color: var(--soft); white-space: nowrap; transition: background var(--quick), color var(--quick); }
+.gap { position: absolute; display: flex; align-items: center; gap: 0.6rem; min-width: 172px; padding: 0 1rem 0 0.5rem; background: none; border: 1.5px dashed var(--edge); border-radius: 22px; font-size: var(--small); font-weight: 500; color: var(--soft); white-space: nowrap; transition: background var(--quick), color var(--quick); }
 .gap .place { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--c) 12%, transparent); color: var(--c); }
 .gap svg { width: 0.9rem; height: 0.9rem; }
 .gap:hover { color: var(--ink); background: var(--card); border-style: solid; }
 
-/* from afar only names can be read, so they get the whole card */
-.far .ring, .far .dates, .far .fold, .far .gap .place { display: none; }
-.far .card > a { justify-content: center; padding: 0 0.5rem; text-align: center; }
-.far .card .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1.5rem; line-height: 1.08; white-space: normal; letter-spacing: -0.02em; }
+/* from afar only faces and names can be read */
+.far .dates, .far .fold, .far .gap .place { display: none; }
+.far .card .name { overflow: visible; font-size: 1.4375rem; line-height: 1.1; letter-spacing: -0.03em; translate: 0 -5px; }
+.far .card .words { overflow: visible; }
 .far .row .name { font-size: 1.25rem; }
 .far .gap { font-size: 1.25rem; }
-.far .lines path:not(.hit) { stroke-width: 4; }
 
 /* agents at work: a breath, not an alarm */
 .at-work { display: grid; gap: 0.25rem; font-size: var(--small); color: var(--soft); }

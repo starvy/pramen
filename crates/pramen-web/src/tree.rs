@@ -374,28 +374,22 @@ fn elsewhere(state: State) -> Option<impl IntoView> {
 /// Nearer generations are drawn with a slightly broader pen.
 const fn pen(generation: usize) -> f64 {
     match generation {
-        0 | 1 => 3.0,
-        2 => 2.5,
-        _ => 2.0,
+        0 => 8.0,
+        1 => 7.0,
+        2 => 6.0,
+        3 => 5.0,
+        4 => 4.0,
+        _ => 3.0,
     }
 }
 
-/// From the edge of one card to that of the next: level, and around two soft corners if it has to.
-fn elbow((x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> String {
-    // The corner stands between the columns, also when the child's card is narrower than its own.
-    let turn = x2 - 34.0;
-    let rise = y2 - y1;
-    if rise.abs() < 1.0 {
-        return format!("M{x1:.1} {y1:.1}H{x2:.1}");
-    }
-    let r = 12.0_f64.min(rise.abs() / 2.0);
-    let down = r.copysign(rise);
+/// A line that leaves one generation level and arrives level at the next.
+fn curve((x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> String {
+    let middle = f64::midpoint(x1, x2);
+    // A hair of overlap, so that no seam shows where it meets the lines through people.
+    let (start, end) = (x1 - 0.6, x2 + 0.6);
     format!(
-        "M{x1:.1} {y1:.1}H{:.1}Q{turn:.1} {y1:.1} {turn:.1} {:.1}V{:.1}Q{turn:.1} {y2:.1} {:.1} {y2:.1}H{x2:.1}",
-        turn - r,
-        y1 + down,
-        y2 - down,
-        turn + r
+        "M{start:.1} {y1:.1}H{x1:.1}C{middle:.1} {y1:.1} {middle:.1} {y2:.1} {x2:.1} {y2:.1}H{end:.1}"
     )
 }
 
@@ -457,8 +451,19 @@ fn explain(tip: Tip) -> impl IntoView {
     }
 }
 
+/// The line through a person: their face sits on its beginning, the name above it and the years below.
+fn stem(node: &Node, card: &Card, proven: bool) -> impl IntoView + use<> {
+    view! {
+        <path
+            class=class(card.line.class(), &[("doubtful", !proven)])
+            stroke-width=pen(node.generation)
+            d=format!("M{:.1} {:.1}h{:.1}", node.x, node.axis, node.width)
+        />
+    }
+}
+
 fn connector(link: &Link, branch: Branch) -> impl IntoView + use<> {
-    let d = elbow(link.from, link.to);
+    let d = curve(link.from, link.to);
     let why = Why::link(branch.certainty);
     let look = [("doubtful", !branch.proven), ("dashed", why.is_some())];
     view! {
@@ -498,9 +503,8 @@ fn person(node: &Node, card: &Card, selected: Memo<Option<Id>>) -> impl IntoView
             }
             style=format!("left:{:.1}px;top:{:.1}px;width:{:.1}px", node.x, node.y, node.width)
         >
-            // Under the card in the page too, so that the card's shadow falls on it.
             {(!card.rows.is_empty()).then(|| view! {
-                <div class="tray" style=format!("height:{:.1}px", node.height - CARD / 2.0)></div>
+                <div class="tray" style=format!("height:{:.1}px", node.height - CARD - 4.0)></div>
             })}
             <a href=href(id) aria-current=move || (selected.get() == Some(id)).then_some("true")>
                 <span class="ring" class:dashed=card.doubt.is_some() data-why=card.doubt.map(|d| Why::Card(d).name())>
@@ -564,15 +568,22 @@ fn sheet(chart: &Chart, selected: Memo<Option<Id>>) -> impl IntoView + use<> {
     // Both parents leave a card along the same line: the straight one to the father lies on top.
     let mut links: Vec<_> = layout.links.iter().zip(&chart.links).collect();
     links.sort_by_key(|(link, _)| link.parent.ends_with('f'));
+    let proven = |key: &str| {
+        let mut links = layout.links.iter().zip(&chart.links);
+        links
+            .find(|(link, _)| link.parent == key)
+            .is_none_or(|(_, branch)| branch.proven)
+    };
     let mut people: Vec<_> = layout.nodes.iter().zip(&chart.cards).collect();
     // Nearest first, so the keyboard walks from the centre into the past.
     people.sort_by(|(a, _), (b, _)| a.generation.cmp(&b.generation).then(a.y.total_cmp(&b.y)));
     view! {
         <svg class="lines" width=layout.width height=layout.height aria-hidden="true">
             {chart.gaps.iter().map(|gap| view! {
-                <path class=format!("missing-link {}", gap.line.class()) d=elbow(gap.from, gap.to) />
+                <path class=format!("missing-link {}", gap.line.class()) d=curve(gap.from, gap.to) />
             }).collect_view()}
             {links.into_iter().map(|(l, b)| connector(l, *b)).collect_view()}
+            {people.iter().map(|(n, c)| stem(n, c, proven(&n.key))).collect_view()}
         </svg>
         {people.into_iter().map(|(n, c)| person(n, c, selected)).collect_view()}
         {chart.gaps.iter().map(missing).collect_view()}

@@ -141,12 +141,12 @@ const NOBODY: Id = Id::new(Kind::Person, 0);
 
 const GAPS: Gaps = Gaps {
     between: 26.0,
-    depth: 68.0,
+    depth: 60.0,
 };
 pub const CARD: f64 = 60.0;
-/// Cards of one generation are equally wide, within these limits. Longer names are cut off.
+/// Lines through the people of one generation are equally long, within these limits. Longer names are cut off.
 const NARROWEST: f64 = 172.0;
-const WIDEST: f64 = 256.0;
+const WIDEST: f64 = 280.0;
 /// Relatives are listed on a tray that comes out from under the card, this far below its edge.
 const TRAY_TOP: f64 = 16.0;
 const TRAY_END: f64 = 8.0;
@@ -363,7 +363,7 @@ fn take_gaps(layout: &mut Layout, pedigree: &Pedigree) -> Vec<Gap> {
 
 /// Face, name and years with the space around them.
 fn card_width(card: &Card) -> f64 {
-    text_width(&card.name, 16.0).max(text_width(&card.years, 14.0)) + 78.0
+    text_width(&card.name, 18.0).max(text_width(&card.years, 14.0)) + 72.0
 }
 
 /// Room for a card of the given width and the tray under it. The tray widens the card, if it has to.
