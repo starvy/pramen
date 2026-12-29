@@ -47,6 +47,8 @@ pramen brief             # where the research stands
 pramen fetch S1 41 https://images.example.org/12-3/41.jpg   # politely, and none twice
 pramen view R1 -o entry.jpg                                # just the entry, not the page
 pramen add portrait.jpg --title "Karel in 1790"
+pramen import tree.ged --dry-run                           # what another program knows, and what would not fit
+pramen export --gedcom tree.gdz                            # for other programs, without the living
 ```
 
 Publish the result as a website that names nobody who may be alive:
@@ -67,6 +69,7 @@ pramen site update ../novak-web       # new data and pictures, your changes to t
 | `pramen-engine` | Use cases shared by all interfaces. |
 | `pramen-media` | Files and scans on disk, and views of them. |
 | `pramen-archive` | Polite downloads from online archives. |
+| `pramen-gedcom` | GEDCOM 5.5.1 and 7.0, in and out, with a list of [what does not fit](docs/gedcom.md). |
 | `pramen-mcp` | MCP server for agents. |
 | `pramen-server` | Local web server: JSON API, live events, media, UI. |
 | `pramen-site` | Static website: data for the public, pictures, and the [template](crates/pramen-site/templates/default/README.md). |

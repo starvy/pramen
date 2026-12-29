@@ -77,3 +77,71 @@ fn errors_go_to_stderr_with_advice() {
     let (ok, _, err) = pramen(dir.path(), &["apply", "-", "--reason", "x"], "[{}]");
     assert!(!ok && err.contains("pramen guide"), "{err}");
 }
+
+/// From another program, into a project, and out again with the picture.
+#[test]
+fn gedcom_in_and_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    let file = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    std::fs::write(file("mill.jpg"), "picture").unwrap();
+    std::fs::write(file("secret.txt"), "x").unwrap();
+    std::fs::create_dir(file("tree")).unwrap();
+    std::fs::write(file("tree/mill.jpg"), "picture").unwrap();
+    let text = "0 HEAD\n1 SOUR Trees\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Jan /Novák/\n1 DEAT\n2 DATE 1850\n\
+                1 OBJE\n2 FILE C:\\Trees\\mill.jpg\n1 OBJE\n2 FILE ../secret.txt\n\
+                0 @I2@ INDI\n1 NAME Karel /Novák/\n1 BIRT\n2 DATE 1990\n0 TRLR\n";
+    std::fs::write(file("tree/novak.ged"), text).unwrap();
+    let (tree, archive) = (file("tree/novak.ged"), file("out.gdz"));
+
+    let run = |args: &[&str]| pramen(&project, args, "");
+    assert!(run(&["init", "--title", "Novák"]).0);
+    let (_, out, _) = run(&["import", &tree, "--dry-run"]);
+    assert!(
+        out.contains("2 people") && out.contains("nothing stored"),
+        "{out}"
+    );
+    assert!(!project.join("media").exists());
+    let (ok, out, error) = run(&["import", &tree]);
+    assert!(
+        ok && out.contains("applied as #1") && out.contains("../secret.txt"),
+        "{out}{error}"
+    );
+    let (ok, _, error) = run(&["import", &tree]);
+    assert!(
+        !ok && error.contains("imported before, as source S1"),
+        "{error}"
+    );
+    let (_, out, _) = run(&["history"]);
+    assert!(out.contains("import"), "{out}");
+
+    let (ok, out, error) = run(&["export", "--gedcom", &archive]);
+    assert!(
+        ok && out.contains("1 people who may be living") && out.contains("1 file"),
+        "{out}{error}"
+    );
+    let (ok, _, error) = run(&["export", "--gedcom", &archive]);
+    assert!(!ok && error.contains("exists"), "{error}");
+    let copy = dir.path().join("copy");
+    pramen(&copy, &["init", "--title", "Copy"], "");
+    let (ok, out, error) = pramen(&copy, &["import", &archive], "");
+    assert!(ok && out.contains("1 file"), "{out}{error}");
+    let (_, out, _) = pramen(&copy, &["export"], "");
+    assert!(out.contains("Jan Novák") && !out.contains("Karel"), "{out}");
+
+    let everything = file("all.ged");
+    let (_, out, _) = run(&[
+        "export",
+        "--gedcom",
+        &everything,
+        "--version",
+        "5.5.1",
+        "--everything",
+    ]);
+    assert!(out.contains("WARNING"), "{out}");
+    let text = std::fs::read_to_string(&everything).unwrap();
+    assert!(
+        text.contains("Karel") && text.contains("2 VERS 5.5.1"),
+        "{text}"
+    );
+}

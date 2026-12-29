@@ -1,6 +1,7 @@
 //! The `pramen` command: everything the engine can do, for terminals, scripts and agents without MCP.
 
 mod fetch;
+mod gedcom;
 mod site;
 mod view;
 
@@ -125,8 +126,10 @@ enum Command {
     },
     /// Set the person the research starts from.
     Root { person: Id },
-    /// Print the whole project as JSON.
-    Export,
+    /// Add the content of a GEDCOM file (.ged) or GEDZIP archive (.gdz) to the project.
+    Import(gedcom::ImportArgs),
+    /// Print the whole project as JSON, or write it as GEDCOM.
+    Export(gedcom::ExportArgs),
     /// Make a website of the project that can be hosted anywhere.
     #[command(subcommand)]
     Site(site::SiteCommand),
@@ -264,7 +267,14 @@ fn run(cli: Cli) -> Result<()> {
             engine.set_root(person)?;
             format!("research starts from {person}\n")
         }
-        Command::Export => serde_json::to_string_pretty(&engine.project()?.export())? + "\n",
+        Command::Import(args) => {
+            let name = cli.actor.as_deref().or(detected);
+            gedcom::import(&mut engine, name.unwrap_or("import"), &args)?
+        }
+        Command::Export(args) => match &args.gedcom {
+            Some(file) => gedcom::export(&mut engine, file, &args)?,
+            None => serde_json::to_string_pretty(&engine.project()?.export())? + "\n",
+        },
         Command::Site(command) => return site::run(engine, &command),
         Command::Mcp => {
             return Ok(runtime()?.block_on(pramen_mcp::serve_stdio(engine, cli.actor))?);
