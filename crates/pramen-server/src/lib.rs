@@ -309,8 +309,19 @@ async fn scan_image(
     .await
 }
 
-/// The original, unaltered.
-async fn file(State(app): State<App>, Path(id): Path<Id>) -> Result<Response, ApiError> {
+/// The original, unaltered; with `side` a smaller picture of it.
+async fn file(
+    State(app): State<App>,
+    Path(id): Path<Id>,
+    Query(size): Query<Size>,
+) -> Result<Response, ApiError> {
+    if size.side.is_some() {
+        return image(app, size, move |media, project| {
+            let file = project.file(id).ok_or(MediaError::NoImage(id))?;
+            Ok((media.file(file), None))
+        })
+        .await;
+    }
     let (path, extension) = app
         .run(move |engine| {
             let media = Media::of_project(engine.dir());
