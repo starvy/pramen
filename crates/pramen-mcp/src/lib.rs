@@ -1,0 +1,344 @@
+//! MCP server through which AI agents work with a project.
+//!
+//! Few tools with plain text answers: every tool description and every answer costs the agent context.
+//! Mistakes come back as tool errors that say how to correct the call.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use base64::{Engine as _, prelude::BASE64_STANDARD};
+use pramen_core::{Actor, ActorKind, Id, Kind, Op};
+use pramen_engine::{Engine, EngineError, guide};
+use pramen_media::{Media, ViewOptions, view};
+use rmcp::{
+    RoleServer, ServerHandler, ServiceExt as _,
+    handler::server::wrapper::Parameters,
+    model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig},
+    service::RequestContext,
+    tool, tool_handler, tool_router,
+    transport::stdio,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+const DEFAULT_HITS: usize = 20;
+const DEFAULT_CHANGES: u32 = 10;
+
+#[derive(Debug, Clone)]
+pub struct PramenServer {
+    engine: Arc<Mutex<Engine>>,
+    /// Overrides the name the client gives itself in the history.
+    name: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("MCP connection: {0}")]
+pub struct ServeError(String);
+
+/// Speaks MCP on stdin and stdout until the client hangs up.
+pub async fn serve_stdio(engine: Engine, name: Option<String>) -> Result<(), ServeError> {
+    let error = |e: &dyn std::fmt::Display| ServeError(e.to_string());
+    let service = PramenServer::new(engine, name)
+        .serve(stdio())
+        .await
+        .map_err(|e| error(&e))?;
+    service.waiting().await.map_err(|e| error(&e))?;
+    Ok(())
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FindArgs {
+    /// Words that must all match: names in any spelling, places, a year of life, words from a transcription.
+    query: String,
+    /// Only one kind: person, source, record, claim, lookup, question, place, file, story or request.
+    #[serde(default)]
+    kind: Option<String>,
+    /// Default 20.
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ShowArgs {
+    /// Such as `["P1", "R12"]`.
+    ids: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LocateArgs {
+    /// Source id, such as S3.
+    source: String,
+    /// Page number `393`, side of a leaf `214r` / `214v`, or a mark such as the letter `W`.
+    page: String,
+    /// Section of the volume with its own numbering, as in its anchors.
+    #[serde(default)]
+    section: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ViewArgs {
+    /// Source id whose scan to show, such as S3; needs `scan`.
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    scan: Option<u32>,
+    /// Record id whose entry to show, instead of `source` and `scan`.
+    #[serde(default)]
+    record: Option<String>,
+    /// Part of the page, or of the entry, as `x,y,w,h` in fractions of it, such as `0,0.5,1,0.25`.
+    #[serde(default)]
+    region: Option<String>,
+    /// Longest side in pixels, default 1500. Smaller is cheaper.
+    #[serde(default)]
+    max_side: Option<u32>,
+    /// Grayscale with stretched contrast, for faded ink.
+    #[serde(default)]
+    enhance: bool,
+    /// Draw coordinates, to choose the next `region`.
+    #[serde(default)]
+    grid: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ApplyArgs {
+    /// Why, in one sentence; shown in the history.
+    reason: String,
+    /// Operations as described above.
+    ops: Vec<Map<String, Value>>,
+    /// Check and report without storing.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct HistoryArgs {
+    /// Only changes of this entity.
+    #[serde(default)]
+    id: Option<String>,
+    /// Default 10.
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UndoArgs {
+    /// Number of the change set, such as 12 for #12.
+    number: u32,
+}
+
+type Answer<T = String> = Result<T, String>;
+
+fn parse<T: std::str::FromStr<Err: std::fmt::Display>>(text: &str) -> Answer<T> {
+    text.parse().map_err(|e: T::Err| e.to_string())
+}
+
+fn parse_kind(text: &str) -> Answer<Kind> {
+    Kind::ALL
+        .into_iter()
+        .find(|k| k.as_str() == text.trim_end_matches('s'))
+        .ok_or_else(|| {
+            let kinds = Kind::ALL.map(Kind::as_str).join(", ");
+            format!("`{text}` is no kind; use one of {kinds}")
+        })
+}
+
+#[tool_router]
+impl PramenServer {
+    pub fn new(engine: Engine, name: Option<String>) -> Self {
+        Self {
+            engine: Arc::new(Mutex::new(engine)),
+            name,
+        }
+    }
+
+    async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
+    ) -> Answer<T> {
+        let engine = Arc::clone(&self.engine);
+        // The engine holds no state that a panic could leave half-changed: SQLite rolls back.
+        tokio::task::spawn_blocking(move || {
+            work(&mut engine.lock().unwrap_or_else(PoisonError::into_inner))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
+    /// The agent as it appears in the history.
+    fn actor(&self, context: &RequestContext<RoleServer>) -> Actor {
+        let name = self
+            .name
+            .clone()
+            .or_else(|| context.client_info().map(|client| client.name))
+            .unwrap_or_else(|| "agent".to_owned());
+        Actor {
+            kind: ActorKind::Agent,
+            name,
+        }
+    }
+
+    #[tool(
+        description = "State of the research on one screen: where lines end, open questions, recent changes. Call it first.",
+        annotations(read_only_hint = true)
+    )]
+    async fn brief(&self) -> Answer {
+        self.run(Engine::brief_text).await
+    }
+
+    #[tool(
+        description = "Search the project. One line per hit.",
+        annotations(read_only_hint = true)
+    )]
+    async fn find(&self, Parameters(args): Parameters<FindArgs>) -> Answer {
+        let kind = args.kind.as_deref().map(parse_kind).transpose()?;
+        let limit = args.limit.unwrap_or(DEFAULT_HITS);
+        self.run(move |e| e.find_text(&args.query, kind, limit))
+            .await
+    }
+
+    #[tool(
+        description = "Everything about the given entities: a person's claims and relatives, a source's anchors, records and scans already read, a record's text.",
+        annotations(read_only_hint = true)
+    )]
+    async fn show(&self, Parameters(args): Parameters<ShowArgs>) -> Answer {
+        let ids = args
+            .ids
+            .iter()
+            .map(|id| parse(id))
+            .collect::<Answer<Vec<Id>>>()?;
+        self.run(move |e| e.show_text(&ids)).await
+    }
+
+    #[tool(
+        description = "Which scan of a source shows a page or mark, computed from the anchors of that source.",
+        annotations(read_only_hint = true)
+    )]
+    async fn locate(&self, Parameters(args): Parameters<LocateArgs>) -> Answer {
+        let source = parse(&args.source)?;
+        self.run(move |e| e.locate_text(source, &args.section, &args.page))
+            .await
+    }
+
+    #[tool(
+        description = "Look at a downloaded scan or the entry of a record. For a full page start with grid=true and a small max_side, then zoom with `region`.",
+        annotations(read_only_hint = true)
+    )]
+    async fn view(&self, Parameters(args): Parameters<ViewArgs>) -> Answer<CallToolResult> {
+        let mut options = ViewOptions {
+            region: args.region.as_deref().map(parse).transpose()?,
+            enhance: args.enhance,
+            grid: args.grid,
+            ..ViewOptions::default()
+        };
+        if let Some(side) = args.max_side {
+            options.max_side = side;
+        }
+        let engine = Arc::clone(&self.engine);
+        tokio::task::spawn_blocking(move || {
+            let error = |e: pramen_media::MediaError| e.to_string();
+            let images = {
+                let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+                let media = Media::of_project(engine.dir());
+                match (&args.record, &args.source, args.scan) {
+                    (Some(record), None, None) => {
+                        let project = engine.project().map_err(|e| e.to_string())?;
+                        media.images(&project, parse(record)?).map_err(error)?
+                    }
+                    (None, Some(source), Some(scan)) => {
+                        vec![(media.scan(parse(source)?, scan).map_err(error)?, None)]
+                    }
+                    _ => return Err("give either `record`, or `source` and `scan`".to_owned()),
+                }
+            };
+            let mut content = Vec::new();
+            for (path, entry) in images {
+                let region = match (entry, options.region) {
+                    (Some(entry), Some(part)) => Some(entry.within(part)),
+                    (entry, part) => entry.or(part),
+                };
+                let options = ViewOptions {
+                    region,
+                    ..options.clone()
+                };
+                let view = view(&path, &options).map_err(error)?;
+                content.push(ContentBlock::text(format!(
+                    "{}x{} px, region {}",
+                    view.width, view.height, view.region
+                )));
+                let image = BASE64_STANDARD.encode(view.jpeg);
+                content.push(ContentBlock::image(image, "image/jpeg"));
+            }
+            Ok(CallToolResult::success(content))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    #[tool(description = guide::APPLY, annotations(destructive_hint = false))]
+    async fn apply(
+        &self,
+        Parameters(args): Parameters<ApplyArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
+        let ops = args
+            .ops
+            .into_iter()
+            .enumerate()
+            .map(|(i, op)| {
+                serde_json::from_value(Value::Object(op)).map_err(|e| format!("operation {i}: {e}"))
+            })
+            .collect::<Answer<Vec<Op>>>()?;
+        let actor = self.actor(&context);
+        self.run(move |engine| {
+            engine.set_actor(actor);
+            let applied = engine.apply(&ops, &args.reason, args.dry_run)?;
+            Ok(applied.text(args.dry_run))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Contradictions and weak spots: impossible ages, two birth dates, certainty without an original record.",
+        annotations(read_only_hint = true)
+    )]
+    async fn check(&self) -> Answer {
+        self.run(Engine::check_text).await
+    }
+
+    #[tool(
+        description = "Who changed what and why, newest first. + created, ~ updated, - deleted.",
+        annotations(read_only_hint = true)
+    )]
+    async fn history(&self, Parameters(args): Parameters<HistoryArgs>) -> Answer {
+        let id = args.id.as_deref().map(parse).transpose()?;
+        let limit = args.limit.unwrap_or(DEFAULT_CHANGES);
+        self.run(move |e| e.history_text(id, limit)).await
+    }
+
+    #[tool(
+        description = "Revert one change set by a new one. Refused if something was built on it."
+    )]
+    async fn undo(
+        &self,
+        Parameters(UndoArgs { number }): Parameters<UndoArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Answer {
+        let actor = self.actor(&context);
+        self.run(move |engine| {
+            engine.set_actor(actor);
+            let new = engine.undo(number)?;
+            Ok(format!("undid #{number} as #{new}\n"))
+        })
+        .await
+    }
+}
+
+#[tool_handler]
+impl ServerHandler for PramenServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("pramen", env!("CARGO_PKG_VERSION")))
+            .with_instructions(guide::INSTRUCTIONS)
+    }
+}

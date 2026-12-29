@@ -8,6 +8,7 @@ default-members = [
     "crates/pramen-engine",
     "crates/pramen-media",
     "crates/pramen-archive",
+    "crates/pramen-mcp",
 ]
 
 [workspace.package]
