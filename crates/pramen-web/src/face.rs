@@ -24,13 +24,18 @@ pub fn portrait(project: &Project, person: Id) -> Option<Id> {
         .map(|(id, _)| id)
 }
 
-/// First letters of the first and the last word, without what stands in brackets.
+/// First letters of the first and the last name, without what stands in brackets or tells two of a name apart:
+/// "the younger" is written small, as are "von" and "de".
 pub fn initials(name: &str) -> String {
-    let words: Vec<char> = name
-        .split_whitespace()
-        .filter_map(|word| word.chars().next())
-        .filter(|c| c.is_alphabetic())
-        .collect();
+    let first_letters = || {
+        name.split_whitespace()
+            .filter_map(|word| word.chars().next())
+    };
+    let mut words: Vec<char> = first_letters().filter(|c| c.is_uppercase()).collect();
+    if words.is_empty() {
+        // Scripts without capitals, and names somebody typed small.
+        words = first_letters().filter(|c| c.is_alphabetic()).collect();
+    }
     match words.as_slice() {
         [] => "?".to_owned(),
         [only] => only.to_uppercase().collect(),
@@ -66,6 +71,8 @@ mod tests {
     fn initials_are_the_first_and_the_last() {
         assert_eq!(initials("Karel Novák"), "KN");
         assert_eq!(initials("Marie Anna Černá (mladší)"), "MČ");
+        assert_eq!(initials("Karel Novák mladší"), "KN");
+        assert_eq!(initials("karel novák"), "KN");
         assert_eq!(initials("eva"), "E");
         assert_eq!(initials("…"), "?");
     }

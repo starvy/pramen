@@ -327,8 +327,14 @@ async fn takes_pictures_by_their_content_and_once() {
     assert_eq!(body, r#"{"number":2,"id":"F1"}"#);
     let (_, body) = upload("/api/v1/files?title=Again&person=P1", photo).await;
     assert_eq!(body, r#"{"number":null,"id":"F1"}"#);
-    let picture = send(&site, "GET", "/media/files/F1", &[]).await.0;
-    assert_eq!(picture, StatusCode::OK);
+    for (uri, status) in [
+        ("/media/files/F1", StatusCode::OK),
+        ("/media/faces/F1/P1?side=100", StatusCode::OK),
+        // Somebody who is not on the picture.
+        ("/media/faces/F1/P2", StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(send(&site, "GET", uri, &[]).await.0, status, "{uri}");
+    }
     let left: Vec<_> = std::fs::read_dir(site.dir.path().join("media"))
         .unwrap()
         .map(|e| e.unwrap().file_name())

@@ -334,7 +334,7 @@
     "/files": {
       "post": {
         "summary": "Add a photograph or document, once",
-        "description": "Its pictures are served from `/media/files/{id}`, `/media/records/{id}/{part}` and `/media/scans/{source}/{scan}`, smaller with `?side=` pixels, with the same token.",
+        "description": "Its pictures are served from `/media/files/{id}`, `/media/faces/{id}/{person}` for the part that shows one person, `/media/records/{id}/{part}` and `/media/scans/{source}/{scan}`, smaller with `?side=` pixels, with the same token.",
         "parameters": [
           { "name": "title", "in": "query", "required": true, "schema": { "type": "string" } },
           { "name": "person", "in": "query", "description": "Somebody it shows.", "schema": { "$ref": "#/components/schemas/Id" } }
