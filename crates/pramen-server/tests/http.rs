@@ -49,7 +49,7 @@ async fn site() -> Site {
 
 async fn serve(dir: TempDir, engine: Engine) -> Site {
     let (stop, stopped) = watch::channel(false);
-    let key = Key::new("the-key".to_owned());
+    let key = Key::new("the-key".to_owned(), 4777);
     let mut site = Site {
         router: pramen_server::router(engine, key, stopped).unwrap(),
         dir,
@@ -59,6 +59,8 @@ async fn serve(dir: TempDir, engine: Engine) -> Site {
     let answer = answer(&site, "GET", "/?key=the-key", &[], Body::empty()).await;
     assert_eq!(answer.headers()["location"], "/");
     let cookie = answer.headers()["set-cookie"].to_str().unwrap();
+    // Two projects on two ports must not sign each other out.
+    assert!(cookie.starts_with("pramen-4777="));
     assert!(cookie.contains("; HttpOnly; SameSite=Strict"));
     site.cookie.clear();
     site.cookie.push_str(cookie.split(';').next().unwrap());

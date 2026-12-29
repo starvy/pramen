@@ -88,7 +88,10 @@ pub async fn serve(
     let address = listener.local_addr()?;
     // Open event streams would keep a graceful shutdown waiting forever, so they end with it.
     let (stop, stopped) = watch::channel(false);
-    let key = Key::new(pramen_engine::secret().map_err(std::io::Error::other)?);
+    let key = Key::new(
+        pramen_engine::secret().map_err(std::io::Error::other)?,
+        address.port(),
+    );
     let router = router(engine, key.clone(), stopped).map_err(std::io::Error::other)?;
     ready(address, &key);
     axum::serve(listener, router)

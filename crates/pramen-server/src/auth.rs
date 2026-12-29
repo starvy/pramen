@@ -17,7 +17,6 @@ use crate::{App, error::Problem};
 
 /// Header a browser only sends for our own scripts, never for a plain form or link from elsewhere.
 const CSRF_HEADER: &str = "x-pramen";
-const COOKIE: &str = "pramen";
 /// How long a browser stays signed in.
 const DAYS: u16 = 90;
 
@@ -69,7 +68,7 @@ pub async fn authenticate(
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token.trim().to_owned())
     } else {
-        let secret = cookie(headers).map(str::to_owned);
+        let secret = cookie(headers, &app.key.cookie).map(str::to_owned);
         // A cookie comes along whichever website sends the request.
         if secret.is_some() && !matches!(*request.method(), Method::GET | Method::HEAD) {
             own_script(headers)?;
@@ -107,7 +106,12 @@ fn own_script(headers: &HeaderMap) -> Result<(), Problem> {
 
 /// The key in the link that signs in the owner. It is new with every start of the server.
 #[derive(Clone)]
-pub struct Key(String);
+pub struct Key {
+    secret: String,
+    /// Name of the cookie. Browsers keep one of a name for all ports of a computer, so with the port in it
+    /// two projects that are served at the same time do not sign each other out.
+    cookie: String,
+}
 
 impl std::fmt::Debug for Key {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -116,12 +120,13 @@ impl std::fmt::Debug for Key {
 }
 
 impl Key {
-    pub fn new(secret: String) -> Self {
-        Self(secret)
+    pub fn new(secret: String, port: u16) -> Self {
+        let cookie = format!("pramen-{port}");
+        Self { secret, cookie }
     }
 
     pub fn path(&self) -> String {
-        format!("/?key={}", self.0)
+        format!("/?key={}", self.secret)
     }
 
     fn opens(&self, query: &str) -> bool {
@@ -130,7 +135,7 @@ impl Key {
         query
             .split('&')
             .filter_map(|pair| pair.strip_prefix("key="))
-            .any(|key| hash(key) == hash(&self.0))
+            .any(|key| hash(key) == hash(&self.secret))
     }
 }
 
@@ -143,15 +148,16 @@ pub async fn door(State(app): State<App>, request: Request, next: Next) -> Respo
         return match app.engine(|engine| engine.add_browser(DAYS)).await {
             Ok(secret) => {
                 let age = u32::from(DAYS) * 24 * 60 * 60;
+                let name = app.key.cookie;
                 let cookie =
-                    format!("{COOKIE}={secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}");
+                    format!("{name}={secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}");
                 // Without the key in the address, so that it is not kept in bookmarks.
                 ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
             }
             Err(problem) => problem.into_response(),
         };
     }
-    let known = match cookie(request.headers()).map(str::to_owned) {
+    let known = match cookie(request.headers(), &app.key.cookie).map(str::to_owned) {
         Some(secret) => app
             .engine(move |engine| engine.session(&secret))
             .await
@@ -183,13 +189,13 @@ fn named(headers: &HeaderMap, name: HeaderName) -> Option<&str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-fn cookie(headers: &HeaderMap) -> Option<&str> {
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
-        .find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+        .find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
 /// Whether `host`, with or without a port, is this computer.
