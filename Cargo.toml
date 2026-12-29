@@ -70,3 +70,10 @@ debug = false
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+# The web UI is downloaded, so its size counts more than its speed.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1

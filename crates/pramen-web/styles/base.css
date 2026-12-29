@@ -1,0 +1,94 @@
+/* Four inks on paper. Strong colour always means a family line; certainty is a small mark with a word. */
+@font-face { font-family: Literata; src: url(fonts/literata-latin-wght-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: Literata; src: url(fonts/literata-latin-ext-wght-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB; }
+@font-face { font-family: Literata; font-style: italic; src: url(fonts/literata-latin-wght-italic.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: Literata; font-style: italic; src: url(fonts/literata-latin-ext-wght-italic.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB; }
+@font-face { font-family: 'Source Sans 3'; src: url(fonts/source-sans-3-latin-wght-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Source Sans 3'; src: url(fonts/source-sans-3-latin-ext-wght-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB; }
+
+:root {
+  --paper: #f5eee0;
+  --card: #fffcf5;
+  --ink: #231c14;
+  --soft: #665a48;
+  --rule: #d9ccb3;
+  --faint: #ece2ce;
+  --focus: #0b5bd3;
+  --c: var(--soft);
+
+  --certain: #1f7a63;
+  --probable: #8a6000;
+  --possible: #b03f14;
+  --refuted: #6f655c;
+
+  --serif: Literata, Georgia, serif;
+  --sans: 'Source Sans 3', 'Segoe UI', sans-serif;
+  --small: 0.9375rem;
+  --gutter: clamp(1.25rem, 4vw, 3.5rem);
+  --bar: 4.25rem;
+}
+.ink-root { --c: #231c14; }
+.ink-0 { --c: #17507f; }
+.ink-1 { --c: #ab5f08; }
+.ink-2 { --c: #87285f; }
+.ink-3 { --c: #42702c; }
+.ink-none { --c: #665a48; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.5 var(--sans); font-variant-numeric: lining-nums; text-rendering: optimizeLegibility; }
+h1, h2, h3, h4, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text-wrap: balance; }
+p { text-wrap: pretty; }
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; text-decoration-color: #a3967f; }
+a:hover { text-decoration-color: currentColor; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
+
+.masthead { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 2.25rem; min-height: var(--bar); padding: 0.5rem var(--gutter); background: var(--paper); border-bottom: 1px solid var(--rule); }
+.masthead .title { font: 700 1.5rem/1.15 var(--serif); letter-spacing: -0.015em; text-decoration: none; }
+.masthead nav { display: flex; gap: 1.6rem; margin-left: auto; }
+.masthead nav a { padding: 0.5rem 0; text-decoration: none; color: var(--soft); border-block: 3px solid transparent; white-space: nowrap; }
+.masthead nav a:hover { color: var(--ink); }
+.masthead nav a[aria-current] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.count { margin-left: 0.4em; font-size: 0.875rem; font-weight: 600; color: var(--possible); }
+
+.search { position: relative; flex: 0 1 17rem; }
+.search > svg { position: absolute; left: 0.7rem; top: 50%; width: 1.15rem; translate: 0 -50%; color: var(--soft); pointer-events: none; }
+.search input { width: 100%; height: 2.75rem; padding: 0 0.75rem 0 2.4rem; background: var(--card); border: 1px solid var(--rule); border-radius: 0.4rem; }
+.search input::placeholder { color: var(--soft); opacity: 1; }
+.found { position: absolute; right: 0; top: calc(100% + 0.5rem); width: max(100%, 23rem); max-width: calc(100vw - 2 * var(--gutter)); max-height: 70vh; overflow: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 0.5rem; box-shadow: 0 1rem 2.5rem rgb(60 44 20 / 0.18); }
+.found li a { display: block; padding: 0.55rem 1rem 0.55rem 1.5rem; }
+.found li.picked, .found li:hover { background: var(--faint); }
+.found > p { padding: 0.6rem 1rem; font-size: var(--small); color: var(--soft); }
+.found li + li, .found ul:not(:empty) + p { border-top: 1px solid var(--faint); }
+
+/* a person: always a stroke of their line's ink, then the name */
+.person { position: relative; padding-left: 0.75em; text-decoration: none; }
+.person::before { content: ''; position: absolute; left: 0; top: 0.2em; width: 0.28em; height: 1.05em; border-radius: 1px; background: var(--c); }
+.found .person::before { left: 0.9rem; top: 0.85rem; }
+.person .name { font-family: var(--serif); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #a3967f; }
+.person:hover .name { text-decoration-color: currentColor; }
+.person .dates { margin-left: 0.6em; font-size: var(--small); color: var(--soft); }
+
+.plain-button { min-height: 2.5rem; padding: 0.35rem 1rem; background: var(--card); border: 1px solid #a3967f; border-radius: 0.4rem; font-weight: 600; }
+.plain-button:hover { border-color: var(--ink); }
+.plain-button:disabled { opacity: 0.55; cursor: default; }
+.audience { padding: 0 0.45em; font-size: 0.875rem; color: var(--soft); border: 1px solid var(--rule); border-radius: 0.25rem; }
+.soft { color: var(--soft); }
+.opening { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: var(--gutter); text-align: center; font-size: 1.1875rem; }
+
+.notice { position: fixed; left: 50%; bottom: 1.5rem; z-index: 60; translate: -50% 0; max-width: min(34rem, calc(100vw - 2rem)); }
+.notice p { padding: 0.7rem 1.2rem; background: var(--ink); color: var(--card); border-radius: 0.5rem; box-shadow: 0 0.6rem 1.8rem rgb(60 44 20 / 0.3); }
+
+@media (max-width: 45rem) {
+  .masthead { flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.75rem var(--gutter) 0; }
+  .masthead .title { font-size: 1.3rem; flex: 1 1 100%; }
+  .masthead nav { order: 3; margin: 0; flex: 1 1 100%; justify-content: space-between; }
+  .search { flex: 1 1 100%; }
+  .found { left: 0; right: auto; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

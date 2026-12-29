@@ -1,0 +1,94 @@
+.panel { position: fixed; z-index: 20; right: 0; top: var(--bar); bottom: 0; width: min(46rem, 58vw); overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-left: 1px solid var(--rule); box-shadow: -1rem 0 3rem rgb(60 44 20 / 0.12); }
+.panel:focus { outline: none; }
+.close { position: sticky; z-index: 2; float: right; top: 1rem; margin: 1rem 1.25rem 0 0; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; background: var(--card); border: 1px solid var(--rule); border-radius: 50%; }
+.close:hover { border-color: var(--ink); }
+.close svg { width: 1.1rem; }
+
+.entry { padding: 2.25rem clamp(1.25rem, 4vw, 3rem) 4rem; }
+.entry > header { position: relative; padding-left: 1.4rem; }
+.entry > header::before { content: ''; position: absolute; left: 0; top: 0.35rem; bottom: 0.2rem; width: 0.4rem; border-radius: 1px; background: var(--c); }
+.entry h1 { font-size: clamp(1.9rem, 3.4vw, 2.6rem); letter-spacing: -0.015em; line-height: 1.1; }
+.entry .lifespan { margin-top: 0.4rem; font: 400 1.1875rem/1.4 var(--serif); }
+.entry .relation, .entry .variants, .entry .over { color: var(--soft); }
+.entry .note { margin-top: 0.75rem; max-width: 38rem; }
+.entry section { margin-top: 2.25rem; }
+.entry h2 { padding-bottom: 0.5rem; font-size: 1.375rem; border-bottom: 1px solid var(--rule); }
+.entry h3 { margin: 1.1rem 0 0.4rem; font: 600 1.0625rem/1.4 var(--sans); }
+.gone { padding: 2.25rem clamp(1.25rem, 4vw, 3rem); color: var(--soft); }
+.entry .gone { padding: 1.75rem 0 0; }
+
+.claim { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); gap: 0 1rem; padding: 0.8rem 0; }
+.claim + .claim { border-top: 1px solid var(--faint); }
+.parents .claim { grid-template-columns: minmax(0, 1fr); padding: 0.35rem 0; border: 0; }
+.claim .what { color: var(--soft); }
+.claim .said { margin-right: 0.35em; }
+.claim .person { display: inline-block; }
+.claim .reasoning { max-width: 38rem; margin-top: 0.2rem; font-size: 1rem; color: var(--soft); }
+.claim.refuted .said { text-decoration: line-through; text-decoration-color: var(--refuted); color: var(--refuted); }
+.claim.refuted .said .name, .claim.refuted .said .dates { text-decoration: line-through; color: inherit; }
+
+.badge { display: inline-flex; align-items: center; gap: 0.3em; font-size: 0.9375rem; white-space: nowrap; vertical-align: baseline; }
+.badge svg { width: 0.85rem; height: 0.85rem; translate: 0 0.05em; }
+.is-certain { color: var(--certain); }
+.is-probable { color: var(--probable); }
+.is-possible { color: var(--possible); }
+.is-refuted { color: var(--refuted); }
+
+.relatives { display: grid; gap: 0.35rem; }
+.links li { padding: 0.5rem 0; }
+.links li + li { border-top: 1px solid var(--faint); }
+.status { margin-left: 0.25em; font-size: var(--small); color: var(--soft); }
+.to-check { padding: 1rem 1.25rem; background: #fbeadb; border-radius: 0.5rem; }
+.to-check h2 { padding: 0 0 0.25rem; border: 0; font-size: 1.125rem; }
+
+.records { margin-top: 0.35rem; }
+.records summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; min-height: 1.9rem; padding: 0.2rem 0 0.2rem 1.3rem; position: relative; cursor: pointer; list-style: none; font-size: 1rem; }
+.records summary::-webkit-details-marker { display: none; }
+.records summary::before { content: ''; position: absolute; left: 0.2rem; top: 0.7rem; width: 0.42rem; height: 0.42rem; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: -45deg; }
+.records details[open] > summary::before { rotate: 45deg; top: 0.6rem; }
+.records .kind { color: var(--soft); }
+.records .title { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #a3967f; text-underline-offset: 0.18em; }
+.records summary:hover .title { text-decoration-color: currentColor; }
+
+.record-body { display: grid; gap: 1.1rem; padding: 0.75rem 0 1.5rem; }
+.entry > .record-body { padding-top: 1.75rem; }
+.scan { margin: 0; }
+.scan a { display: block; }
+/* the whole cut-out, never cropped */
+.scan img { display: block; width: 100%; height: auto; border-radius: 3px; background: var(--faint); }
+.scan.whole img { width: auto; max-width: 100%; max-height: 78vh; }
+.scan figcaption { margin-top: 0.3rem; font-size: var(--small); color: var(--soft); }
+.scan figcaption a { display: inline; }
+.missing { display: block; padding: 1rem; font-size: var(--small); color: var(--soft); background: var(--faint); border-radius: 3px; }
+.scan a:has(.missing) { pointer-events: none; text-decoration: none; }
+
+.files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem; margin-top: 1rem; }
+.files li { max-width: 100%; }
+.files li.document { flex: 1 1 100%; }
+.files a { display: inline-flex; flex-direction: column; max-width: 100%; }
+.files img { display: block; max-width: 100%; height: auto; max-height: 17rem; border-radius: 3px; background: var(--faint); }
+.files .caption { width: 0; min-width: 100%; margin-top: 0.35rem; font-size: var(--small); }
+
+.named { display: grid; gap: 0.3rem; }
+.named li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
+.named .as-written { font: italic 400 1.0625rem/1.5 var(--serif); }
+.named .role, .named .detail { font-size: var(--small); color: var(--soft); }
+.act { margin-top: 0.75rem; }
+
+.passage h4 { font: 600 var(--small)/1.4 var(--sans); color: var(--soft); }
+.passage p { max-width: 38rem; white-space: pre-line; }
+.passage.original p { font: italic 400 1.0625rem/1.55 var(--serif); }
+.passage.doubts p { color: var(--possible); }
+.citation { font-size: var(--small); color: var(--soft); }
+
+.lookups { margin-top: 1.75rem; }
+.lookups li { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); gap: 1rem; padding: 0.5rem 0; }
+.lookups li + li { border-top: 1px solid var(--faint); }
+.lookups .outcome { font-weight: 600; font-size: 1rem; }
+.lookups .where { font-size: var(--small); color: var(--soft); }
+
+@media (max-width: 45rem) {
+  .panel { top: 0; z-index: 40; width: 100%; border: 0; }
+  .entry { padding-top: 1.75rem; }
+  .claim, .lookups li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

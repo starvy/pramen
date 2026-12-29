@@ -1,0 +1,280 @@
+//! Parts that several views share: links to people, certainty, and a record with its images.
+
+use leptos::prelude::*;
+
+use pramen_core::model::{Certainty, Quality};
+
+use crate::{
+    markdown::is_web,
+    model::{
+        FileCard, Link, LookupView, Named, PartView, PlaceLink, RecordView, Relative, SourceLine,
+        picture_url,
+    },
+    route::href,
+    text,
+};
+
+/// Small mark that says how sure a claim is: filled, half, empty or crossed.
+#[component]
+pub fn Badge(certainty: Certainty) -> impl IntoView {
+    let shape = match certainty {
+        Certainty::Certain => {
+            view! { <circle cx="8" cy="8" r="6" fill="currentColor" /> }.into_any()
+        }
+        Certainty::Probable => {
+            view! { <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" /> }.into_any()
+        }
+        Certainty::Possible => ().into_any(),
+        Certainty::Refuted => view! { <path d="M5 5l6 6M11 5l-6 6" /> }.into_any(),
+    };
+    view! {
+        <span class=format!("badge is-{}", certainty.as_str()) title=text::certainty_help(certainty)>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                {shape}
+            </svg>
+            {text::certainty(certainty)}
+        </span>
+    }
+}
+
+/// A person's name in the ink of their line, leading to them.
+#[component]
+pub fn PersonLink(person: Relative) -> impl IntoView {
+    view! {
+        <a class=format!("person {}", person.line.class()) href=href(person.id)>
+            <span class="name">{person.name}</span>
+            {(!person.dates.is_empty()).then(|| view! { <span class="dates">{person.dates}</span> })}
+        </a>
+    }
+}
+
+/// A place by its own name; the places around it are in the tooltip and on its page.
+#[component]
+pub fn PlaceName(place: PlaceLink) -> impl IntoView {
+    view! { <a href=href(place.id) title=place.path>{place.name}</a> }
+}
+
+/// Shown where something is not for everybody.
+#[component]
+pub fn Audience(of: Option<String>) -> impl IntoView {
+    of.map(|who| view! { <span class="audience">{who}</span> })
+}
+
+/// Entities by name, one per line.
+#[component]
+pub fn Links(links: Vec<Link>) -> impl IntoView {
+    view! {
+        <ul class="links">
+            {links.into_iter().map(|l| view! { <li><a href=href(l.to)>{l.label}</a></li> }).collect_view()}
+        </ul>
+    }
+}
+
+/// Pictures uncropped, each at its own proportions; documents as links.
+#[component]
+pub fn Files(files: Vec<FileCard>) -> impl IntoView {
+    view! {
+        <ul class="files">
+            {files.into_iter().map(|f| {
+                let FileCard { id, title, date, is_picture } = f;
+                view! {
+                    <li class:document=!is_picture>
+                        <a href=href(id)>
+                            {is_picture.then(|| view! { <Picture src=picture_url(id) alt=title.clone() /> })}
+                            <span class="caption">{title}{date.map(|d| format!(", {}", text::date(d)))}</span>
+                        </a>
+                    </li>
+                }
+            }).collect_view()}
+        </ul>
+    }
+}
+
+/// An image, or a word that it is missing: scans of an archive are not always kept on this computer.
+#[component]
+pub fn Picture(src: String, alt: String) -> impl IntoView {
+    let missing = RwSignal::new(false);
+    view! {
+        <Show
+            when=move || !missing.get()
+            fallback=|| view! { <span class="missing">{text::NO_IMAGE}</span> }
+        >
+            <img src=src.clone() alt=alt.clone() loading="lazy" on:error=move |_| missing.set(true) />
+        </Show>
+    }
+}
+
+fn passage(
+    heading: String,
+    class: &'static str,
+    language: String,
+    body: &str,
+) -> Option<impl IntoView + use<>> {
+    let body = body.trim().to_owned();
+    (!body.is_empty()).then(|| {
+        view! {
+            <div class=format!("passage {class}")>
+                <h4>{heading}</h4>
+                <p lang=(!language.is_empty()).then_some(language)>{body}</p>
+            </div>
+        }
+    })
+}
+
+fn outside(url: String) -> Option<impl IntoView> {
+    is_web(&url).then(|| {
+        view! {
+            <a class="outside" href=url target="_blank" rel="noreferrer noopener">{text::OPEN_SOURCE}</a>
+        }
+    })
+}
+
+/// Where a record or file comes from.
+#[component]
+pub fn Citation(
+    source: SourceLine,
+    /// Page and scans.
+    #[prop(default = String::new())]
+    at: String,
+    /// Link to the very entry; that of the source is used if there is none.
+    #[prop(default = String::new())]
+    url: String,
+) -> impl IntoView {
+    let place = [source.repository, source.call_number, at]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    view! {
+        <p class="citation">
+            <a href=href(source.id)>{source.title}</a>
+            {(!place.is_empty()).then(|| format!(". {place}"))}
+            {(source.quality != Quality::Original)
+                .then(|| view! { " " <em>{format!("({})", text::quality(source.quality))}</em> })}
+            " "
+            {outside(if url.is_empty() { source.url } else { url })}
+        </p>
+    }
+}
+
+fn part(part: PartView, title: &str) -> impl IntoView + use<> {
+    let PartView { label, image, page } = part;
+    view! {
+        <figure class="scan">
+            <a href=format!("{image}?side=5000") target="_blank" title=text::OPEN_IMAGE>
+                <Picture src=format!("{image}?side=1600") alt=format!("{title}, {label}") />
+            </a>
+            <figcaption>
+                {label}
+                {page.map(|url| view! { " · " <a href=url target="_blank">{text::WHOLE_PAGE}</a> })}
+            </figcaption>
+        </figure>
+    }
+}
+
+fn named(people: Vec<Named>) -> Option<impl IntoView> {
+    (!people.is_empty()).then(|| {
+        view! {
+            <div class="passage">
+                <h4>{text::NAMED}</h4>
+                <ul class="named">
+                    {people.into_iter().map(|p| view! {
+                        <li>
+                            <span class="as-written">{p.name}</span>
+                            {(!p.role.is_empty()).then(|| view! { <span class="role">{p.role}</span> })}
+                            {p.person.map(|person| view! { <PersonLink person /> })}
+                            {(!p.detail.is_empty()).then(|| view! { <span class="detail">{p.detail}</span> })}
+                        </li>
+                    }).collect_view()}
+                </ul>
+            </div>
+        }
+    })
+}
+
+/// Everything known about a record, without its title: the image first, then what it says.
+#[component]
+pub fn RecordBody(record: RecordView) -> impl IntoView {
+    let r = record;
+    let scans: Vec<String> = r.parts.iter().map(|p| p.label.clone()).collect();
+    let at = std::iter::once(r.page)
+        .chain(scans)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let translations = r
+        .translations
+        .into_iter()
+        .map(|(code, body)| passage(text::translation(&code), "translated", code, &body))
+        .collect_view();
+    view! {
+        <div class="record-body">
+            {r.parts.into_iter().map(|p| part(p, &r.title)).collect_view()}
+            {passage(text::SUMMARY.into(), "plain", String::new(), &r.summary)}
+            {passage(
+                text::in_language(text::TRANSCRIPTION, &r.language),
+                "original",
+                r.language,
+                &r.transcription,
+            )}
+            {translations}
+            {passage(text::DOUBTS.into(), "doubts", String::new(), &r.doubts)}
+            {named(r.people)}
+            {r.source.map(|source| view! { <Citation source at url=r.url /> })}
+        </div>
+    }
+}
+
+/// Records as titles that open in place.
+#[component]
+pub fn RecordList(records: Vec<RecordView>) -> impl IntoView {
+    (!records.is_empty()).then(|| {
+        view! {
+            <ul class="records">
+                {records
+                    .into_iter()
+                    .map(|r| view! {
+                        <li>
+                            <details>
+                                <summary>
+                                    <span class="kind">{text::record(r.kind)}</span>
+                                    <span class="title">{r.title.clone()}</span>
+                                    <Audience of=r.audience.clone() />
+                                </summary>
+                                <RecordBody record=r />
+                            </details>
+                        </li>
+                    })
+                    .collect_view()}
+            </ul>
+        }
+    })
+}
+
+/// Searches that were made, above all those that found nothing.
+#[component]
+pub fn Lookups(lookups: Vec<LookupView>) -> impl IntoView {
+    (!lookups.is_empty()).then(|| {
+        view! {
+            <section class="lookups">
+                <h3>{text::SEARCHED}</h3>
+                <ul>
+                    {lookups
+                        .into_iter()
+                        .map(|l| view! {
+                            <li>
+                                <span class="outcome">{text::outcome(l.outcome)}</span>
+                                <div>
+                                    <p>{l.sought}</p>
+                                    <p class="where">{l.place}</p>
+                                    {(!l.note.is_empty()).then(|| view! { <p class="where">{l.note}</p> })}
+                                </div>
+                            </li>
+                        })
+                        .collect_view()}
+                </ul>
+            </section>
+        }
+    })
+}

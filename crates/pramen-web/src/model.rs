@@ -1,0 +1,734 @@
+//! What the panels and pages show, computed from the project. Pure and comparable, so a view is redrawn
+//! only when something it shows has changed.
+
+use pramen_core::{
+    Entity, HistoricalDate, Id, Kind, Project,
+    check::Finding,
+    model::{
+        Certainty, Claim, ClaimKind, Lookup, Outcome, Parentage, Quality, RecordKind,
+        RequestStatus, Status,
+    },
+    name,
+};
+
+use crate::{
+    chart::{Line, Lines},
+    text,
+};
+
+pub fn person_name(project: &Project, id: Id) -> String {
+    project
+        .person(id)
+        .map_or_else(|| id.to_string(), |p| p.name.clone())
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Relative {
+    pub id: Id,
+    pub name: String,
+    pub dates: String,
+    pub line: Line,
+}
+
+pub fn relative(project: &Project, lines: &Lines, id: Id) -> Relative {
+    Relative {
+        id,
+        name: person_name(project, id),
+        dates: text::lifespan(project.born(id), project.died(id)),
+        line: lines.of(project, id),
+    }
+}
+
+/// An entity as a link: where it leads and what it is called.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub to: Id,
+    pub label: String,
+}
+
+/// How to call an entity, and the one whose page shows it. Claims and searches have none of their own.
+pub fn mention(project: &Project, id: Id) -> Option<Link> {
+    let (label, to) = match project.get(id)? {
+        Entity::Person(p) => (p.name.clone(), id),
+        Entity::Source(s) => (s.title.clone(), id),
+        Entity::Record(r) => (r.title.clone(), id),
+        Entity::Claim(c) => (
+            text::claim_of(&person_name(project, c.person), c.kind),
+            c.person,
+        ),
+        Entity::Lookup(l) => (
+            text::searched_for(&l.sought),
+            l.question.or(l.source).unwrap_or(id),
+        ),
+        Entity::Question(q) => (q.title.clone(), id),
+        Entity::Place(p) => (p.name.clone(), id),
+        Entity::File(f) => (f.title.clone(), id),
+        Entity::Story(s) => (s.title.clone(), id),
+        Entity::Request(r) => (r.title.clone(), id),
+    };
+    Some(Link { to, label })
+}
+
+fn links(project: &Project, ids: impl IntoIterator<Item = Id>) -> Vec<Link> {
+    ids.into_iter()
+        .filter_map(|id| mention(project, id))
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceLink {
+    pub id: Id,
+    pub name: String,
+    /// With the places it lies in.
+    pub path: String,
+}
+
+fn place_link(project: &Project, id: Id) -> Option<PlaceLink> {
+    Some(PlaceLink {
+        id,
+        name: project.place(id)?.name.clone(),
+        path: project.place_path(id),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordView {
+    pub id: Id,
+    pub kind: RecordKind,
+    pub title: String,
+    pub date: Option<HistoricalDate>,
+    pub date_text: String,
+    pub page: String,
+    pub parts: Vec<PartView>,
+    pub url: String,
+    pub language: String,
+    pub transcription: String,
+    /// Language and text.
+    pub translations: Vec<(String, String)>,
+    pub summary: String,
+    pub doubts: String,
+    pub people: Vec<Named>,
+    pub audience: Option<String>,
+    pub source: Option<SourceLine>,
+}
+
+/// One image of a record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartView {
+    /// `scan 49`, or the title of a file.
+    pub label: String,
+    /// The entry alone.
+    pub image: String,
+    /// The page it is on, if the entry is only part of it.
+    pub page: Option<String>,
+}
+
+/// Somebody a record names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Named {
+    pub name: String,
+    pub role: String,
+    pub detail: String,
+    pub person: Option<Relative>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceLine {
+    pub id: Id,
+    pub title: String,
+    pub repository: String,
+    pub call_number: String,
+    pub url: String,
+    pub quality: Quality,
+}
+
+fn source_line(project: &Project, id: Id) -> Option<SourceLine> {
+    let s = project.source(id)?;
+    Some(SourceLine {
+        id,
+        title: s.title.clone(),
+        repository: s.repository.clone(),
+        call_number: s.call_number.clone(),
+        url: s.url.clone(),
+        quality: s.quality,
+    })
+}
+
+/// The unaltered file.
+pub fn file_url(id: Id) -> String {
+    format!("media/files/{id}")
+}
+
+/// A picture small enough for a column of text.
+pub fn picture_url(id: Id) -> String {
+    format!("media/files/{id}?side=1200")
+}
+
+pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
+    let r = project.record(id)?;
+    let part = |(n, part): (usize, &pramen_core::model::Part)| {
+        let file = part.file.and_then(|id| Some((id, project.file(id)?)));
+        let whole = match (part.scan, file) {
+            (Some(scan), _) => format!("media/scans/{}/{scan}?side=5000", r.source),
+            (None, Some((id, _))) => file_url(id),
+            (None, None) => return None,
+        };
+        Some(PartView {
+            label: part.scan.map_or_else(
+                || file.map(|(_, f)| f.title.clone()).unwrap_or_default(),
+                |scan| text::scans(&[[scan, scan]]),
+            ),
+            image: format!("media/records/{id}/{n}"),
+            page: part.region.is_some().then_some(whole),
+        })
+    };
+    Some(RecordView {
+        id,
+        kind: r.kind,
+        title: r.title.clone(),
+        date: r.date,
+        date_text: r.date_text.clone(),
+        page: r.page.clone(),
+        parts: r.parts.iter().enumerate().filter_map(part).collect(),
+        url: r.url.clone(),
+        language: r.language.clone(),
+        transcription: r.transcription.clone(),
+        translations: r.translations.clone().into_iter().collect(),
+        summary: r.summary.clone(),
+        doubts: r.doubts.clone(),
+        people: r
+            .people
+            .iter()
+            .map(|m| Named {
+                name: m.name.clone(),
+                role: m.role.clone(),
+                detail: m.detail.clone(),
+                person: m.person.map(|id| relative(project, lines, id)),
+            })
+            .collect(),
+        audience: text::audience(r.visible_to.as_deref()),
+        source: source_line(project, r.source),
+    })
+}
+
+fn records(project: &Project, lines: &Lines, ids: &[Id]) -> Vec<RecordView> {
+    ids.iter()
+        .filter_map(|id| record(project, lines, *id))
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClaimView {
+    pub id: Id,
+    pub kind: ClaimKind,
+    /// What is claimed besides date and place, with the kind of a name.
+    pub value: String,
+    pub date: Option<HistoricalDate>,
+    pub place: Option<PlaceLink>,
+    pub house: String,
+    pub other: Option<Relative>,
+    pub parentage: Parentage,
+    pub certainty: Certainty,
+    pub note: String,
+    pub audience: Option<String>,
+    pub records: Vec<RecordView>,
+}
+
+fn claim(project: &Project, lines: &Lines, about: Id, id: Id, c: &Claim) -> ClaimView {
+    let other = c
+        .other
+        .map(|other| if other == about { c.person } else { other });
+    ClaimView {
+        id,
+        kind: c.kind,
+        value: match c.name_type {
+            Some(name_type) => text::named(&c.value, name_type),
+            None => c.value.clone(),
+        },
+        date: c.date,
+        place: c.place.and_then(|id| place_link(project, id)),
+        house: text::house(&c.house),
+        other: other.map(|id| relative(project, lines, id)),
+        parentage: c.parentage,
+        certainty: c.certainty,
+        note: c.note.clone(),
+        audience: text::audience(c.visible_to.as_deref()),
+        records: records(project, lines, &c.records),
+    }
+}
+
+/// A picture or document.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileCard {
+    pub id: Id,
+    pub title: String,
+    pub date: Option<HistoricalDate>,
+    /// Whether a browser can show it.
+    pub is_picture: bool,
+}
+
+pub fn file_card(project: &Project, id: Id) -> Option<FileCard> {
+    let f = project.file(id)?;
+    Some(FileCard {
+        id,
+        title: f.title.clone(),
+        date: f.date,
+        // The formats the server hands out as pictures.
+        is_picture: matches!(
+            f.extension.as_str(),
+            "jpg" | "jpeg" | "png" | "webp" | "gif"
+        ),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PersonView {
+    pub person: Relative,
+    pub relation: String,
+    pub variants: Vec<String>,
+    pub note: String,
+    pub audience: Option<String>,
+    pub photos: Vec<FileCard>,
+    pub life: Vec<ClaimView>,
+    pub work: Vec<ClaimView>,
+    /// Parent claims, refuted ones included.
+    pub parents: Vec<ClaimView>,
+    pub partners: Vec<Relative>,
+    pub children: Vec<(Relative, Parentage, Certainty)>,
+    pub findings: Vec<String>,
+    pub stories: Vec<Link>,
+    pub questions: Vec<(Id, String, Status)>,
+}
+
+pub fn person(
+    project: &Project,
+    lines: &Lines,
+    findings: &[Finding],
+    id: Id,
+) -> Option<PersonView> {
+    let p = project.person(id)?;
+    let view = |(claim_id, c): (Id, &Claim)| claim(project, lines, id, claim_id, c);
+    let all = project.claims_about(id);
+    let (mut work, life): (Vec<_>, Vec<_>) = all
+        .iter()
+        .copied()
+        .filter(|(_, c)| !matches!(c.kind, ClaimKind::Parent | ClaimKind::Partner))
+        .partition(|(_, c)| c.kind > ClaimKind::Partner);
+    work.sort_by_key(|(_, c)| c.date.map_or((i32::MAX, 0, 0), HistoricalDate::sort_key));
+
+    let relation = project.root.and_then(|root| {
+        let generation = *project.ancestors(root).get(&id)?;
+        Some(text::relation(
+            &text::ancestor(generation, p.sex),
+            &person_name(project, root),
+        ))
+    });
+    let of_kind = |kind: Kind| project.referrers(id).filter(move |from| from.kind == kind);
+    Some(PersonView {
+        person: relative(project, lines, id),
+        relation: relation.unwrap_or_default(),
+        variants: p.variants.clone(),
+        note: p.note.clone(),
+        audience: text::audience(p.visible_to.as_deref()),
+        photos: of_kind(Kind::File)
+            .filter_map(|id| file_card(project, id))
+            .collect(),
+        life: life.into_iter().map(view).collect(),
+        work: work.into_iter().map(view).collect(),
+        parents: all
+            .iter()
+            .copied()
+            .filter(|(_, c)| c.kind == ClaimKind::Parent && c.person == id)
+            .map(view)
+            .collect(),
+        partners: project
+            .partners(id)
+            .into_iter()
+            .map(|p| relative(project, lines, p))
+            .collect(),
+        children: project
+            .children(id)
+            .into_iter()
+            .map(|(child, claim, certainty)| {
+                let parentage = project
+                    .claim(claim)
+                    .map_or(Parentage::Birth, |c| c.parentage);
+                (relative(project, lines, child), parentage, certainty)
+            })
+            .collect(),
+        findings: findings
+            .iter()
+            .filter(|f| f.about.contains(&id))
+            .map(|f| f.message.replace('`', ""))
+            .collect(),
+        stories: links(project, of_kind(Kind::Story)),
+        questions: of_kind(Kind::Question)
+            .filter_map(|id| {
+                let q = project.question(id)?;
+                Some((id, q.title.clone(), q.status))
+            })
+            .collect(),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LookupView {
+    pub sought: String,
+    pub outcome: Outcome,
+    /// Where, as text: the source if it is known, and the scans read.
+    pub place: String,
+    pub note: String,
+}
+
+fn lookups(project: &Project, about: Id) -> Vec<LookupView> {
+    let view = |l: &Lookup| {
+        let source = l.source.and_then(|s| project.source(s));
+        let source = source.map(|s| s.title.clone());
+        let scans = (!l.scans.is_empty()).then(|| text::scans(&l.scans));
+        LookupView {
+            sought: l.sought.clone(),
+            outcome: l.outcome,
+            place: source
+                .into_iter()
+                .chain(scans)
+                .collect::<Vec<_>>()
+                .join(", "),
+            note: l.note.clone(),
+        }
+    };
+    project
+        .referrers(about)
+        .filter_map(|id| project.lookup(id))
+        .map(view)
+        .collect()
+}
+
+/// Everybody a claim about whom points to `id`: a record that is cited, or a place.
+pub fn people_of(project: &Project, lines: &Lines, id: Id) -> Vec<Relative> {
+    let mut people: Vec<Id> = project
+        .referrers(id)
+        .filter_map(|from| project.claim(from))
+        .flat_map(|c| std::iter::once(c.person).chain(c.other))
+        .collect();
+    let born = |p: Id| project.born(p).map(HistoricalDate::sort_key);
+    people.sort_by_key(|p| (born(*p).is_none(), born(*p), *p));
+    people.dedup();
+    people
+        .into_iter()
+        .map(|p| relative(project, lines, p))
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceView {
+    pub source: SourceLine,
+    pub date: Option<HistoricalDate>,
+    pub places: Vec<PlaceLink>,
+    pub rights: String,
+    pub note: String,
+    pub records: Vec<RecordView>,
+    pub lookups: Vec<LookupView>,
+}
+
+pub fn source(project: &Project, lines: &Lines, id: Id) -> Option<SourceView> {
+    let s = project.source(id)?;
+    let ids: Vec<Id> = project
+        .referrers(id)
+        .filter(|from| from.kind == Kind::Record)
+        .collect();
+    Some(SourceView {
+        source: source_line(project, id)?,
+        date: s.date,
+        places: s
+            .places
+            .iter()
+            .filter_map(|id| place_link(project, *id))
+            .collect(),
+        rights: s.rights.clone(),
+        note: s.note.clone(),
+        records: records(project, lines, &ids),
+        lookups: lookups(project, id),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceView {
+    pub name: String,
+    pub kind: String,
+    /// The places around it, nearest first.
+    pub around: Vec<PlaceLink>,
+    pub inside: Vec<PlaceLink>,
+    pub variants: Vec<String>,
+    pub note: String,
+    pub people: Vec<Relative>,
+    pub sources: Vec<Link>,
+    pub photos: Vec<FileCard>,
+}
+
+pub fn place(project: &Project, lines: &Lines, id: Id) -> Option<PlaceView> {
+    let p = project.place(id)?;
+    // The store refuses places that lie within themselves, so this ends.
+    let around = std::iter::successors(p.within, |id| project.place(*id)?.within);
+    let of_kind = |kind: Kind| project.referrers(id).filter(move |from| from.kind == kind);
+    Some(PlaceView {
+        name: p.name.clone(),
+        kind: p.kind.clone(),
+        around: around.filter_map(|id| place_link(project, id)).collect(),
+        inside: of_kind(Kind::Place)
+            .filter_map(|id| place_link(project, id))
+            .collect(),
+        variants: p.variants.clone(),
+        note: p.note.clone(),
+        people: people_of(project, lines, id),
+        sources: links(project, of_kind(Kind::Source)),
+        photos: of_kind(Kind::File)
+            .filter_map(|id| file_card(project, id))
+            .collect(),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileView {
+    pub card: FileCard,
+    pub place: Option<PlaceLink>,
+    pub people: Vec<Relative>,
+    pub source: Option<SourceLine>,
+    pub rights: String,
+    pub note: String,
+    pub audience: Option<String>,
+}
+
+pub fn file(project: &Project, lines: &Lines, id: Id) -> Option<FileView> {
+    let f = project.file(id)?;
+    Some(FileView {
+        card: file_card(project, id)?,
+        place: f.place.and_then(|id| place_link(project, id)),
+        people: f
+            .people
+            .iter()
+            .map(|d| relative(project, lines, d.person))
+            .collect(),
+        source: f.source.and_then(|id| source_line(project, id)),
+        rights: f.rights.clone(),
+        note: f.note.clone(),
+        audience: text::audience(f.visible_to.as_deref()),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuestionView {
+    pub id: Id,
+    pub title: String,
+    pub status: Status,
+    pub text: String,
+    pub persons: Vec<Relative>,
+    pub supporting: Vec<RecordView>,
+    pub opposing: Vec<RecordView>,
+    pub next: Vec<String>,
+    pub answer: String,
+    pub lookups: Vec<LookupView>,
+    pub letters: Vec<Link>,
+}
+
+pub fn questions(project: &Project, lines: &Lines) -> Vec<QuestionView> {
+    project
+        .questions()
+        .map(|(id, q)| QuestionView {
+            id,
+            title: q.title.clone(),
+            status: q.status,
+            text: q.text.clone(),
+            persons: q
+                .persons
+                .iter()
+                .map(|p| relative(project, lines, *p))
+                .collect(),
+            supporting: records(project, lines, &q.supporting),
+            opposing: records(project, lines, &q.opposing),
+            next: q.next.clone(),
+            answer: q.answer.clone(),
+            lookups: lookups(project, id),
+            letters: links(
+                project,
+                project
+                    .referrers(id)
+                    .filter(|from| from.kind == Kind::Request),
+            ),
+        })
+        .collect()
+}
+
+/// A letter to an archive, office or relative.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LetterView {
+    pub id: Id,
+    pub title: String,
+    pub to: String,
+    pub status: RequestStatus,
+    pub sent: Option<HistoricalDate>,
+    pub answered: Option<HistoricalDate>,
+    pub text: String,
+    pub answer: String,
+    pub question: Option<Link>,
+    pub records: Vec<RecordView>,
+    pub files: Vec<FileCard>,
+}
+
+pub fn letters(project: &Project, lines: &Lines) -> Vec<LetterView> {
+    let mut letters: Vec<LetterView> = project
+        .requests()
+        .map(|(id, r)| LetterView {
+            id,
+            title: r.title.clone(),
+            to: r.to.clone(),
+            status: r.status,
+            sent: r.sent,
+            answered: r.answered,
+            text: r.text.clone(),
+            answer: r.answer.clone(),
+            question: r.question.and_then(|id| mention(project, id)),
+            records: records(project, lines, &r.records),
+            files: r
+                .files
+                .iter()
+                .filter_map(|id| file_card(project, *id))
+                .collect(),
+        })
+        .collect();
+    // Whoever has waited longest comes first.
+    letters.sort_by_key(|l| (l.sent.map(HistoricalDate::sort_key), l.id));
+    letters
+}
+
+/// Names and years of one person, prepared for searching.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Findable {
+    id: Id,
+    /// Every word of every name, folded and as a key that ignores spelling.
+    names: Vec<(String, String)>,
+    years: Vec<i32>,
+}
+
+/// Everybody with all their names, ancestors on the chart first, then oldest first.
+pub fn index(project: &Project, lines: &Lines) -> Vec<Findable> {
+    let mut all: Vec<Findable> = project
+        .persons()
+        .map(|(id, p)| {
+            let other_names = project.claims_about(id).into_iter().filter_map(|(_, c)| {
+                (c.kind == ClaimKind::Name && c.certainty != Certainty::Refuted)
+                    .then_some(c.value.as_str())
+            });
+            let names = [&p.name, &p.given, &p.surname]
+                .into_iter()
+                .chain(&p.variants)
+                .map(String::as_str)
+                .chain(other_names)
+                .flat_map(str::split_whitespace)
+                .map(|word| (name::fold(word), name::key(word)))
+                .collect();
+            let years = [project.born(id), project.died(id)];
+            Findable {
+                id,
+                names,
+                years: years
+                    .into_iter()
+                    .flatten()
+                    .map(HistoricalDate::year)
+                    .collect(),
+            }
+        })
+        .collect();
+    all.sort_by_key(|f| {
+        (
+            !lines.is_ancestor(f.id),
+            project.born(f.id).map(HistoricalDate::sort_key),
+        )
+    });
+    all
+}
+
+/// People matching every word of the query, by a part of a name, another spelling or a year: the first
+/// `limit`, and how many there are.
+pub fn search(
+    project: &Project,
+    lines: &Lines,
+    index: &[Findable],
+    query: &str,
+    limit: usize,
+) -> (Vec<Relative>, usize) {
+    let words: Vec<(String, String, Option<i32>)> = query
+        .split_whitespace()
+        .map(|word| (name::fold(word), name::key(word), word.parse().ok()))
+        .collect();
+    if words.is_empty() {
+        return (Vec::new(), 0);
+    }
+    let hits: Vec<Id> = index
+        .iter()
+        .filter(|f| {
+            words.iter().all(|(plain, key, year)| {
+                year.is_some_and(|year| f.years.contains(&year))
+                    || f.names
+                        .iter()
+                        .any(|(n, k)| n.contains(plain) || (!key.is_empty() && k == key))
+            })
+        })
+        .map(|f| f.id)
+        .collect();
+    let shown = hits
+        .iter()
+        .take(limit)
+        .map(|id| relative(project, lines, *id))
+        .collect();
+    (shown, hits.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::{
+        chart::chart,
+        fixture::{id, project},
+    };
+
+    fn lines(project: &Project) -> Lines {
+        Lines::new(chart(project, id("P1"), &BTreeSet::new()).as_ref())
+    }
+
+    #[test]
+    fn a_person_keeps_refuted_claims_after_the_better_ones() {
+        let project = project();
+        let lines = lines(&project);
+        let jan = person(&project, &lines, &[], id("P1")).unwrap();
+        let births: Vec<Certainty> = jan
+            .life
+            .iter()
+            .filter(|c| c.kind == ClaimKind::Birth)
+            .map(|c| c.certainty)
+            .collect();
+        assert_eq!(births, [Certainty::Certain, Certainty::Refuted]);
+        assert_eq!(jan.children[0].1, Parentage::Adoptive);
+        let eva = person(&project, &lines, &[], id("P3")).unwrap();
+        assert_eq!(eva.relation, "mother of Jan Novák");
+        assert_eq!(eva.partners[0].name, "Petr Novák");
+    }
+
+    #[test]
+    fn search_ignores_spelling_and_knows_other_names_and_years() {
+        let project = project();
+        let lines = lines(&project);
+        let index = index(&project, &lines);
+        let find = |q: &str| {
+            let (hits, all) = search(&project, &lines, &index, q, 10);
+            assert_eq!(hits.len(), all);
+            hits.into_iter().map(|h| h.id).collect::<Vec<_>>()
+        };
+        assert_eq!(find("dworzak").len(), 2);
+        assert_eq!(find("vacl dvorak"), [id("P4")]);
+        assert_eq!(find("Nowak 1801"), [id("P1")]);
+        assert_eq!(find("Anna Malá"), [id("P5")]);
+        assert!(find("Kowalski").is_empty() && find("  ").is_empty());
+    }
+}
