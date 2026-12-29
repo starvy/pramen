@@ -306,30 +306,41 @@ impl PramenServer {
                     }
                     (None, Some(source), Some(scan)) => {
                         let source = parse(source)?;
-                        let path = media.scan(source, scan).map_err(error)?;
                         engine.note(Act::Reading, &[source], Some(scan));
-                        vec![(path, None)]
+                        vec![media.scan(source, scan).map(|path| (path, None))]
                     }
                     _ => return Err("give either `record`, or `source` and `scan`".to_owned()),
                 }
             };
             let mut content = Vec::new();
-            for (path, entry) in images {
-                let region = match (entry, options.region) {
-                    (Some(entry), Some(part)) => Some(entry.within(part)),
-                    (entry, part) => entry.or(part),
-                };
-                let options = ViewOptions {
-                    region,
-                    ..options.clone()
-                };
-                let view = view(&path, &options).map_err(error)?;
-                content.push(ContentBlock::text(format!(
-                    "{}x{} px, region {}",
-                    view.width, view.height, view.region
-                )));
-                let image = BASE64_STANDARD.encode(view.jpeg);
-                content.push(ContentBlock::image(image, "image/jpeg"));
+            let mut shown = false;
+            for image in images {
+                let picture = image.and_then(|(path, entry)| {
+                    let region = match (entry, options.region) {
+                        (Some(entry), Some(part)) => Some(entry.within(part)),
+                        (entry, part) => entry.or(part),
+                    };
+                    let options = ViewOptions {
+                        region,
+                        ..options.clone()
+                    };
+                    view(&path, &options)
+                });
+                match picture {
+                    Ok(view) => {
+                        shown = true;
+                        content.push(ContentBlock::text(format!(
+                            "{}x{} px, region {}",
+                            view.width, view.height, view.region
+                        )));
+                        let image = BASE64_STANDARD.encode(view.jpeg);
+                        content.push(ContentBlock::image(image, "image/jpeg"));
+                    }
+                    Err(e) => content.push(ContentBlock::text(e.to_string())),
+                }
+            }
+            if !shown {
+                return Ok(CallToolResult::error(content));
             }
             Ok(CallToolResult::success(content))
         })

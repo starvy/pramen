@@ -71,7 +71,7 @@ async fn record_image(
         images
             .into_iter()
             .nth(part)
-            .ok_or(MediaError::NoImage(record))
+            .unwrap_or(Err(MediaError::NoImage(record)))
     })
     .await
 }

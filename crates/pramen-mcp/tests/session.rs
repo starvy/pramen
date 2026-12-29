@@ -147,6 +147,18 @@ async fn view_returns_an_image() {
         assert!(caption.ends_with(region), "{caption}");
         assert!(result.content[1].as_image().is_some());
     }
+
+    // An entry that runs over to a scan that is not there yet.
+    let parts =
+        json!([{"op": "update", "id": "R1", "set": {"parts": [{"scan": 49}, {"scan": 50}]}}]);
+    let args = json!({"ops": parts, "reason": "Runs over the edge"});
+    let (text, failed) = ask(&client, "apply", args).await;
+    assert!(!failed, "{text}");
+    let result = call(&client, "view", json!({"record": "R1"})).await;
+    assert_ne!(result.is_error, Some(true));
+    assert!(result.content[1].as_image().is_some());
+    let missing = &result.content[2].as_text().unwrap().text;
+    assert!(missing.contains("scan 50 of S1"), "{missing}");
 }
 
 /// Tool descriptions are paid for in every session of every agent.

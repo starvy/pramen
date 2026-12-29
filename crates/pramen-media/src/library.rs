@@ -20,6 +20,9 @@ pub struct Media {
     pub root: PathBuf,
 }
 
+/// Where a picture lies and the region of it that matters.
+pub type Image = (PathBuf, Option<Region>);
+
 /// Name of a file in the library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
@@ -120,12 +123,13 @@ impl Media {
             .join(format!("{hash}.{extension}"))
     }
 
-    /// Images of a record, each with the region that shows the entry.
+    /// Images of a record, each with the region that shows the entry. One that is missing does not keep
+    /// the others from being shown.
     pub fn images(
         &self,
         project: &Project,
         record: Id,
-    ) -> Result<Vec<(PathBuf, Option<Region>)>, MediaError> {
+    ) -> Result<Vec<Result<Image, MediaError>>, MediaError> {
         let body = project.record(record).ok_or(MediaError::WrongKind {
             expected: Kind::Record,
             actual: record,
@@ -133,11 +137,11 @@ impl Media {
         let mut images = Vec::new();
         for part in &body.parts {
             let path = match (part.scan, part.file.and_then(|id| project.file(id))) {
-                (Some(scan), _) => self.scan(body.source, scan)?,
-                (None, Some(file)) => self.file(file),
+                (Some(scan), _) => self.scan(body.source, scan),
+                (None, Some(file)) => Ok(self.file(file)),
                 (None, None) => continue,
             };
-            images.push((path, part.region));
+            images.push(path.map(|path| (path, part.region)));
         }
         if images.is_empty() {
             return Err(MediaError::NoImage(record));

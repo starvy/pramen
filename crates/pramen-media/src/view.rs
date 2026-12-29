@@ -20,7 +20,7 @@ const MAX_MEMORY: u64 = 768 * 1024 * 1024;
 pub struct ViewOptions {
     /// Part of the page to show; all of it if `None`.
     pub region: Option<Region>,
-    /// Longer side of the result in pixels. Small regions are enlarged at most twice.
+    /// Longer side of the result in pixels, 16 to 6000. Small regions are enlarged at most twice.
     pub max_side: u32,
     /// Grey with stretched contrast, for faded ink and dark paper.
     pub enhance: bool,
@@ -59,7 +59,7 @@ pub fn view(path: &Path, options: &ViewOptions) -> Result<View, MediaError> {
         // Before scaling, so that only one channel has to be scaled.
         picture = DynamicImage::ImageLuma8(picture.into_luma8());
     }
-    picture = scale(picture, options.max_side);
+    picture = scale(picture, options.max_side.clamp(16, 6000));
     if options.enhance {
         let mut grey = picture.into_luma8();
         stretch_contrast(&mut grey);
@@ -114,7 +114,7 @@ fn open(path: &Path) -> Result<DynamicImage, MediaError> {
 
 fn scale(picture: DynamicImage, max_side: u32) -> DynamicImage {
     let longer = picture.width().max(picture.height());
-    let factor = (f64::from(max_side.max(1)) / f64::from(longer)).min(MAX_UPSCALE);
+    let factor = (f64::from(max_side) / f64::from(longer)).min(MAX_UPSCALE);
     if (factor - 1.0).abs() < 0.01 {
         return picture;
     }

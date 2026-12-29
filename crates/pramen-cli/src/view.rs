@@ -34,30 +34,40 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
     let media = Media::of_project(engine.dir());
     let project = engine.project()?;
     let images = match (args.id.kind, args.scan) {
-        (Kind::Source, Some(scan)) => vec![(media.scan(args.id, scan)?, None)],
+        (Kind::Source, Some(scan)) => vec![media.scan(args.id, scan).map(|path| (path, None))],
         (Kind::Source, None) => bail!("which scan of {}? Such as `view {} 12`", args.id, args.id),
         (Kind::Record, _) => media.images(&project, args.id)?,
         (Kind::File, _) => {
             let file = project
                 .file(args.id)
                 .with_context(|| format!("{} does not exist", args.id))?;
-            vec![(media.file(file), None)]
+            vec![Ok((media.file(file), None))]
         }
         _ => bail!("only sources, records and files have images"),
     };
     engine.note(Act::Reading, &[args.id], args.scan);
     let mut text = String::new();
-    for (n, (path, entry)) in images.iter().enumerate() {
-        let options = ViewOptions {
-            region: match (entry, args.region) {
-                (Some(entry), Some(part)) => Some(entry.within(part)),
-                (entry, part) => entry.or(part),
-            },
-            max_side: args.max_side,
-            enhance: args.enhance,
-            grid: args.grid,
+    let mut missing = Vec::new();
+    for (n, image) in images.into_iter().enumerate() {
+        let picture = image.and_then(|(path, entry)| {
+            let options = ViewOptions {
+                region: match (entry, args.region) {
+                    (Some(entry), Some(part)) => Some(entry.within(part)),
+                    (entry, part) => entry.or(part),
+                },
+                max_side: args.max_side,
+                enhance: args.enhance,
+                grid: args.grid,
+            };
+            view(&path, &options)
+        });
+        let view = match picture {
+            Ok(view) => view,
+            Err(e) => {
+                missing.push(e.to_string());
+                continue;
+            }
         };
-        let view = view(path, &options)?;
         let mut output = args.output.clone();
         if n > 0 {
             let stem = output.file_stem().unwrap_or_default().to_string_lossy();
@@ -72,6 +82,13 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
             view.height,
             view.region
         )?;
+    }
+    let missing = missing.join("\n");
+    if text.is_empty() {
+        bail!(missing);
+    }
+    if !missing.is_empty() {
+        writeln!(text, "{missing}")?;
     }
     Ok(text)
 }
