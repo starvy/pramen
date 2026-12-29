@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::http::request::Parts;
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use pramen_core::{Actor, ActorKind, Id, Kind, Op};
-use pramen_engine::{Engine, EngineError, Session, guide};
+use pramen_engine::{Act, Engine, EngineError, Session, guide};
 use pramen_media::{Media, ViewOptions, view};
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt as _,
@@ -175,6 +175,7 @@ impl PramenServer {
         }
     }
 
+    /// Everything is done in the name of the agent that asks.
     async fn run<T: Send + 'static>(
         &self,
         context: &RequestContext<RoleServer>,
@@ -182,8 +183,8 @@ impl PramenServer {
     ) -> Answer<T> {
         let session = self.session(context)?;
         let engine = Arc::clone(&self.engine);
-        // The engine holds no state that a panic could leave half-changed: SQLite rolls back.
         tokio::task::spawn_blocking(move || {
+            // The engine holds no state that a panic could leave half-changed: SQLite rolls back.
             let mut engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
             engine.act_as(session);
             work(&mut engine)
@@ -297,11 +298,17 @@ impl PramenServer {
                 let media = Media::of_project(engine.dir());
                 match (&args.record, &args.source, args.scan) {
                     (Some(record), None, None) => {
+                        let record = parse(record)?;
                         let project = engine.project().map_err(|e| e.to_string())?;
-                        media.images(&project, parse(record)?).map_err(error)?
+                        let images = media.images(&project, record).map_err(error)?;
+                        engine.note(Act::Reading, &[record], None);
+                        images
                     }
                     (None, Some(source), Some(scan)) => {
-                        vec![(media.scan(parse(source)?, scan).map_err(error)?, None)]
+                        let source = parse(source)?;
+                        let path = media.scan(source, scan).map_err(error)?;
+                        engine.note(Act::Reading, &[source], Some(scan));
+                        vec![(path, None)]
                     }
                     _ => return Err("give either `record`, or `source` and `scan`".to_owned()),
                 }

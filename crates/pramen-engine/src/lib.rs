@@ -7,6 +7,7 @@ mod access;
 mod entries;
 mod find;
 pub mod guide;
+mod presence;
 mod render;
 
 use std::{
@@ -32,6 +33,7 @@ pub use access::{Scope, Session, secret};
 pub use entries::Entry;
 pub use pramen_core::paging::Location;
 pub use pramen_store::{StoreError, Token};
+pub use presence::{Act, Presence};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -216,6 +218,20 @@ impl Engine {
         })
     }
 
+    /// Tells people who watch that the agent works on `ids`. What the engine is asked itself it notes on
+    /// its own; this is for work it does not see, such as looking at the scans of a source.
+    pub fn note(&self, act: Act, ids: &[Id], scan: Option<u32>) {
+        presence::note(self.dir(), &self.session.actor, act, ids, scan);
+    }
+
+    /// Agents that did something in the last moments.
+    pub fn working(&self) -> Vec<Presence> {
+        match self.session.viewer {
+            Viewer::Owner => presence::working(self.dir()),
+            Viewer::Member { .. } | Viewer::Public { .. } => Vec::new(),
+        }
+    }
+
     /// Applies all operations or none. A dry run checks and reports, but stores nothing.
     ///
     /// Operations of an agent that would replace what a person wrote are kept as a suggestion.
@@ -249,7 +265,7 @@ impl Engine {
             return Err(EngineError::Publishes(kind));
         }
         let suggest_only = self.session.scope == Scope::Suggest;
-        self.store.write(|writer| {
+        let applied = self.store.write(|writer| {
             if let Some(seen) = seen {
                 unchanged(writer.project, ops, seen)?;
             }
@@ -291,8 +307,12 @@ impl Engine {
             if dry_run {
                 done.revert(writer.project);
             }
-            Ok(applied)
-        })
+            Ok::<_, EngineError>(applied)
+        })?;
+        let created = applied.created.iter().map(|(_, id)| *id);
+        let ids: Vec<Id> = created.chain(applied.updated.iter().copied()).collect();
+        self.note(Act::Writing, &ids, None);
+        Ok(applied)
     }
 
     /// Reverts one change set by a new one, unless something later built on it.
@@ -517,11 +537,13 @@ impl Engine {
     pub fn locate(&mut self, source: Id, section: &str, place: &str) -> Result<Option<Location>> {
         let project = self.project()?;
         let found = |s: &Source| s.locate(section, place);
-        match project.source(source) {
-            Some(s) => Ok(found(s)),
-            None if source.kind == Kind::Source => Err(EngineError::Missing(source)),
-            None => Err(EngineError::NotSource(source)),
-        }
+        let location = match project.source(source) {
+            Some(s) => found(s),
+            None if source.kind == Kind::Source => return Err(EngineError::Missing(source)),
+            None => return Err(EngineError::NotSource(source)),
+        };
+        self.note(Act::Reading, &[source], None);
+        Ok(location)
     }
 
     pub fn locate_text(&mut self, source: Id, section: &str, place: &str) -> Result<String> {
@@ -601,10 +623,12 @@ impl Engine {
             }
             render::entity(&mut out, &project, *id);
         }
+        self.note(Act::Reading, ids, None);
         Ok(out)
     }
 
     pub fn find_text(&mut self, query: &str, kind: Option<Kind>, limit: usize) -> Result<String> {
+        self.note(Act::Searching, &[], None);
         let project = self.project()?;
         let hits = find::find(&project, query, kind);
         let mut out = String::new();

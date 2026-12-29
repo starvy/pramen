@@ -1,12 +1,17 @@
 //! `pramen fetch` and `pramen pace`: images of scans into the project's media folder, and how fast.
 
-use std::{collections::HashSet, fmt::Write as _, path::PathBuf};
+use std::{
+    collections::HashSet,
+    fmt::Write as _,
+    path::PathBuf,
+    sync::{Mutex, PoisonError},
+};
 
 use anyhow::{Context as _, Result, bail};
 use clap::Args;
 use pramen_archive::{Access, Outcome, Pace, Paces, Scan};
 use pramen_core::Id;
-use pramen_engine::Engine;
+use pramen_engine::{Act, Engine};
 use pramen_media::Media;
 
 #[derive(Args)]
@@ -63,7 +68,14 @@ pub fn run(engine: &mut Engine, args: &FetchArgs) -> Result<()> {
     }
     let folder = Media::of_project(engine.dir()).scans(source)?;
 
-    let report = pramen_archive::fetch(&Access::of_user()?, &folder, &scans, &print_outcome)?;
+    // Several scans may arrive at once.
+    let engine = Mutex::new(engine);
+    let outcome = |scan: &Scan, outcome: &Outcome<'_>| {
+        let engine = engine.lock().unwrap_or_else(PoisonError::into_inner);
+        engine.note(Act::Fetching, &[source], Some(scan.number));
+        print_outcome(scan, outcome);
+    };
+    let report = pramen_archive::fetch(&Access::of_user()?, &folder, &scans, &outcome)?;
     if let Some(reason) = report.stopped {
         let context = format!("stopped with {} of {} scans left", report.left, scans.len());
         return Err(anyhow::Error::new(reason).context(context));

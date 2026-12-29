@@ -8,8 +8,8 @@ use std::{
     time::Duration,
 };
 
-use pramen_core::{Actor, ActorKind, Entity, Id, Kind, Op};
-use pramen_engine::{Engine, EngineError, Scope, guide};
+use pramen_core::{Actor, ActorKind, Entity, Id, Kind, Op, Viewer};
+use pramen_engine::{Act, Engine, EngineError, Scope, guide};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -627,4 +627,35 @@ fn a_program_can_do_as_much_as_its_token_says() {
             Err(EngineError::UnknownToken)
         ));
     }
+}
+
+#[test]
+fn agents_at_work_are_seen_and_people_are_not() {
+    let (dir, mut engine) = example();
+    engine.set_actor(actor(ActorKind::Agent, "../scout"));
+    engine.note(Act::Reading, &[id("S1")], Some(12));
+    engine.set_actor(actor(ActorKind::Human, "human"));
+    engine.show_text(&[id("P1")]).unwrap();
+
+    let working = engine.working();
+    let names: Vec<_> = working.iter().map(|w| w.agent.as_str()).collect();
+    assert_eq!(names, ["../scout", "tester"]);
+    assert_eq!(working[0].ids, [id("S1")]);
+    assert_eq!(working[0].scan, Some(12));
+    assert_eq!(working[1].act, Act::Writing);
+    // Whatever an agent calls itself, it writes nowhere else.
+    assert!(dir.path().join("working/---scout.json").is_file());
+
+    let old = std::time::SystemTime::now() - std::time::Duration::from_mins(10);
+    let file = std::fs::File::options()
+        .write(true)
+        .open(dir.path().join("working/tester.json"))
+        .unwrap();
+    file.set_modified(old).unwrap();
+    assert_eq!(engine.working().len(), 1);
+
+    engine.set_viewer(Viewer::Member {
+        groups: std::collections::BTreeSet::new(),
+    });
+    assert_eq!(engine.working(), []);
 }

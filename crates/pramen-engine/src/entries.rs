@@ -32,7 +32,9 @@ fn entry(project: &Project, id: Id) -> Option<Entry> {
 
 impl Engine {
     pub fn entry(&mut self, id: Id) -> Result<Entry> {
-        entry(&*self.project()?, id).ok_or(EngineError::Missing(id))
+        let entry = entry(&*self.project()?, id).ok_or(EngineError::Missing(id))?;
+        self.note(Act::Reading, &[id], None);
+        Ok(entry)
     }
 
     /// Entities that match `query`, best first, or all by id if it is empty. Gives the number of all matches
@@ -44,6 +46,7 @@ impl Engine {
         offset: usize,
         limit: usize,
     ) -> Result<(usize, Vec<Entry>)> {
+        self.note(Act::Searching, &[], None);
         let project = self.project()?;
         let ids: Vec<Id> = if query.trim().is_empty() {
             let all = project.iter().map(|(id, _)| id);

@@ -5,7 +5,7 @@ use std::{fmt::Write as _, path::PathBuf};
 use anyhow::{Context as _, Result, bail};
 use clap::Args;
 use pramen_core::{Id, Kind, Region};
-use pramen_engine::Engine;
+use pramen_engine::{Act, Engine};
 use pramen_media::{Media, ViewOptions, view};
 
 #[derive(Args)]
@@ -45,6 +45,7 @@ pub fn run(engine: &mut Engine, args: &ViewArgs) -> Result<String> {
         }
         _ => bail!("only sources, records and files have images"),
     };
+    engine.note(Act::Reading, &[args.id], args.scan);
     let mut text = String::new();
     for (n, (path, entry)) in images.iter().enumerate() {
         let options = ViewOptions {
