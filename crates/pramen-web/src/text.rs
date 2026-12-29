@@ -7,6 +7,7 @@ use pramen_core::{
         Certainty, ClaimKind, NameType, Outcome, Parentage, Quality, RecordKind, RequestStatus,
         Sex, Status,
     },
+    reading::Difference,
 };
 
 use crate::{api::Act, chart::Relation, edit::Role};
@@ -54,6 +55,20 @@ pub const TO_CHECK: &str = "Worth checking";
 pub const TRANSCRIPTION: &str = "As written";
 pub const SUMMARY: &str = "In plain words";
 pub const DOUBTS: &str = "Doubts";
+pub const READ_DIFFERENTLY: &str = "Read differently by a second reader";
+
+/// One place where two readings of an entry differ.
+pub fn difference(d: &Difference) -> String {
+    let shown = |words: &str| match words {
+        "" => "nothing".to_owned(),
+        words => format!("“{words}”"),
+    };
+    let place = match d.after.as_str() {
+        "" => String::new(),
+        word => format!(", after “{word}”"),
+    };
+    format!("{} or {}{place}", shown(&d.first), shown(&d.second))
+}
 pub const OPEN_SOURCE: &str = "Open in the archive";
 pub const OPEN_IMAGE: &str = "Open the image at full size";
 pub const WHOLE_PAGE: &str = "See the whole page";

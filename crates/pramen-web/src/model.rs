@@ -157,6 +157,8 @@ pub struct RecordView {
     pub url: String,
     pub language: String,
     pub transcription: String,
+    /// Where a second reader read something else, one place per line.
+    pub unsettled: Vec<String>,
     /// Language and text.
     pub translations: Vec<(String, String)>,
     pub summary: Prose,
@@ -247,6 +249,7 @@ pub fn record(project: &Project, lines: &Lines, id: Id) -> Option<RecordView> {
         url: r.url.clone(),
         language: r.language.clone(),
         transcription: r.transcription.clone(),
+        unsettled: r.unsettled().iter().map(text::difference).collect(),
         translations: r.translations.clone().into_iter().collect(),
         summary: prose(project, &r.summary),
         doubts: prose(project, &r.doubts),

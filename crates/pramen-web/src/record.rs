@@ -243,6 +243,12 @@ pub fn RecordBody(record: RecordView) -> impl IntoView {
                 r.language,
                 as_written(&r.transcription),
             )}
+            {(!r.unsettled.is_empty()).then(|| view! {
+                <div class="passage doubts">
+                    <h4>{text::READ_DIFFERENTLY}</h4>
+                    {r.unsettled.into_iter().map(|place| view! { <p>{place}</p> }).collect_view()}
+                </div>
+            })}
             {translations}
             {passage(text::DOUBTS.into(), "doubts", String::new(), r.doubts)}
             {named(r.people)}
